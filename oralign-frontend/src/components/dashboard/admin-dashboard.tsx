@@ -45,7 +45,7 @@ import type { DashboardRange } from '@/lib/types';
 // 44 px narrow, 36 px desktop, 48 px touch.
 const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
 const TAP_ICON = 'size-11 sm:size-9 pointer-coarse:size-12';
-/** A tab: 44 px on a phone (48 px touch), the list's height from sm. */
+/** A tab: 44 px on a phone (48 px touch); from sm, the list's height (36 px, or 48 px tabs in a 56 px list on touch). */
 const TAB_TRIGGER = 'min-h-11 min-w-0 px-3 text-sm pointer-coarse:min-h-12 sm:min-h-0';
 
 /** Whole dinars in the app-wide fr-FR format: « 34 193 TND ». */
@@ -434,7 +434,7 @@ export function AdminDashboard() {
           ) : (
             <Tabs defaultValue="orders">
               {/* One row of three at every width: short labels on a phone. */}
-              <TabsList className="grid w-full grid-cols-3 gap-1 p-1 group-data-horizontal/tabs:h-auto sm:group-data-horizontal/tabs:h-9 sm:pointer-coarse:group-data-horizontal/tabs:h-12">
+              <TabsList className="grid w-full grid-cols-3 gap-1 p-1 group-data-horizontal/tabs:h-auto sm:group-data-horizontal/tabs:h-9 sm:pointer-coarse:group-data-horizontal/tabs:h-14">
                 <TabsTrigger value="orders" className={TAB_TRIGGER}>
                   <span className="sm:hidden">{t('adminDashboard.topDoctors.tabOrdersShort')}</span>
                   <span className="hidden sm:inline">{t('adminDashboard.topDoctors.tabOrders')}</span>

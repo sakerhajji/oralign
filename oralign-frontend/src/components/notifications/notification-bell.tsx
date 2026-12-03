@@ -147,7 +147,10 @@ export function NotificationBell() {
       <DropdownMenuContent
         align="end"
         sideOffset={10}
-        className="w-[min(calc(100vw-1.5rem),420px)] overflow-hidden rounded-xl p-0 shadow-lg"
+        // flex-col: when the panel reaches the available height (short
+        // phone, wrapped header, large text), the scrolling list shrinks
+        // instead of the « Voir toutes les notifications » footer being cut.
+        className="flex w-[min(calc(100vw-1.5rem),420px)] flex-col overflow-hidden rounded-xl p-0 shadow-lg"
       >
         {/* flex-wrap: on a narrow phone « Tout marquer comme lu » drops under
             the title instead of covering it (and swallowing taps on it);

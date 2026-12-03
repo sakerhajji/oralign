@@ -730,12 +730,18 @@ export function TreatmentFeePaymentDialog({
               disabled={busy || !rates.ready}
               aria-busy={recordFee.isPending || undefined}
               onClick={handleRecordTransfer}
-              className={cn(TAP, 'tabular-nums')}
+              // TAP's heights as minimums: the label (and the spinner
+              // while saving) wraps instead of spilling out of the button
+              // on a 320 px phone or with large text.
+              className="h-auto min-h-11 whitespace-normal py-2 text-center leading-tight tabular-nums sm:min-h-9 pointer-coarse:min-h-12"
             >
               {recordFee.isPending && (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
               )}
-              {t('transfers.record.submit', { amount: formatPrice(toPay, currency) })}
+              {/* No-break space: « TND » stays with its amount. */}
+              {t('transfers.record.submit', {
+                amount: formatPrice(toPay, currency).replace(/ /g, '\u00a0'),
+              })}
             </Button>
           ) : isBankTransferSelected ? (
             <Button

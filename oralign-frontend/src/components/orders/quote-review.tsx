@@ -1119,8 +1119,12 @@ function QuoteSummary({
     <aside className="w-full min-w-0 space-y-2 md:ml-auto md:max-w-sm xl:sticky xl:top-4 xl:max-w-none">
       <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <div className="p-5">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-muted-foreground tabular-nums">
+          {/* flex-wrap: the dv_<patient>_<date> number has no break point,
+              so on a phone the status badge drops below it instead of
+              running off the card. break-all only splits a number wider
+              than the whole card. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span className="min-w-0 break-all text-xs text-muted-foreground tabular-nums">
               {quote.quotationNumber ?? t('quoteEditor.quoteLabel')}
             </span>
             <StatusBadge status={quote.status} />

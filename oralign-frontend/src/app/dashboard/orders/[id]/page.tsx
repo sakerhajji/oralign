@@ -174,8 +174,10 @@ const OdontogramSelector = dynamic(
 
 type OrderDetailTab = 'order' | 'treatment-plans' | 'quote' | 'history';
 
+// gap-1 / px-1.5 on a phone: at 320 px the active « Plan de traitement »
+// needs those few pixels to show « traitement » whole beside the count pill.
 const ORDER_DETAIL_TAB_TRIGGER_CLASS =
-  'group flex h-12 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-transparent px-2 text-center text-sm font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:border-border data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:h-14 sm:gap-2.5 sm:px-4';
+  'group flex h-12 min-w-0 w-full items-center justify-center gap-1 rounded-lg border border-transparent px-1.5 text-center text-sm font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:border-border data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:h-14 sm:gap-2.5 sm:px-4';
 
 // The icon is left out on a phone: two tabs share 375 px and the label
 // matters more than the glyph.

@@ -198,7 +198,7 @@ function HighlightCard({
   return (
     <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-primary/80">
+        <p className="text-xs text-primary/80">
           {label}
         </p>
         {copyable && <CopyButton value={value} label={label} />}
@@ -211,7 +211,7 @@ function HighlightCard({
       >
         {value}
       </p>
-      {note && <p className="mt-0.5 text-[11px] leading-snug text-primary/80">{note}</p>}
+      {note && <p className="mt-0.5 text-xs leading-snug text-primary/80">{note}</p>}
     </div>
   );
 }
@@ -221,7 +221,7 @@ function HighlightCard({
  *
  * Layout shape — never overflows, regardless of value length:
  *   ┌────────────────────────────────┬──────┐
- *   │ LABEL (uppercase, muted)       │  📋  │
+ *   │ Label (12 px, muted)           │  📋  │
  *   │ Value (full width, break-all)  │      │
  *   └────────────────────────────────┴──────┘
  *
@@ -242,7 +242,7 @@ function CopyableRow({
   return (
     <div className="flex items-start gap-2 px-3 py-2.5">
       <div className="min-w-0 flex-1">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {label}
         </p>
         <p

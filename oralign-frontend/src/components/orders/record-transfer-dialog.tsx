@@ -30,6 +30,15 @@ import type { Quotation, QuoteInstallment } from '@/lib/types';
 
 /** 48 px under a finger, compact with a mouse. */
 const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
+/**
+ * TAP's heights as minimums: the submit (« Enregistrer le virement ·
+ * 1 500,000 TND », plus the spinner while saving) wraps onto a second line
+ * on a 320 px phone or with large text instead of spilling out of the
+ * button. Not merged with TAP: sm:h-9 and pointer-coarse:h-12 would survive
+ * and clip the second line.
+ */
+const TAP_WRAP =
+  'h-auto min-h-11 whitespace-normal py-2 text-center leading-tight sm:min-h-9 pointer-coarse:min-h-12';
 
 /**
  * « Saisir un virement » on a pack installment (admin plan, desktop row
@@ -175,11 +184,13 @@ export function RecordTransferDialog({
               type="submit"
               disabled={busy || !rates.ready}
               aria-busy={busy || undefined}
-              className={cn(TAP, 'tabular-nums')}
+              className={cn(TAP_WRAP, 'tabular-nums')}
             >
               {busy ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
+              {/* No-break space before « TND »: a wrapped label never
+                  leaves the unit alone on its line. */}
               {t('transfers.record.submit', {
-                amount: formatPrice(charge.cash, quote.currency),
+                amount: formatPrice(charge.cash, quote.currency).replace(/ /g, '\u00a0'),
               })}
             </Button>
           </DialogFooter>

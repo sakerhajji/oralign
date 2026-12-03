@@ -202,7 +202,9 @@ export function ReceiptViewerDialog({
         <DialogContent className="flex max-h-[calc(100dvh-1rem)] w-full flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[640px] lg:h-[82dvh] lg:max-w-[960px]">
           <DialogHeader className="shrink-0 border-b bg-card py-4 pr-14 pl-5 text-left sm:pl-6">
             <DialogTitle className="text-lg font-semibold">{t('transfers.viewer.title')}</DialogTitle>
-            <DialogDescription className="truncate font-mono text-xs">{description}</DialogDescription>
+            {/* break-words, not truncate: the order code is one unbreakable
+                token and is what identifies the case. */}
+            <DialogDescription className="font-mono text-xs break-words">{description}</DialogDescription>
           </DialogHeader>
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:flex lg:overflow-hidden">

@@ -438,6 +438,10 @@ const FIELD = 'h-11 sm:h-9 pointer-coarse:h-12';
 // SelectTrigger sets data-[size=default]:h-8, which beats a plain h-*.
 const SELECT_FIELD =
   'data-[size=default]:h-11 sm:data-[size=default]:h-9 pointer-coarse:data-[size=default]:h-12';
+// The phone SummaryBar's button gives way to the figure: on a narrow
+// screen or with large text its label wraps onto two lines inside the
+// same height (overrides Button's shrink-0 / whitespace-nowrap).
+const BAR_BUTTON = 'shrink whitespace-normal text-center';
 
 /** The quote's split (HT + TVA (+ stamp) = TTC) and its TVA rate. */
 interface QuoteFigures {
@@ -728,7 +732,7 @@ function AdminLayout({
             <Button
               onClick={() => saveDraft().catch(() => undefined)}
               disabled={busy || belowPaid}
-              className={TAP}
+              className={cn(TAP, BAR_BUTTON)}
             >
               {update.isPending ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -739,7 +743,7 @@ function AdminLayout({
             <Button
               onClick={() => run(() => send.mutateAsync(quote.id))}
               disabled={busy || belowPaid}
-              className={TAP}
+              className={cn(TAP, BAR_BUTTON)}
             >
               {send.isPending ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
@@ -775,7 +779,8 @@ function SummaryBar({
 }) {
   return (
     <div className="sticky bottom-0 z-20 -mx-4 mt-4 flex items-center justify-between gap-3 border-t bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
-      <div className="min-w-0">
+      {/* The figure never shrinks under the button: the button wraps. */}
+      <div className="shrink-0">
         <p className="text-xs text-muted-foreground">{label}</p>
         <p className="text-base font-semibold whitespace-nowrap tabular-nums">{value}</p>
       </div>

@@ -262,7 +262,9 @@ const TABLE_HEAD = '[&_th]:text-xs [&_th]:font-normal [&_th]:text-muted-foregrou
 const SEGMENT =
   'min-h-11 rounded-md px-3 py-1 text-sm font-medium transition-colors disabled:opacity-50 sm:min-h-7 pointer-coarse:min-h-11';
 const SEGMENT_ON = 'bg-background text-foreground shadow-sm ring-1 ring-foreground/10';
-const SEGMENT_OFF = 'text-muted-foreground hover:text-foreground';
+// Idle text on the opaque bg-muted tray: foreground at 60 % (as the Tabs
+// primitive) keeps it at 4.5:1 or more, which muted-foreground does not.
+const SEGMENT_OFF = 'text-foreground/60 hover:text-foreground';
 /** Menu rows: a finger-sized target on a phone. */
 const MENU_ITEM = 'min-h-11 gap-2 px-2.5 sm:min-h-9 pointer-coarse:min-h-12';
 
@@ -1384,7 +1386,9 @@ const BADGE_TONE = {
   danger:
     'border-red-300/70 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300',
   doneNeutral: 'border-transparent bg-muted text-foreground',
-  pending: 'border-transparent bg-muted text-muted-foreground',
+  // muted-foreground on bg-muted is 4.35:1; foreground at 70 % passes and
+  // stays lighter than doneNeutral.
+  pending: 'border-transparent bg-muted text-foreground/70',
   off: 'text-muted-foreground',
 } as const;
 

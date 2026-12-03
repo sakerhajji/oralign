@@ -211,8 +211,10 @@ export function ReceiptPicker({
           ) : null}
 
           {/* A phone: a new photo and Replace side by side, half width
-              each. A mouse: Replace alone, at its own width. */}
-          <div className="flex gap-2">
+              each; stacked full width when both labels do not fit (French
+              at 320 px, large text). A mouse: Replace alone, at its own
+              width. */}
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               variant="outline"

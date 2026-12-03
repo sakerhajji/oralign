@@ -62,7 +62,7 @@ export function DiscountField({
         'relative min-h-11 min-w-11 rounded-md px-2 text-sm font-medium tabular-nums transition-colors sm:min-h-7 sm:pointer-coarse:after:absolute sm:pointer-coarse:after:inset-x-0 sm:pointer-coarse:after:-inset-y-2',
         mode === value
           ? 'bg-background text-foreground shadow-sm ring-1 ring-foreground/10'
-          : 'text-muted-foreground hover:text-foreground',
+          : 'text-foreground/60 hover:text-foreground',
         disabled && 'cursor-not-allowed opacity-50',
       )}
     >

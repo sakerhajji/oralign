@@ -149,7 +149,10 @@ export function NotificationBell() {
         sideOffset={10}
         className="w-[min(calc(100vw-1.5rem),420px)] overflow-hidden rounded-xl p-0 shadow-lg"
       >
-        <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
+        {/* flex-wrap: on a narrow phone « Tout marquer comme lu » drops under
+            the title instead of covering it (and swallowing taps on it);
+            ms-auto keeps it on the right edge there. */}
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-4 py-3">
           <div className="min-w-0">
             <p className="text-base font-semibold leading-snug">{t('notifBell.title')}</p>
             <p className="text-xs text-muted-foreground tabular-nums">
@@ -167,7 +170,7 @@ export function NotificationBell() {
             // once everything is read.
             className={cn(
               TAP,
-              '-mr-2 shrink-0 px-2',
+              '-mr-2 ms-auto shrink-0 px-2',
               unread > 0 ? 'text-foreground' : 'text-muted-foreground',
             )}
             disabled={unread === 0 || markAll.isPending}

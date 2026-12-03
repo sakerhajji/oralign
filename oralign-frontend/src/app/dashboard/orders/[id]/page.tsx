@@ -183,9 +183,11 @@ const ORDER_DETAIL_TAB_ICON_CLASS =
   'hidden shrink-0 text-muted-foreground group-data-[state=active]:text-foreground sm:inline-flex';
 
 // A phone wraps a long label onto two lines (« Plan de / traitement »)
-// instead of cutting it; wider screens keep one truncated line.
+// instead of cutting it; wider screens keep one truncated line. A word
+// still too wide (large text, 320 px) ends in « … » rather than running
+// under the plan-count pill.
 const ORDER_DETAIL_TAB_LABEL_CLASS =
-  'min-w-0 text-balance leading-tight sm:truncate sm:leading-normal';
+  'min-w-0 overflow-hidden text-ellipsis text-balance leading-tight sm:truncate sm:leading-normal';
 
 // Stable no-op + empty fallback for the read-only odontogram — inline
 // `() => undefined` / `?? []` literals would mint new identities per page

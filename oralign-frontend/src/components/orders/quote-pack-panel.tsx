@@ -1663,7 +1663,7 @@ function AdminPlanView({
                 <TableHead>{t('quoteUi.adminPlan.colBatch')}</TableHead>
                 <TableHead>{t('quoteUi.adminPlan.colAvailable')}</TableHead>
                 <TableHead>{t('quoteUi.adminPlan.colDue')}</TableHead>
-                <TableHead className="w-px whitespace-nowrap text-right">
+                <TableHead className="text-right">
                   {t('common.actions')}
                 </TableHead>
               </TableRow>
@@ -1701,9 +1701,9 @@ function AdminPlanView({
                         ? formatTimestampDay(inst.dueDate, lang)
                         : '—'}
                     </TableCell>
-                    <TableCell className="w-px whitespace-nowrap text-right">
+                    <TableCell className="text-right">
                       {actions.length > 0 ? (
-                        <div className="flex items-center justify-end gap-2">{actions}</div>
+                        <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>
                       ) : null}
                     </TableCell>
                   </TableRow>
@@ -1857,11 +1857,37 @@ function AdminInstallmentActions({
   className?: string;
 }) {
   const { t } = useT();
+  const [open, setOpen] = useState(false);
+  // Touch and pen open the menu on click, not on pointerdown (Radix's
+  // default), so a scroll that starts on the button does not open it.
+  // The menu's state at that pointerdown; null for a mouse (Radix handles it).
+  const openAtPress = useRef<boolean | null>(null);
   return (
     // Not modal: each item opens a dialog, which then keeps the focus (a
     // modal menu hands it back to its trigger as it closes).
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger
+        asChild
+        onPointerDown={(e) => {
+          if (e.pointerType === 'mouse') {
+            openAtPress.current = null;
+            return;
+          }
+          openAtPress.current = open;
+          e.preventDefault(); // composeEventHandlers then skips Radix's toggle
+        }}
+        // A scroll that started on the button: no click follows, forget it.
+        onPointerCancel={() => {
+          openAtPress.current = null;
+        }}
+        onClick={() => {
+          const wasOpen = openAtPress.current;
+          openAtPress.current = null;
+          // From the open state at the press: an outside dismissal may already
+          // have closed the menu at pointerdown, and a toggle would reopen it.
+          if (wasOpen !== null) setOpen(!wasOpen);
+        }}
+      >
         <Button
           type="button"
           variant={primary ? 'default' : 'outline'}

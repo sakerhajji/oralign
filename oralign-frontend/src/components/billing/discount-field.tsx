@@ -55,8 +55,11 @@ export function DiscountField({
       disabled={disabled}
       onClick={() => onModeChange(value)}
       className={cn(
-        // Segmented control: 44 px under a finger, compact with a mouse.
-        'min-h-11 min-w-11 rounded-md px-2 text-sm font-medium tabular-nums transition-colors sm:min-h-7 pointer-coarse:min-h-11',
+        // Segmented control: 44 px under a finger, compact with a mouse. From
+        // sm up the pill stays 28 px tall so the row keeps the neighbouring
+        // fields' min-h-9 label line (MoneyField, invoice NumberField); on a
+        // touch screen the ::after stretches the hit area to 44 px.
+        'relative min-h-11 min-w-11 rounded-md px-2 text-sm font-medium tabular-nums transition-colors sm:min-h-7 sm:pointer-coarse:after:absolute sm:pointer-coarse:after:inset-x-0 sm:pointer-coarse:after:-inset-y-2',
         mode === value
           ? 'bg-background text-foreground shadow-sm ring-1 ring-foreground/10'
           : 'text-muted-foreground hover:text-foreground',

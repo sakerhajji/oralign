@@ -104,10 +104,13 @@ export function RecordTransferDialog({
     >
       {/* Wide on purpose: DialogContent caps at sm:max-w-sm otherwise. */}
       <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl lg:max-w-2xl">
-        <DialogHeader className="shrink-0 border-b py-4 pr-12 pl-5 text-left sm:pl-6">
-          <DialogTitle>{t('transfers.record.title')}</DialogTitle>
-          <DialogDescription>
-            {t('transfers.record.descInstallment', {
+        <DialogHeader className="shrink-0 gap-1 border-b py-4 pr-12 pl-5 text-left sm:pl-6">
+          <DialogTitle className="text-base leading-snug font-semibold sm:text-lg">
+            {t('transfers.record.title')}
+          </DialogTitle>
+          {/* The facts only; what saving does is the body's last line. */}
+          <DialogDescription className="text-sm text-muted-foreground tabular-nums">
+            {t('transfers.record.metaInstallment', {
               n: target?.installmentNumber ?? '',
               amount: formatPrice(Number(target?.amount ?? 0), quote.currency),
             })}
@@ -121,11 +124,11 @@ export function RecordTransferDialog({
             submit();
           }}
         >
-          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
+          <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain px-5 py-4 sm:gap-4 sm:px-6">
             {supersedes ? (
               <p
                 role="note"
-                className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200"
+                className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200"
               >
                 <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 <span>{t('transfers.record.supersedes')}</span>
@@ -154,6 +157,9 @@ export function RecordTransferDialog({
               uploading={busy}
               onRetry={submit}
             />
+            <p className="text-sm text-muted-foreground">
+              {t('transfers.record.effectInstallment')}
+            </p>
           </div>
           <DialogFooter className="mx-0 mb-0 shrink-0 gap-2 px-5 py-4 sm:px-6">
             <Button
@@ -161,7 +167,7 @@ export function RecordTransferDialog({
               variant="ghost"
               onClick={onClose}
               disabled={busy}
-              className={TAP}
+              className={cn(TAP, 'text-muted-foreground hover:text-foreground')}
             >
               {t('common.cancel')}
             </Button>
@@ -169,7 +175,7 @@ export function RecordTransferDialog({
               type="submit"
               disabled={busy || !rates.ready}
               aria-busy={busy || undefined}
-              className={cn('gap-2', TAP)}
+              className={cn(TAP, 'tabular-nums')}
             >
               {busy ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
               {t('transfers.record.submit', {

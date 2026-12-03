@@ -1,16 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react';
-import {
-  AlertCircle,
-  Camera,
-  FileText,
-  ImagePlus,
-  Loader2,
-  RotateCcw,
-  Upload,
-  X,
-} from 'lucide-react';
+import { AlertCircle, Camera, FileText, Loader2, RotateCcw, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { IndeterminateBar, Progress } from '@/components/ui/progress';
 import { useT } from '@/lib/i18n/lang-context';
@@ -28,6 +19,7 @@ export type { PreparedReceipt } from '@/lib/payments/compress-receipt';
 
 /** 48 px under a finger (DECISIONS: pointer-coarse targets), compact with a mouse. */
 const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
+const TAP_ICON = 'size-11 sm:size-9 pointer-coarse:size-12';
 
 /**
  * Is « Prendre une photo » on screen? The buttons show on a coarse pointer
@@ -154,20 +146,24 @@ export function ReceiptPicker({
         <p id={titleId} className="text-sm font-medium">
           {title ?? t('transfers.picker.title')}
         </p>
-        <p id={hintId} className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+        <p id={hintId} className="mt-0.5 text-xs text-muted-foreground">
           {hint ?? t('transfers.picker.hint')}
         </p>
       </div>
 
       {value ? (
-        <div className="space-y-2 rounded-lg border bg-card p-3">
-          <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
-              {isImage ? <ImagePlus aria-hidden="true" className="size-4" /> : <FileText aria-hidden="true" className="size-4" />}
-            </span>
+        // No box: the file row, the preview, then the actions.
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium" title={value.file.name}>
-                {value.file.name}
+              <p
+                className="flex min-w-0 items-center gap-1.5 text-sm font-medium"
+                title={value.file.name}
+              >
+                {isImage ? null : (
+                  <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                )}
+                <span className="truncate">{value.file.name}</span>
               </p>
               <p className="text-xs text-muted-foreground tabular-nums">
                 {value.compressed
@@ -180,55 +176,11 @@ export function ReceiptPicker({
                     : `${t('transfers.picker.pdf')} · ${formatBytes(value.file.size)}`}
               </p>
             </div>
-          </div>
-
-          {isImage && previewUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- a local blob preview
-            <img
-              src={previewUrl}
-              alt={t('transfers.picker.previewAlt')}
-              className="max-h-[280px] w-full rounded-md border bg-muted/30 object-contain"
-            />
-          ) : previewUrl ? (
-            <a
-              href={previewUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-            >
-              <FileText aria-hidden="true" className="size-3.5" />
-              {t('transfers.picker.openPreview')}
-            </a>
-          ) : null}
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={cn('hidden pointer-coarse:inline-flex', TAP)}
-              disabled={locked}
-              onClick={openCamera}
-            >
-              <Camera aria-hidden="true" />
-              {t('transfers.picker.takePhoto')}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={TAP}
-              disabled={locked}
-              onClick={openFiles}
-            >
-              <Upload aria-hidden="true" />
-              {t('transfers.picker.replace')}
-            </Button>
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              className={cn('text-muted-foreground', TAP)}
+              size="icon"
+              className={cn('shrink-0 text-muted-foreground hover:text-foreground', TAP_ICON)}
               disabled={locked}
               aria-label={t('transfers.picker.removeAria', { name: value.file.name })}
               onClick={() => {
@@ -237,7 +189,52 @@ export function ReceiptPicker({
               }}
             >
               <X aria-hidden="true" />
-              {t('transfers.picker.remove')}
+            </Button>
+          </div>
+
+          {isImage && previewUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a local blob preview
+            <img
+              src={previewUrl}
+              alt={t('transfers.picker.previewAlt')}
+              className="max-h-48 w-full rounded-lg border bg-muted/30 object-contain sm:max-h-72"
+            />
+          ) : previewUrl ? (
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none pointer-fine:min-h-0"
+            >
+              {t('transfers.picker.openPreview')}
+            </a>
+          ) : null}
+
+          {/* A phone: a new photo and Replace side by side, half width
+              each. A mouse: Replace alone, at its own width. */}
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className={cn(
+                'hidden flex-1 justify-center pointer-coarse:inline-flex pointer-fine:flex-none',
+                TAP,
+              )}
+              disabled={locked}
+              onClick={openCamera}
+            >
+              <Camera aria-hidden="true" />
+              {t('transfers.picker.newPhoto')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className={cn('flex-1 justify-center pointer-fine:flex-none', TAP)}
+              disabled={locked}
+              onClick={openFiles}
+            >
+              <Upload aria-hidden="true" />
+              {t('transfers.picker.replace')}
             </Button>
           </div>
         </div>
@@ -250,20 +247,27 @@ export function ReceiptPicker({
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
+          // The dashed drop zone is for a mouse; on a touch screen the
+          // buttons stand alone.
           className={cn(
-            'rounded-lg border border-dashed bg-muted/30 p-3 transition-colors',
+            'rounded-lg border border-dashed bg-muted/30 p-3 transition-colors sm:py-5 pointer-coarse:border-0 pointer-coarse:bg-transparent pointer-coarse:p-0',
             dragging && 'border-primary bg-primary/5',
-            showRequired && !shownError && 'border-amber-400 bg-amber-50/60 dark:bg-amber-950/20',
+            // Required: the amber zone with a mouse; on a touch screen (no
+            // zone) the buttons themselves carry the amber edge.
+            showRequired &&
+              !shownError &&
+              'border-amber-400 bg-amber-50/60 dark:bg-amber-950/20 pointer-coarse:[&_button]:border-amber-400',
           )}
         >
           {/* A phone: the camera first, full width, the files under it. A
               mouse: the files alone (capture is ignored there), or a drop.
-              flex-1 only in the row: in the column its 0 basis would
-              override the TAP height (22 px buttons on a phone). */}
-          <div className="flex flex-col gap-2 sm:flex-row">
+              No flex-1: in the column its 0 basis would override the TAP
+              height (22 px buttons on a phone). */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-center">
             <Button
               type="button"
-              className={cn('hidden justify-center pointer-coarse:inline-flex sm:flex-1', TAP)}
+              variant="outline"
+              className={cn('hidden justify-center bg-background pointer-coarse:inline-flex', TAP)}
               disabled={locked}
               onClick={openCamera}
             >
@@ -273,7 +277,7 @@ export function ReceiptPicker({
             <Button
               type="button"
               variant="outline"
-              className={cn('justify-center bg-background sm:flex-1', TAP)}
+              className={cn('justify-center bg-background', TAP)}
               disabled={locked}
               onClick={openFiles}
             >
@@ -281,7 +285,7 @@ export function ReceiptPicker({
               {t('transfers.picker.chooseFile')}
             </Button>
           </div>
-          <p className="mt-2 hidden text-center text-xs text-muted-foreground pointer-fine:block">
+          <p className="mt-2 hidden text-center text-sm text-muted-foreground pointer-fine:block">
             {t('transfers.picker.dropHint')}
           </p>
         </div>
@@ -312,7 +316,7 @@ export function ReceiptPicker({
       {shownError && !uploading ? (
         <div
           role="alert"
-          className="flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-relaxed text-red-900 sm:flex-row sm:items-center sm:justify-between dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
+          className="flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900 sm:flex-row sm:items-center sm:justify-between dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
         >
           <span className="flex items-start gap-2">
             <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -321,7 +325,6 @@ export function ReceiptPicker({
           {error && error.retryable && onRetry ? (
             <Button
               type="button"
-              size="sm"
               variant="outline"
               className={cn('shrink-0 bg-background', TAP)}
               onClick={onRetry}
@@ -333,7 +336,6 @@ export function ReceiptPicker({
           ) : !error || error.kind === 'type' || error.kind === 'too_large' ? (
             <Button
               type="button"
-              size="sm"
               variant="outline"
               className={cn('shrink-0 bg-background', TAP)}
               onClick={openFiles}

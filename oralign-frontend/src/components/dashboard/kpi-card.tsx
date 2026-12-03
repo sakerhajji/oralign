@@ -1,46 +1,31 @@
 'use client';
 
 import Link from 'next/link';
-import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import {
-  type LucideIcon,
-  ArrowUpRightIcon,
-  TrendingDownIcon,
-  TrendingUpIcon,
-} from 'lucide-react';
+import { type LucideIcon, ArrowUpRightIcon } from 'lucide-react';
 
 /**
  * Reusable KPI card used by both admin + doctor dashboards.
  *
  * Anatomy (top to bottom):
- *   • uppercase micro-label + a soft-tinted icon chip on the right
- *   • the value — large, tabular-nums — with the optional trend chip
- *     sitting on the same baseline
- *   • a separated footer line for the secondary stat; interactive
- *     cards close the line with an arrow that nudges on hover so the
- *     affordance is visible without reading any copy
+ *   • the label, in sentence case (up to two lines, never cut mid-word)
+ *   • the value — large, tabular-nums — then the optional change as
+ *     plain text (green up, red down, grey when flat or under 0.05 %)
+ *   • a footer line for the secondary stat; interactive cards close it
+ *     with an arrow that nudges on hover so the affordance is visible
+ *     without reading any copy
  *
- * Pass `loading` to render a skeleton with the exact same geometry
- * (no layout shift when data lands). Pass `tone` to tint the icon
- * chip — color is reserved for meaning, the card itself stays neutral.
+ * Inside a KpiGrid on a narrow `@container/main` (a phone), the tiles
+ * become the rows of one list: label left, value right, the footer under
+ * them. Outside a KpiGrid, or on a wider container, it stays a card.
+ *
+ * Pass `loading` to render a skeleton with the exact same geometry (no
+ * layout shift when data lands). `icon` and `tone` are still accepted
+ * so callers compile, but the card no longer draws an icon chip: the
+ * label says what the figure is.
  */
-
-/** Icon-chip tints. Subtle 10% fills so color labels, never shouts. */
-const TONE_CHIP: Record<KpiTone, string> = {
-  primary: 'bg-primary/10 text-primary ring-primary/15',
-  emerald:
-    'bg-emerald-500/10 text-emerald-600 ring-emerald-500/15 dark:text-emerald-400',
-  red: 'bg-red-500/10 text-red-600 ring-red-500/15 dark:text-red-400',
-  amber:
-    'bg-amber-500/10 text-amber-600 ring-amber-500/15 dark:text-amber-400',
-  violet:
-    'bg-violet-500/10 text-violet-600 ring-violet-500/15 dark:text-violet-400',
-  sky: 'bg-sky-500/10 text-sky-600 ring-sky-500/15 dark:text-sky-400',
-  neutral: 'bg-muted text-muted-foreground ring-border',
-};
 
 export type KpiTone =
   | 'primary'
@@ -54,8 +39,9 @@ export type KpiTone =
 export interface KpiCardProps {
   label: string;
   value: string | number;
+  /** Accepted for compatibility; not rendered. */
   icon?: LucideIcon;
-  /** Tint for the icon chip. Defaults to the brand primary. */
+  /** Accepted for compatibility; not rendered. */
   tone?: KpiTone;
   delta?: { value: number; direction: 'up' | 'down' | 'neutral'; label?: string };
   footerLabel?: string;
@@ -85,11 +71,29 @@ export interface KpiCardProps {
   onClick?: () => void;
 }
 
+/**
+ * Phone list look, only for a card inside a KpiGrid (`data-slot=kpi-grid`)
+ * on a narrow `@container/main`: the grid draws the one surface, the
+ * cards lose theirs. A KpiCard laid out by its own grid keeps the card.
+ */
+const ROW_CARD =
+  '@max-xl/main:in-data-[slot=kpi-grid]:rounded-none @max-xl/main:in-data-[slot=kpi-grid]:bg-transparent @max-xl/main:in-data-[slot=kpi-grid]:shadow-none @max-xl/main:in-data-[slot=kpi-grid]:ring-0';
+const ROW_HEAD =
+  '@max-xl/main:in-data-[slot=kpi-grid]:grid @max-xl/main:in-data-[slot=kpi-grid]:grid-cols-[minmax(0,1fr)_auto] @max-xl/main:in-data-[slot=kpi-grid]:items-baseline @max-xl/main:in-data-[slot=kpi-grid]:gap-x-3 @max-xl/main:in-data-[slot=kpi-grid]:px-4 @max-xl/main:in-data-[slot=kpi-grid]:pt-3';
+const ROW_VALUE =
+  '@max-xl/main:in-data-[slot=kpi-grid]:mt-0 @max-xl/main:in-data-[slot=kpi-grid]:text-right @max-xl/main:in-data-[slot=kpi-grid]:text-lg';
+const ROW_DELTA =
+  '@max-xl/main:in-data-[slot=kpi-grid]:col-start-2 @max-xl/main:in-data-[slot=kpi-grid]:text-right';
+const ROW_FOOTER =
+  '@max-xl/main:in-data-[slot=kpi-grid]:mt-1 @max-xl/main:in-data-[slot=kpi-grid]:border-t-0 @max-xl/main:in-data-[slot=kpi-grid]:px-4 @max-xl/main:in-data-[slot=kpi-grid]:pt-0 @max-xl/main:in-data-[slot=kpi-grid]:pb-3';
+const ROW_END = '@max-xl/main:in-data-[slot=kpi-grid]:pb-3';
+
+/** Under this many percent, a change reads as flat. */
+const FLAT_DELTA = 0.05;
+
 export function KpiCard({
   label,
   value,
-  icon: Icon,
-  tone = 'primary',
   delta,
   footerLabel,
   footerDetail,
@@ -104,32 +108,39 @@ export function KpiCard({
   const isInteractive = !!href || !!onClick;
 
   if (loading) {
-    // Mirrors the loaded card's geometry exactly — same paddings, same
-    // row heights — so the grid doesn't shift when the data lands.
+    // Mirrors the loaded card's geometry — same paddings, same row
+    // heights — so the grid doesn't shift when the data lands.
     return (
-      <Card className={cn('@container/card gap-0 py-0', className)}>
-        <div className="flex items-start justify-between gap-3 px-5 pt-5">
-          <div className="min-w-0 flex-1 space-y-3">
-            <Skeleton className="h-3.5 w-28" />
-            <Skeleton className="h-8 w-24" />
-          </div>
-          <Skeleton className="size-9 shrink-0 rounded-lg" />
+      <Card className={cn('@container/card gap-0 py-0', ROW_CARD, className)}>
+        <div className={cn('space-y-3 px-5 pt-5', ROW_HEAD, '@max-xl/main:in-data-[slot=kpi-grid]:space-y-0')}>
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-7 w-24 @max-xl/main:in-data-[slot=kpi-grid]:h-5 @max-xl/main:in-data-[slot=kpi-grid]:w-20" />
         </div>
-        <div className="mt-4 border-t px-5 py-3">
+        <div className={cn('mt-4 border-t px-5 py-3', ROW_FOOTER)}>
           <Skeleton className="h-4 w-40" />
         </div>
       </Card>
     );
   }
 
-  const deltaTone =
-    delta?.direction === 'up'
-      ? 'text-emerald-700 dark:text-emerald-300'
-      : delta?.direction === 'down'
-        ? 'text-destructive'
-        : 'text-muted-foreground';
-  const DeltaIcon =
-    delta?.direction === 'down' ? TrendingDownIcon : TrendingUpIcon;
+  const flat =
+    !delta ||
+    delta.direction === 'neutral' ||
+    !Number.isFinite(delta.value) ||
+    Math.abs(delta.value) < FLAT_DELTA;
+  const deltaTone = flat
+    ? 'text-muted-foreground'
+    : delta?.direction === 'up'
+      ? 'text-emerald-700 dark:text-emerald-400'
+      : 'text-red-700 dark:text-red-400';
+  const deltaText = delta
+    ? Number.isFinite(delta.value)
+      ? `${!flat && delta.value > 0 ? '+' : ''}${delta.value.toLocaleString('fr-FR', {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        })} %`
+      : '—'
+    : null;
 
   const cardBody = (
     <Card
@@ -137,65 +148,39 @@ export function KpiCard({
         '@container/card h-full gap-0 py-0',
         isInteractive &&
           'transition-all duration-200 group-hover:shadow-md group-hover:ring-primary/30 group-focus-visible:ring-primary/40',
+        ROW_CARD,
         className,
       )}
     >
-      {/* ── Label row + icon chip ── */}
-      <div className="flex items-start justify-between gap-3 px-5 pt-5">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-            {label}
+      {/* ── Label, value, change (a two-column row in a phone list) ── */}
+      <div className={cn('px-5 pt-5', ROW_HEAD)}>
+        <p className="line-clamp-2 text-sm text-muted-foreground">{label}</p>
+        <p
+          className={cn(
+            'mt-1 font-semibold leading-tight tabular-nums text-foreground',
+            compact ? 'text-xl @[250px]/card:text-2xl' : 'text-2xl',
+            'whitespace-nowrap',
+            ROW_VALUE,
+            valueClassName,
+          )}
+        >
+          {value}
+        </p>
+        {delta ? (
+          <p className={cn('mt-1 text-xs tabular-nums', ROW_DELTA)}>
+            <span className={deltaTone}>{deltaText}</span>
+            {delta.label ? <span className="text-muted-foreground"> {delta.label}</span> : null}
           </p>
-
-          {/* ── Value + trend on one baseline ── */}
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span
-              className={cn(
-                'font-semibold tabular-nums leading-none tracking-tight text-foreground',
-                compact
-                  ? 'text-xl @[250px]/card:text-2xl'
-                  : 'text-2xl @[250px]/card:text-[1.75rem]',
-                valueClassName,
-              )}
-            >
-              {value}
-            </span>
-            {delta ? (
-              <Badge variant="outline" className={cn('gap-1', deltaTone)}>
-                <DeltaIcon className="size-3" />
-                {delta.value > 0 && delta.direction !== 'neutral' ? '+' : ''}
-                {Number.isFinite(delta.value) ? `${delta.value.toFixed(1)}%` : '—'}
-              </Badge>
-            ) : null}
-          </div>
-        </div>
-
-        {Icon ? (
-          <span
-            aria-hidden
-            className={cn(
-              'grid size-9 shrink-0 place-items-center rounded-lg ring-1 ring-inset',
-              TONE_CHIP[tone],
-            )}
-          >
-            <Icon className="size-[18px]" />
-          </span>
         ) : null}
       </div>
 
       {/* ── Footer: secondary stat + interaction affordance ── */}
       {hasFooter || isInteractive ? (
-        <div className="mt-4 flex items-center justify-between gap-3 border-t px-5 py-3">
+        <div className={cn('mt-4 flex items-center justify-between gap-3 border-t px-5 py-3', ROW_FOOTER)}>
           <div className="min-w-0 space-y-0.5">
-            {footerLabel ? (
-              <p className="truncate text-[13px] font-medium text-foreground/80">
-                {footerLabel}
-              </p>
-            ) : null}
+            {footerLabel ? <p className="text-sm text-foreground">{footerLabel}</p> : null}
             {footerDetail ? (
-              <p className="truncate text-xs text-muted-foreground">
-                {footerDetail}
-              </p>
+              <p className="text-xs text-muted-foreground">{footerDetail}</p>
             ) : null}
           </div>
           {isInteractive ? (
@@ -208,7 +193,7 @@ export function KpiCard({
       ) : (
         // Keep a consistent bottom rhythm on purely informational
         // cards that carry no footer copy.
-        <div className="pb-5" />
+        <div className={cn('pb-5', ROW_END)} />
       )}
     </Card>
   );
@@ -218,7 +203,7 @@ export function KpiCard({
   // the ring on the card and outline-none on the wrapper, keyboard
   // users had no visible focus indicator at all.
   const interactiveWrapper =
-    'group block h-full w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+    'group block h-full w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background @max-xl/main:in-data-[slot=kpi-grid]:rounded-none';
 
   if (href) {
     return (
@@ -243,9 +228,9 @@ export function KpiCard({
 }
 
 /**
- * Standard responsive grid wrapper for KPI cards. The cards own their
- * surface now (flat bg-card + ring) — the old per-child gradient wash
- * made every dashboard tile look slightly muddy.
+ * Standard responsive grid wrapper for KPI cards. On a narrow
+ * `@container/main` (a phone) the grid becomes one list surface with a
+ * divider between the rows, instead of a column of separate cards.
  */
 export function KpiGrid({
   children,
@@ -256,8 +241,10 @@ export function KpiGrid({
 }) {
   return (
     <div
+      data-slot="kpi-grid"
       className={cn(
         'grid grid-cols-1 items-stretch gap-4 @xl/main:grid-cols-2 @4xl/main:grid-cols-3 @5xl/main:grid-cols-4',
+        '@max-xl/main:gap-0 @max-xl/main:divide-y @max-xl/main:overflow-hidden @max-xl/main:rounded-xl @max-xl/main:bg-card @max-xl/main:ring-1 @max-xl/main:ring-foreground/10',
         className,
       )}
     >

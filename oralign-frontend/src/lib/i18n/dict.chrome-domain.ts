@@ -144,6 +144,9 @@ export const chromeDomainDict = {
       } as T,
       tabOrders: { en: 'By orders', fr: 'Par commandes' } as T,
       tabPaid: { en: 'By paid orders', fr: 'Par commandes payées' } as T,
+      // Phone: the three tabs share one row.
+      tabOrdersShort: { en: 'Orders', fr: 'Commandes' } as T,
+      tabPaidShort: { en: 'Paid', fr: 'Payées' } as T,
       tabOutstanding: { en: 'Outstanding', fr: 'Solde dû' } as T,
       empty: {
         en: 'Nothing to show in this range.',
@@ -167,6 +170,8 @@ export const chromeDomainDict = {
       } as T,
       colPack: { en: 'Pack', fr: 'Forfait' } as T,
       colSold: { en: 'Sold', fr: 'Vendus' } as T,
+      // Phone row: the count with its word, in sentence case.
+      soldCount: { en: '{count} sold', fr: '{count} vendus' } as T,
       colRevenue: { en: 'Revenue', fr: 'Chiffre d’affaires' } as T,
       colCollected: { en: 'Collected', fr: 'Encaissé' } as T,
       colCurrentPrice: { en: 'Current price', fr: 'Prix actuel' } as T,
@@ -206,16 +211,10 @@ export const chromeDomainDict = {
       fr: 'Notifications ({count} non lue(s))',
     } as T,
     title: { en: 'Notifications', fr: 'Notifications' } as T,
-    unreadOne: { en: '1 unread update', fr: '1 mise à jour non lue' } as T,
-    unreadMany: {
-      en: '{count} unread updates',
-      fr: '{count} mises à jour non lues',
-    } as T,
+    unreadOne: { en: '1 unread', fr: '1 non lue' } as T,
+    unreadMany: { en: '{count} unread', fr: '{count} non lues' } as T,
     allCaughtUp: { en: 'You are all caught up', fr: 'Vous êtes à jour' } as T,
-    markAll: { en: 'Mark all', fr: 'Tout marquer comme lu' } as T,
-    recentActivity: { en: 'Recent activity', fr: 'Activité récente' } as T,
-    latestCount: { en: '{count} latest', fr: '{count} dernières' } as T,
-    inboxEmpty: { en: 'Inbox empty', fr: 'Boîte vide' } as T,
+    markAll: { en: 'Mark all as read', fr: 'Tout marquer comme lu' } as T,
     emptyTitle: { en: 'Nothing here yet.', fr: 'Rien pour le moment.' } as T,
     emptyHint: {
       en: "You'll see new orders, payment updates, and treatment messages in this panel.",

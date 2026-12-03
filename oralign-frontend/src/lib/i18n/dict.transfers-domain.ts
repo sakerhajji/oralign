@@ -65,6 +65,8 @@ export const transfersDomainDict = {
         fr: 'Une photo ou une capture du reçu, ou le PDF de votre banque. JPEG, PNG, WebP ou PDF, 10 Mo au plus ; les photos sont allégées automatiquement.',
       } as T,
       takePhoto: { en: 'Take a photo', fr: 'Prendre une photo' } as T,
+      // The camera again, once a receipt is attached (next to « Remplacer »).
+      newPhoto: { en: 'New photo', fr: 'Nouvelle photo' } as T,
       chooseFile: { en: 'Choose a file', fr: 'Choisir un fichier' } as T,
       dropHint: { en: 'or drop the file here', fr: 'ou déposez le fichier ici' } as T,
       preparing: { en: 'Preparing the receipt…', fr: 'Préparation du reçu…' } as T,
@@ -336,13 +338,15 @@ export const transfersDomainDict = {
     record: {
       action: { en: 'Record a transfer', fr: 'Saisir un virement' } as T,
       title: { en: 'Record a bank transfer', fr: 'Saisir un virement' } as T,
-      descInstallment: {
-        en: 'Installment no. {n} · {amount}. Record a transfer already received on the account: the installment is paid at once, its aligner batch released and the invoice issued.',
-        fr: 'Échéance n° {n} · {amount}. Saisissez un virement déjà reçu sur le compte : l’échéance est payée aussitôt, son lot d’aligneurs débloqué et la facture émise.',
+      // The dialog's description: the facts of the installment only.
+      metaInstallment: {
+        en: 'Installment no. {n} · {amount}',
+        fr: 'Échéance n° {n} · {amount}',
       } as T,
-      descFee: {
-        en: 'Record a transfer already received on the account: the treatment fee is paid at once and the invoice issued.',
-        fr: 'Saisissez un virement déjà reçu sur le compte : les honoraires sont payés aussitôt et la facture émise.',
+      // The last line of the body: what saving does.
+      effectInstallment: {
+        en: 'Only for a transfer already received on the account: on saving, the installment is paid, its aligner batch released and the invoice issued.',
+        fr: 'Seulement pour un virement déjà reçu sur le compte : à l’enregistrement, l’échéance est payée, son lot d’aligneurs débloqué et la facture émise.',
       } as T,
       supersedes: {
         en: 'The practitioner has declared a transfer for this payment. Recording one here replaces that declaration (its receipt stays archived).',
@@ -350,27 +354,29 @@ export const transfersDomainDict = {
       } as T,
       receiptTitle: { en: 'Transfer receipt', fr: 'Reçu du virement' } as T,
       receiptHint: {
-        en: 'The bank’s transfer notice or a statement extract. Kept private: only the Oralign team and the practitioner can open it.',
-        fr: 'L’avis de virement de la banque ou un extrait de relevé. Il reste privé : seuls l’équipe Oralign et le praticien peuvent l’ouvrir.',
+        en: 'Transfer notice or statement extract. Only the Oralign team and the practitioner can open it.',
+        fr: 'Avis de virement ou extrait de relevé. Seuls l’équipe Oralign et le praticien peuvent l’ouvrir.',
       } as T,
       referenceLabel: { en: 'Bank reference', fr: 'Référence bancaire' } as T,
+      // After the label, in a lighter weight: « Référence bancaire (facultative) ».
+      referenceOptional: { en: 'optional', fr: 'facultative' } as T,
       // The practitioner sees the reference of his own transfer, as on the
       // transfers he declares (installment: Payment.transactionId, on the
       // facture; fee: the order history).
       referenceHint: {
         installment: {
-          en: 'Optional. As it appears on the statement. The practitioner sees it too: it is printed on the invoice.',
-          fr: 'Facultative. Telle qu’elle figure sur le relevé. Le praticien la voit aussi : elle est reprise sur la facture.',
+          en: 'As shown on the statement; printed on the practitioner’s invoice.',
+          fr: 'Telle qu’elle figure sur le relevé ; reprise sur la facture du praticien.',
         } as T,
         fee: {
-          en: 'Optional. As it appears on the statement. The practitioner sees it too, in the order history.',
-          fr: 'Facultative. Telle qu’elle figure sur le relevé. Le praticien la voit aussi, dans l’historique de la commande.',
+          en: 'As shown on the statement; the practitioner sees it in the order history.',
+          fr: 'Telle qu’elle figure sur le relevé ; visible par le praticien dans l’historique de la commande.',
         } as T,
       },
       dateLabel: { en: 'Transfer date', fr: 'Date du virement' } as T,
       dateHint: {
-        en: 'The day the money reached the account (Tunis time). Never later than today.',
-        fr: 'Le jour où l’argent est arrivé sur le compte (heure de Tunis). Jamais après aujourd’hui.',
+        en: 'The day the money reached the account (Tunis time).',
+        fr: 'Le jour où l’argent est arrivé sur le compte (heure de Tunis).',
       } as T,
       noteLabel: { en: 'Why there is no receipt', fr: 'Pourquoi il n’y a pas de reçu' } as T,
       noteHint: {

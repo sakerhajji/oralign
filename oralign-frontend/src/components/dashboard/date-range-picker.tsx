@@ -10,10 +10,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { CalendarIcon } from 'lucide-react';
+import { CalendarIcon, XIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n/lang-context';
 import type { DashboardRange } from '@/lib/types';
+
+// 44 px narrow, 36 px desktop, 48 px touch.
+const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
+const FIELD = 'h-11 sm:h-9 pointer-coarse:h-12';
+// SelectTrigger sets data-[size=default]:h-8, which beats a plain h-*.
+const SELECT_FIELD =
+  'data-[size=default]:h-11 sm:data-[size=default]:h-9 pointer-coarse:data-[size=default]:h-12';
 
 type Preset = 'today' | '7d' | '30d' | '90d' | 'month' | 'year' | 'custom';
 
@@ -120,12 +127,13 @@ export function DashboardRangePicker({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <CalendarIcon className="size-4" />
+      {/* Phone: no calendar glyph, so period, reset and refresh share a row. */}
+      <div className="hidden items-center gap-1.5 text-sm text-muted-foreground sm:flex">
+        <CalendarIcon aria-hidden className="size-4" />
         <span className="hidden sm:inline">{t('widgets.rangePicker.range')}</span>
       </div>
       <Select value={preset} onValueChange={(v) => onPresetChange(v as Preset)}>
-        <SelectTrigger className="h-9 w-[160px]">
+        <SelectTrigger className={cn('w-[160px]', SELECT_FIELD)}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -140,34 +148,39 @@ export function DashboardRangePicker({
         <>
           <Input
             type="date"
-            className="h-9 w-[150px]"
+            className={cn('w-[150px]', FIELD)}
             value={inputFrom}
             onChange={(e) => onFromChange(e.target.value)}
             aria-label={t('widgets.rangePicker.fromDate')}
           />
-          <span className="text-muted-foreground">→</span>
+          <span aria-hidden className="text-muted-foreground">→</span>
           <Input
             type="date"
-            className="h-9 w-[150px]"
+            className={cn('w-[150px]', FIELD)}
             value={inputTo}
             onChange={(e) => onToChange(e.target.value)}
             aria-label={t('widgets.rangePicker.toDate')}
           />
         </>
       ) : null}
+      {/* Shown once the period is not the default one (resetting the
+          default would do nothing). Phone: an X icon button, its name still
+          « Réinitialiser » (a circular arrow would read like refresh, which
+          sits next to it); from sm the word. */}
       <Button
         variant="ghost"
-        size="sm"
         className={cn(
-          'h-9 text-xs text-muted-foreground hover:text-foreground',
-          !value.from && !value.to && 'hidden',
+          TAP,
+          'text-muted-foreground hover:text-foreground max-sm:w-11 max-sm:px-0 max-sm:pointer-coarse:w-12',
+          (preset === '30d' || (!value.from && !value.to)) && 'hidden',
         )}
         onClick={() => {
           setPreset('30d');
           onChange(computeRangeFromPreset('30d'));
         }}
       >
-        {t('widgets.rangePicker.reset')}
+        <XIcon aria-hidden className="size-4 sm:hidden" />
+        <span className="sr-only sm:not-sr-only">{t('widgets.rangePicker.reset')}</span>
       </Button>
     </div>
   );

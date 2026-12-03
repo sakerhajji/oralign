@@ -175,10 +175,17 @@ const OdontogramSelector = dynamic(
 type OrderDetailTab = 'order' | 'treatment-plans' | 'quote' | 'history';
 
 const ORDER_DETAIL_TAB_TRIGGER_CLASS =
-  'group flex h-12 min-w-0 w-full items-center justify-center gap-2.5 rounded-lg border border-transparent px-4 text-center text-sm font-semibold text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:border-border data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:h-14';
+  'group flex h-12 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-transparent px-2 text-center text-sm font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:border-border data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:h-14 sm:gap-2.5 sm:px-4';
 
+// The icon is left out on a phone: two tabs share 375 px and the label
+// matters more than the glyph.
 const ORDER_DETAIL_TAB_ICON_CLASS =
-  'grid h-7 w-7 shrink-0 place-items-center rounded-md border border-border/70 bg-background/70 text-muted-foreground transition-colors group-data-[state=active]:border-primary group-data-[state=active]:bg-primary group-data-[state=active]:text-primary-foreground';
+  'hidden shrink-0 text-muted-foreground group-data-[state=active]:text-foreground sm:inline-flex';
+
+// A phone wraps a long label onto two lines (« Plan de / traitement »)
+// instead of cutting it; wider screens keep one truncated line.
+const ORDER_DETAIL_TAB_LABEL_CLASS =
+  'min-w-0 text-balance leading-tight sm:truncate sm:leading-normal';
 
 // Stable no-op + empty fallback for the read-only odontogram — inline
 // `() => undefined` / `?? []` literals would mint new identities per page
@@ -548,7 +555,7 @@ export default function OrderDetailPage() {
             </Link>
           </Button>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="min-w-0 break-all text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="min-w-0 break-all text-xl font-semibold tracking-tight sm:text-2xl">
               {order.orderCode}
             </h1>
             <OrderStatusBadge status={order.status} />
@@ -718,9 +725,9 @@ export default function OrderDetailPage() {
           >
             <TabsTrigger value="order" className={ORDER_DETAIL_TAB_TRIGGER_CLASS}>
               <span className={ORDER_DETAIL_TAB_ICON_CLASS}>
-                <ListChecks className="h-4 w-4" />
+                <ListChecks aria-hidden="true" className="size-4" />
               </span>
-              <span className="min-w-0 truncate">
+              <span className={ORDER_DETAIL_TAB_LABEL_CLASS}>
                 {t('orderDetail.tabs.details')}
               </span>
             </TabsTrigger>
@@ -730,13 +737,13 @@ export default function OrderDetailPage() {
                 className={ORDER_DETAIL_TAB_TRIGGER_CLASS}
               >
                 <span className={ORDER_DETAIL_TAB_ICON_CLASS}>
-                  <Sparkles className="h-4 w-4" />
+                  <Sparkles aria-hidden="true" className="size-4" />
                 </span>
-                <span className="min-w-0 truncate">
+                <span className={ORDER_DETAIL_TAB_LABEL_CLASS}>
                   {t('orderDetail.tabs.treatmentPlan')}
                 </span>
                 {hasTreatmentPlans && (
-                  <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-bold text-primary">
+                  <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary tabular-nums">
                     {order.treatmentPlansCount}
                   </span>
                 )}
@@ -752,9 +759,9 @@ export default function OrderDetailPage() {
                 className={ORDER_DETAIL_TAB_TRIGGER_CLASS}
               >
                 <span className={ORDER_DETAIL_TAB_ICON_CLASS}>
-                  <FileText className="h-4 w-4" />
+                  <FileText aria-hidden="true" className="size-4" />
                 </span>
-                <span className="min-w-0 truncate">
+                <span className={ORDER_DETAIL_TAB_LABEL_CLASS}>
                   {t('orderDetail.tabs.quote')}
                 </span>
                 {needsQuoteAttention({
@@ -768,9 +775,9 @@ export default function OrderDetailPage() {
               className={ORDER_DETAIL_TAB_TRIGGER_CLASS}
             >
               <span className={ORDER_DETAIL_TAB_ICON_CLASS}>
-                <History className="h-4 w-4" />
+                <History aria-hidden="true" className="size-4" />
               </span>
-              <span className="min-w-0 truncate">
+              <span className={ORDER_DETAIL_TAB_LABEL_CLASS}>
                 {t('orderDetail.tabs.history')}
               </span>
             </TabsTrigger>

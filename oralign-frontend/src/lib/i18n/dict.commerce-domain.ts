@@ -412,6 +412,8 @@ export const commerceDomainDict = {
       en: 'Save before setting the payment plan.',
       fr: 'Enregistrez avant de définir le plan de paiement.',
     } as T,
+    // The quote's own save, told apart from « Enregistrer le plan ».
+    saveQuote: { en: 'Save quote', fr: 'Enregistrer le devis' } as T,
     planStep: { en: 'Payment', fr: 'Paiement' } as T,
     planStepDesc: {
       en: 'Collect {total} at once or in tranches. Each paid tranche unlocks its aligners.',
@@ -653,14 +655,16 @@ export const commerceDomainDict = {
         fr: 'Ajustée automatiquement — cliquez pour la fixer.',
       } as T,
       pinHint: {
-        en: 'A row you edit is pinned (lock) and the other rows adjust to keep the total and share the free steps. Click a lock to free its row; “Split evenly” frees them all.',
-        fr: 'Une ligne modifiée à la main est fixée (cadenas) et les autres s’ajustent pour respecter le total et se répartir les étapes libres. Cliquez sur un cadenas pour libérer sa ligne ; « Répartir équitablement » les libère toutes.',
+        en: 'An edited row is pinned (lock); the others adjust to the total and the remaining steps. The lock frees it.',
+        fr: 'Une ligne modifiée est fixée (cadenas) ; les autres s’ajustent au total et aux étapes restantes. Le cadenas la libère.',
       } as T,
       // Packs without a step ceiling: only the amounts adjust.
       pinHintAmounts: {
-        en: 'A row whose amount you edit is pinned (lock) and the other rows adjust to keep the total. Click a lock to free its row; “Split evenly” frees them all.',
-        fr: 'Une ligne dont vous modifiez le montant est fixée (cadenas) et les autres s’ajustent pour respecter le total. Cliquez sur un cadenas pour libérer sa ligne ; « Répartir équitablement » les libère toutes.',
+        en: 'A row whose amount you edit is pinned (lock); the others adjust to the total. The lock frees it.',
+        fr: 'Une ligne dont vous modifiez le montant est fixée (cadenas) ; les autres s’ajustent au total. Le cadenas la libère.',
       } as T,
+      // After a phone row's title while the row is pinned: « Échéance n° 2 · fixée ».
+      pinnedTag: { en: 'pinned', fr: 'fixée' } as T,
       errPinnedOver: {
         en: 'The pinned amounts ({sum}) exceed the total ({total}): free a row or split evenly.',
         fr: 'Les montants fixés ({sum}) dépassent le total ({total}) : libérez une ligne ou répartissez équitablement.',
@@ -712,6 +716,9 @@ export const commerceDomainDict = {
       colBatch: { en: 'Batch', fr: 'Lot' } as T,
       colAvailable: { en: 'Available', fr: 'Disponible' } as T,
       colDue: { en: 'Due', fr: 'Échéance' } as T,
+      // One menu per payable row: card, cash or cheque, recorded transfer.
+      collect: { en: 'Record payment', fr: 'Encaisser' } as T,
+      collectAria: { en: 'Record payment for tranche {n}', fr: 'Encaisser l’échéance {n}' } as T,
       payByCard: { en: 'Pay by card', fr: 'Payer par carte' } as T,
       recordCash: { en: 'Cash or cheque', fr: 'Espèces ou chèque' } as T,
       markDelivered: { en: 'Mark delivered', fr: 'Marquer comme livré' } as T,

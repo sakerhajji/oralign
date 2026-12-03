@@ -55,9 +55,10 @@ export function DiscountField({
       disabled={disabled}
       onClick={() => onModeChange(value)}
       className={cn(
-        'min-h-9 min-w-11 rounded px-2 text-xs font-medium tabular-nums transition-colors sm:min-h-7 sm:min-w-9',
+        // Segmented control: 44 px under a finger, compact with a mouse.
+        'min-h-11 min-w-11 rounded-md px-2 text-sm font-medium tabular-nums transition-colors sm:min-h-7 pointer-coarse:min-h-11',
         mode === value
-          ? 'bg-foreground text-background'
+          ? 'bg-background text-foreground shadow-sm ring-1 ring-foreground/10'
           : 'text-muted-foreground hover:text-foreground',
         disabled && 'cursor-not-allowed opacity-50',
       )}
@@ -73,7 +74,7 @@ export function DiscountField({
         <div
           role="radiogroup"
           aria-label={t('discountField.mode')}
-          className="inline-flex shrink-0 rounded-md border bg-muted/40 p-0.5"
+          className="inline-grid shrink-0 grid-flow-col auto-cols-fr rounded-lg bg-muted p-1"
         >
           {option('amount', currency, t('discountField.inAmount'))}
           {option('percent', '%', t('discountField.inPercent'))}

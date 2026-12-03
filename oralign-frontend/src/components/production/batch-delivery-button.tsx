@@ -52,6 +52,9 @@ import {
 
 type BatchRef = Pick<QuoteStepBatch, 'id' | 'batchNumber' | 'fromStep' | 'toStep'>;
 
+/** 44 px on a narrow screen, 36 px from `sm` up, 48 px under a finger. */
+const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
+
 interface StepSpan {
   from: number;
   to: number;
@@ -72,17 +75,32 @@ export function BatchDeliveryButton({
   quote,
   batch,
   label,
+  variant = 'default',
   className,
 }: {
   quote: Pick<Quotation, 'id' | 'orderId' | 'isUnlimitedSteps'>;
   batch: BatchRef;
   label: string;
+  /** outline where another action of the row is the primary one. */
+  variant?: 'default' | 'outline';
   className?: string;
 }) {
   return quote.isUnlimitedSteps ? (
-    <PlaceholderBatchDelivery quote={quote} batch={batch} label={label} className={className} />
+    <PlaceholderBatchDelivery
+      quote={quote}
+      batch={batch}
+      label={label}
+      variant={variant}
+      className={className}
+    />
   ) : (
-    <ProductionBatchDelivery quote={quote} batch={batch} label={label} className={className} />
+    <ProductionBatchDelivery
+      quote={quote}
+      batch={batch}
+      label={label}
+      variant={variant}
+      className={className}
+    />
   );
 }
 
@@ -90,10 +108,11 @@ interface DeliveryProps {
   quote: Pick<Quotation, 'id' | 'orderId'>;
   batch: BatchRef;
   label: string;
+  variant: 'default' | 'outline';
   className?: string;
 }
 
-function ProductionBatchDelivery({ quote, batch, label, className }: DeliveryProps) {
+function ProductionBatchDelivery({ quote, batch, label, variant, className }: DeliveryProps) {
   const { t } = useT();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -139,8 +158,8 @@ function ProductionBatchDelivery({ quote, batch, label, className }: DeliveryPro
 
   return (
     <>
-      <Button size="sm" className={cn(className)} onClick={() => setOpen(true)}>
-        <Truck className="mr-1 h-3 w-3" aria-hidden="true" />
+      <Button variant={variant} className={cn(TAP, className)} onClick={() => setOpen(true)}>
+        <Truck aria-hidden="true" />
         {label}
       </Button>
       <ProductionDeclareSheet
@@ -158,7 +177,7 @@ function ProductionBatchDelivery({ quote, batch, label, className }: DeliveryPro
   );
 }
 
-function PlaceholderBatchDelivery({ quote, batch, label, className }: DeliveryProps) {
+function PlaceholderBatchDelivery({ quote, batch, label, variant, className }: DeliveryProps) {
   const { t } = useT();
   const queryClient = useQueryClient();
   const deliver = useDeliverBatch();
@@ -181,12 +200,12 @@ function PlaceholderBatchDelivery({ quote, batch, label, className }: DeliveryPr
   return (
     <>
       <Button
-        size="sm"
-        className={cn(className)}
+        variant={variant}
+        className={cn(TAP, className)}
         disabled={deliver.isPending}
         onClick={() => setConfirming(true)}
       >
-        <Truck className="mr-1 h-3 w-3" aria-hidden="true" />
+        <Truck aria-hidden="true" />
         {label}
       </Button>
       <AlertDialog
@@ -216,9 +235,9 @@ function PlaceholderBatchDelivery({ quote, batch, label, className }: DeliveryPr
               }}
             >
               {deliver.isPending ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               ) : (
-                <Truck className="mr-2 h-4 w-4" aria-hidden="true" />
+                <Truck aria-hidden="true" />
               )}
               {label}
             </AlertDialogAction>
@@ -252,13 +271,19 @@ export function BatchUnlockButton({
   batch,
   span,
   variant = 'default',
+  tone = 'outline',
   className,
 }: {
   quote: Pick<Quotation, 'id' | 'orderId'> & Partial<Pick<Quotation, 'isUnlimitedSteps'>>;
   batch: UnlockBatchRef;
   span?: { from: number; to: number };
-  /** default: a small outline button; chip: the compact one inside a range chip. */
+  /** default: a full-size button; chip: the compact one inside a range chip. */
   variant?: 'default' | 'chip';
+  /**
+   * The default variant's look: outline, or quiet (ghost, muted) where
+   * another action of the row is the primary one. The chip ignores it.
+   */
+  tone?: 'outline' | 'quiet';
   className?: string;
 }) {
   const { t } = useT();
@@ -278,23 +303,38 @@ export function BatchUnlockButton({
 
   return (
     <>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className={cn(
-          // 48 px targets on touch screens (DECISIONS: pointer-coarse).
-          variant === 'chip'
-            ? 'h-6 rounded-full px-2 text-[11px] pointer-coarse:h-12 pointer-coarse:px-4 pointer-coarse:text-sm'
-            : 'pointer-coarse:h-12 pointer-coarse:px-4',
-          className,
-        )}
-        aria-label={t('production.batchUnlock.buttonAria', { n: batch.batchNumber, steps })}
-        onClick={openDialog}
-      >
-        <LockOpen className="mr-1 size-3" aria-hidden="true" />
-        {variant === 'chip' ? t('production.batchUnlock.short') : t('production.batchUnlock.button')}
-      </Button>
+      {variant === 'chip' ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className={cn(
+            // 48 px targets on touch screens (DECISIONS: pointer-coarse).
+            'h-6 rounded-full px-2 text-[11px] pointer-coarse:h-12 pointer-coarse:px-4 pointer-coarse:text-sm',
+            className,
+          )}
+          aria-label={t('production.batchUnlock.buttonAria', { n: batch.batchNumber, steps })}
+          onClick={openDialog}
+        >
+          <LockOpen className="mr-1 size-3" aria-hidden="true" />
+          {t('production.batchUnlock.short')}
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant={tone === 'quiet' ? 'ghost' : 'outline'}
+          className={cn(
+            TAP,
+            tone === 'quiet' && 'text-muted-foreground hover:text-foreground',
+            className,
+          )}
+          aria-label={t('production.batchUnlock.buttonAria', { n: batch.batchNumber, steps })}
+          onClick={openDialog}
+        >
+          <LockOpen aria-hidden="true" />
+          {t('production.batchUnlock.button')}
+        </Button>
+      )}
       <ProductionOverlay
         open={open}
         onOpenChange={setOpen}

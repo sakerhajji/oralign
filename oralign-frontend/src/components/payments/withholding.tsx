@@ -350,7 +350,11 @@ export function PriceIncludesTaxNote({
         : t('withholdingUi.ttcNoteNoStamp', { rate: formatRate(rate, lang) })
       : '';
   return (
-    <p className={cn('min-h-4 text-xs leading-4 text-muted-foreground', className)}>{text}</p>
+    // shrink-0: in a short flex column the two-line note would otherwise
+    // be squeezed under the text that follows it.
+    <p className={cn('min-h-4 shrink-0 text-xs leading-4 text-muted-foreground', className)}>
+      {text}
+    </p>
   );
 }
 
@@ -537,15 +541,19 @@ function BreakdownRow({
   value: string;
   strong?: boolean;
 }) {
+  // The label wraps, the amount never does: at 375 px it stays on the
+  // label's line, right-aligned with the amounts above and below. A
+  // bracketed detail (« (2 × 1,000) », « (1 %) ») never splits either.
+  const keptLabel = label.replace(/\([^)]*\)/g, (part) => part.replace(/ /g, '\u00a0'));
   return (
     <div
       className={cn(
-        'flex flex-wrap items-baseline justify-between gap-x-3',
+        'grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3',
         strong && 'border-t pt-1.5 font-semibold',
       )}
     >
-      <dt className={cn('min-w-0', !strong && 'text-muted-foreground')}>{label}</dt>
-      <dd className="ml-auto tabular-nums">{value}</dd>
+      <dt className={cn('min-w-0', !strong && 'text-muted-foreground')}>{keptLabel}</dt>
+      <dd className="text-right tabular-nums whitespace-nowrap">{value}</dd>
     </div>
   );
 }

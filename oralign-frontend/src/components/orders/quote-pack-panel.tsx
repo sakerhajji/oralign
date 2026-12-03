@@ -15,7 +15,6 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { format } from 'date-fns';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n/lang-context';
@@ -149,30 +148,28 @@ import {
 } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   AlertTriangle,
-  Calendar,
   CheckCircle2,
+  ChevronDown,
   Clock,
   CreditCard,
-  Eye,
-  FileText,
-  Hash,
   Landmark,
   Loader2,
   Lock,
   Minus,
-  Package,
   Pencil,
   Plus,
-  Scale,
   Send,
   ShieldCheck,
-  Stethoscope,
   Truck,
-  Undo2,
   Unlock,
   Upload,
-  User as UserIcon,
   Wallet,
   XCircle,
 } from 'lucide-react';
@@ -202,6 +199,19 @@ interface Props {
   patientName?: string | null;
   doctorName?: string | null;
   orderCode?: string | null;
+  /**
+   * Admin quote editor: the quote has unsaved edits. The plan's save
+   * then steps back to an outline button (the quote's save leads), and
+   * with an unsaved total (`totalDirty`) it waits for that save.
+   */
+  quoteDirty?: boolean;
+  totalDirty?: boolean;
+}
+
+/** The quote editor's unsaved state, as the plan editor needs it. */
+interface PendingQuote {
+  quoteDirty?: boolean;
+  totalDirty?: boolean;
 }
 
 // ─── Money helpers ────────────────────────────────────────────────────
@@ -236,8 +246,25 @@ const receivedOf = (quote: Quotation): number =>
 const isoDay = (value: string | null | undefined): string =>
   value ? value.slice(0, 10) : '';
 
-/** Phone-sized tap targets (44 px), the usual compact height from `sm` up. */
-const TAP = 'h-11 sm:h-8';
+// 44 px narrow, 36 px desktop, 48 px touch (the production module's
+// pointer-coarse decision). Inputs take the same heights as buttons.
+const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
+const TAP_ICON = 'size-11 sm:size-9 pointer-coarse:size-12';
+const FIELD = 'h-11 sm:h-9 pointer-coarse:h-12';
+/** Tertiary actions: a quiet ghost button (Annuler, Voir le reçu…). */
+const TERTIARY = 'text-muted-foreground hover:text-foreground';
+/** Number inputs without the browser's spinner (amounts, steps). */
+const NO_SPINNER =
+  '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+/** Desktop tables: quiet column headers. */
+const TABLE_HEAD = '[&_th]:text-xs [&_th]:font-normal [&_th]:text-muted-foreground';
+/** A segmented control's item, and its selected / idle looks. */
+const SEGMENT =
+  'min-h-11 rounded-md px-3 py-1 text-sm font-medium transition-colors disabled:opacity-50 sm:min-h-7 pointer-coarse:min-h-11';
+const SEGMENT_ON = 'bg-background text-foreground shadow-sm ring-1 ring-foreground/10';
+const SEGMENT_OFF = 'text-muted-foreground hover:text-foreground';
+/** Menu rows: a finger-sized target on a phone. */
+const MENU_ITEM = 'min-h-11 gap-2 px-2.5 sm:min-h-9 pointer-coarse:min-h-12';
 
 // ─────────────────────────────────────────────────────────────────────
 
@@ -248,6 +275,8 @@ export function QuotePackPanel({
   patientName,
   doctorName,
   orderCode,
+  quoteDirty = false,
+  totalDirty = false,
 }: Props) {
   const isAdmin = role === UserRole.ADMIN || role === UserRole.SUPER_ADMIN;
   const isDoctor = role === UserRole.DENTIST;
@@ -283,12 +312,18 @@ export function QuotePackPanel({
           ) : null}
           {showPlan && hasPack ? (
             (installmentsQ.data?.length ?? 0) === 0 ? (
-              <PlanBuilderCard quote={quote} />
+              <PlanBuilderCard
+                quote={quote}
+                quoteDirty={quoteDirty}
+                totalDirty={totalDirty}
+              />
             ) : (
               <AdminPlanView
                 quote={quote}
                 installments={installmentsQ.data ?? []}
                 batches={batchesQ.data ?? []}
+                quoteDirty={quoteDirty}
+                totalDirty={totalDirty}
               />
             )
           ) : null}
@@ -346,11 +381,11 @@ function PackStep({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
             onClick={onEdit}
-            className={cn('gap-1.5 text-muted-foreground', TAP)}
+            // Phone: the header stacks; the label lines up with the title.
+            className={cn(TERTIARY, TAP, 'max-sm:-ml-2.5')}
           >
-            <Pencil className="size-3.5" />
+            <Pencil aria-hidden="true" />
             {t('quoteEditor.change')}
           </Button>
         ) : null
@@ -421,9 +456,10 @@ function PackForm({
           {onCancel ? (
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               onClick={onCancel}
               disabled={attach.isPending}
+              className={cn(TERTIARY, TAP)}
             >
               {t('common.cancel')}
             </Button>
@@ -432,9 +468,11 @@ function PackForm({
             type="button"
             onClick={submit}
             disabled={!resolved?.price || unchanged || attach.isPending}
-            className="gap-2"
+            className={TAP}
           >
-            {attach.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+            {attach.isPending ? (
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            ) : null}
             {isChange
               ? t('quoteUi.attachPack.updateBtn')
               : t('quoteUi.attachPack.attachBtn')}
@@ -623,13 +661,12 @@ function PlanPinButton({
           onClick={onToggle}
           className={cn(
             'shrink-0',
-            pinned
-              ? 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
-              : 'text-muted-foreground',
+            TAP_ICON,
+            pinned ? 'text-foreground' : 'text-muted-foreground',
             className,
           )}
         >
-          <Icon className="h-4 w-4" aria-hidden="true" />
+          <Icon aria-hidden="true" />
         </Button>
       </TooltipTrigger>
       <TooltipContent>
@@ -640,7 +677,7 @@ function PlanPinButton({
 }
 
 /** A pinned field, told apart from the ones the rebalance fills. */
-const PINNED_FIELD = 'border-primary/50 bg-primary/5';
+const PINNED_FIELD = 'border-foreground/60';
 
 /**
  * The plan editor. Without `installments` it builds the first plan over
@@ -655,7 +692,9 @@ function PlanBuilderCard({
   installments = [],
   batches = [],
   onClose,
-}: {
+  quoteDirty = false,
+  totalDirty = false,
+}: PendingQuote & {
   quote: Quotation;
   /** Current plan, when re-planning. */
   installments?: QuoteInstallment[];
@@ -767,6 +806,7 @@ function PlanBuilderCard({
   const showPins = count >= 2;
   const anyPinned = rows.some(isPinned);
   const pinHintId = `plan-pin-hint-${quote.id}`;
+  const saveFirstId = `plan-save-first-${quote.id}`;
   // Display number of a new row: after the highest kept installment, as
   // the server numbers it (a cancelled row keeps its number).
   const rowNumber = (i: number) => kept.lastNumber + i + 1;
@@ -784,20 +824,20 @@ function PlanBuilderCard({
       noSteps: r.fromStep.trim() === '' || r.toStep.trim() === '',
     }));
     const sum = sumAmounts(numeric.map((r) => (isFinite(r.amount) ? r.amount : 0)));
-    if (Math.abs(sum - total) > 0.001) {
-      errors.push(
-        t('quoteUi.plan.errSum', {
-          sum: sum.toFixed(3),
-          total: total.toFixed(3),
-        }),
-      );
-    }
     // The pinned amounts alone pass the target: no rebalance can fix it.
+    // The sum is then off for the same reason, so it is not said twice.
     if (pinnedAmountsOverflow(rows, totalMillimes)) {
       errors.push(
         t('quoteUi.plan.errPinnedOver', {
-          sum: (pinnedMillimes(rows) / 1000).toFixed(3),
-          total: total.toFixed(3),
+          sum: money(pinnedMillimes(rows) / 1000, quote.currency),
+          total: money(total, quote.currency),
+        }),
+      );
+    } else if (Math.abs(sum - total) > 0.001) {
+      errors.push(
+        t('quoteUi.plan.errSum', {
+          sum: money(sum, quote.currency),
+          total: money(total, quote.currency),
         }),
       );
     }
@@ -849,7 +889,7 @@ function PlanBuilderCard({
       errors.push(t('quoteUi.plan.errMinTwo'));
     }
     return { errors, sum };
-  }, [rows, total, totalMillimes, mode, maxSteps, isUnlimited, kept, keptRanges, t]);
+  }, [rows, total, totalMillimes, mode, maxSteps, isUnlimited, kept, keptRanges, quote.currency, t]);
 
   const balanced = Math.abs(validation.sum - total) <= 0.001;
 
@@ -896,10 +936,10 @@ function PlanBuilderCard({
       <div className="space-y-5">
         {hasKept ? (
           <div>
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <h3 className="mb-2 text-sm font-semibold text-foreground">
               {t('quoteUi.plan.keptRowsTitle')}
             </h3>
-            <ul className="divide-y rounded-lg border bg-muted/30">
+            <ul className="divide-y rounded-lg border">
               {keptRows.map((inst) => {
                 const batch = batchByInstallment.get(inst.id);
                 return (
@@ -907,17 +947,14 @@ function PlanBuilderCard({
                     key={inst.id}
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm"
                   >
-                    <Lock
-                      className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <span className="font-medium text-muted-foreground">
+                    <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="font-medium text-muted-foreground tabular-nums">
                       #{inst.installmentNumber}
                     </span>
-                    <span className="font-medium tabular-nums">
+                    <span className="font-medium whitespace-nowrap tabular-nums">
                       {money(inst.amount, quote.currency)}
                     </span>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                       {t('quoteUi.adminPlan.colSteps')}{' '}
                       {batch ? `${batch.fromStep} → ${batch.toStep}` : '—'}
                     </span>
@@ -931,8 +968,8 @@ function PlanBuilderCard({
           </div>
         ) : null}
 
-        {/* Mode — pay in full or split into tranches */}
-        <div className="inline-flex max-w-full flex-wrap rounded-lg border bg-muted/40 p-1">
+        {/* Mode — pay in full or split into tranches (segmented control) */}
+        <div className="inline-grid w-full auto-cols-fr grid-flow-col rounded-lg bg-muted p-1 sm:w-auto">
           {[
             {
               m: PaymentMode.FULL_PAYMENT,
@@ -951,12 +988,7 @@ function PlanBuilderCard({
               onClick={() => applyMode(m)}
               aria-pressed={mode === m}
               disabled={disabled || configure.isPending}
-              className={cn(
-                'min-h-11 rounded-md px-4 py-1.5 text-sm font-medium transition disabled:opacity-50 sm:min-h-0',
-                mode === m
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
+              className={cn(SEGMENT, mode === m ? SEGMENT_ON : SEGMENT_OFF)}
             >
               {label}
             </button>
@@ -965,8 +997,8 @@ function PlanBuilderCard({
 
         {/* Tranche count — drives the auto-distribution */}
         {mode === PaymentMode.INSTALLMENTS ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
               <span className="text-sm font-medium">
                 {t('quoteUi.plan.trancheCount')}
               </span>
@@ -975,51 +1007,30 @@ function PlanBuilderCard({
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-11 w-11 sm:h-8 sm:w-8"
+                  className={TAP_ICON}
                   onClick={() => setCount(count - 1)}
                   disabled={count <= 2}
                   aria-label={t('quoteUi.plan.oneFewerAria')}
                 >
-                  <Minus className="h-4 w-4" />
+                  <Minus aria-hidden="true" />
                 </Button>
-                <span className="w-9 text-center text-lg font-semibold tabular-nums">
+                <span className="w-8 text-center text-base font-semibold tabular-nums">
                   {count}
                 </span>
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="h-11 w-11 sm:h-8 sm:w-8"
+                  className={TAP_ICON}
                   onClick={() => setCount(count + 1)}
                   disabled={count >= maxTranches}
                   aria-label={t('quoteUi.plan.oneMoreAria')}
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus aria-hidden="true" />
                 </Button>
               </div>
-              <div className="hidden items-center gap-1 sm:flex">
-                {[2, 3, 4].filter((n) => n <= maxTranches).map((n) => (
-                  <Button
-                    key={n}
-                    type="button"
-                    size="sm"
-                    variant={count === n ? 'default' : 'outline'}
-                    className="h-8 w-9 px-0"
-                    onClick={() => setCount(n)}
-                  >
-                    {n}
-                  </Button>
-                ))}
-              </div>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              onClick={splitEvenly}
-            >
-              <Scale className="h-4 w-4" />
+            <Button type="button" variant="outline" className={TAP} onClick={splitEvenly}>
               {t('quoteUi.plan.splitEvenly')}
             </Button>
           </div>
@@ -1029,10 +1040,10 @@ function PlanBuilderCard({
         {showPins ? (
           <p
             id={pinHintId}
-            className="flex items-start gap-2 text-xs text-muted-foreground"
+            className="flex items-start gap-2 text-sm text-muted-foreground sm:text-xs"
           >
             <Lock
-              className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', anyPinned && 'text-primary')}
+              className={cn('mt-0.5 size-4 shrink-0 sm:size-3.5', anyPinned && 'text-foreground')}
               aria-hidden="true"
             />
             <span>
@@ -1041,12 +1052,12 @@ function PlanBuilderCard({
           </p>
         ) : null}
 
-        <div className="hidden overflow-hidden rounded-lg border md:block">
+        <div className={cn('hidden overflow-hidden rounded-lg border md:block', TABLE_HEAD)}>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className={showPins ? 'w-20' : 'w-10'}>#</TableHead>
-                <TableHead>
+                <TableHead className="text-right">
                   {t('quoteUi.plan.colAmount', { currency: quote.currency })}
                 </TableHead>
                 <TableHead>{t('quoteUi.plan.colSteps')}</TableHead>
@@ -1057,7 +1068,7 @@ function PlanBuilderCard({
             <TableBody>
               {rows.map((row, i) => (
                 <TableRow key={i}>
-                  <TableCell className="font-medium text-muted-foreground">
+                  <TableCell className="font-medium text-muted-foreground tabular-nums">
                     <div className="flex items-center gap-1">
                       <span className="min-w-5">{rowNumber(i)}</span>
                       {showPins ? (
@@ -1071,15 +1082,18 @@ function PlanBuilderCard({
                       ) : null}
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="text-right">
                     <Input
                       type="number"
+                      inputMode="decimal"
                       step="0.001"
                       min={0.001}
                       value={row.amount}
                       onChange={(e) => setAmount(i, e.target.value)}
                       className={cn(
-                        'w-32 font-medium tabular-nums',
+                        'w-32 text-right font-medium tabular-nums',
+                        FIELD,
+                        NO_SPINNER,
                         row.amountPinned && showPins && PINNED_FIELD,
                       )}
                       aria-label={t('quoteUi.plan.amountAria', { n: rowNumber(i) })}
@@ -1089,23 +1103,35 @@ function PlanBuilderCard({
                     <div className="flex items-center gap-1.5">
                       <Input
                         type="number"
+                        inputMode="numeric"
                         min={1}
                         value={row.fromStep}
                         onChange={(e) =>
                           setStepBound(i, { fromStep: e.target.value })
                         }
-                        className={cn('w-16', row.stepsPinned && showPins && PINNED_FIELD)}
+                        className={cn(
+                          'w-16 tabular-nums',
+                          FIELD,
+                          NO_SPINNER,
+                          row.stepsPinned && showPins && PINNED_FIELD,
+                        )}
                         aria-label={t('quoteUi.plan.firstStepAria', { n: rowNumber(i) })}
                       />
-                      <span className="text-muted-foreground">→</span>
+                      <span aria-hidden="true" className="text-muted-foreground">→</span>
                       <Input
                         type="number"
+                        inputMode="numeric"
                         min={1}
                         value={row.toStep}
                         onChange={(e) =>
                           setStepBound(i, { toStep: e.target.value })
                         }
-                        className={cn('w-16', row.stepsPinned && showPins && PINNED_FIELD)}
+                        className={cn(
+                          'w-16 tabular-nums',
+                          FIELD,
+                          NO_SPINNER,
+                          row.stepsPinned && showPins && PINNED_FIELD,
+                        )}
                         aria-label={t('quoteUi.plan.lastStepAria', { n: rowNumber(i) })}
                       />
                     </div>
@@ -1117,7 +1143,7 @@ function PlanBuilderCard({
                       onChange={(e) =>
                         updateRow(i, { availableFrom: e.target.value })
                       }
-                      className="w-40"
+                      className={cn('w-40 tabular-nums', FIELD)}
                     />
                   </TableCell>
                   <TableCell>
@@ -1125,7 +1151,7 @@ function PlanBuilderCard({
                       type="date"
                       value={row.dueDate}
                       onChange={(e) => updateRow(i, { dueDate: e.target.value })}
-                      className="w-40"
+                      className={cn('w-40 tabular-nums', FIELD)}
                     />
                   </TableCell>
                 </TableRow>
@@ -1134,12 +1160,19 @@ function PlanBuilderCard({
           </Table>
         </div>
 
-        <div className="grid gap-3 md:hidden">
+        {/* Phone: one divided row per tranche, edge to edge in the card. */}
+        <div className="-mx-5 divide-y border-y md:hidden">
           {rows.map((row, i) => (
-            <div key={i} className="rounded-xl border bg-card p-4 shadow-sm">
-              <div className="mb-4 flex items-center justify-between gap-3">
+            <div key={i} className="px-5 py-4">
+              <div className="mb-3 flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold">
                   {t('quoteUi.plan.rowTitle', { n: rowNumber(i) })}
+                  {showPins && isPinned(row) ? (
+                    <span className="font-normal text-muted-foreground">
+                      {' · '}
+                      {t('quoteUi.plan.pinnedTag')}
+                    </span>
+                  ) : null}
                 </p>
                 {showPins ? (
                   <PlanPinButton
@@ -1148,58 +1181,72 @@ function PlanBuilderCard({
                     describedBy={pinHintId}
                     disabled={configure.isPending}
                     onToggle={() => togglePinned(i)}
-                    className="size-11 shrink-0"
                   />
                 ) : null}
               </div>
 
               <div className="grid gap-4">
                 <div className="grid gap-1.5">
-                  <Label htmlFor={`plan-amount-${i}`} className="text-xs">
+                  <Label htmlFor={`plan-amount-${i}`}>
                     {t('quoteUi.plan.colAmount', { currency: quote.currency })}
                   </Label>
                   <Input
                     id={`plan-amount-${i}`}
                     type="number"
+                    inputMode="decimal"
                     step="0.001"
                     min={0.001}
                     value={row.amount}
                     onChange={(e) => setAmount(i, e.target.value)}
                     className={cn(
-                      'h-11 font-medium tabular-nums',
+                      'text-right font-medium tabular-nums',
+                      FIELD,
+                      NO_SPINNER,
                       row.amountPinned && showPins && PINNED_FIELD,
                     )}
                   />
                 </div>
 
                 <div className="grid gap-1.5">
-                  <Label className="text-xs">{t('quoteUi.plan.colSteps')}</Label>
+                  <Label>{t('quoteUi.plan.colSteps')}</Label>
                   <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                     <Input
                       type="number"
+                      inputMode="numeric"
                       min={1}
                       value={row.fromStep}
                       onChange={(e) =>
                         setStepBound(i, { fromStep: e.target.value })
                       }
-                      className={cn('h-11', row.stepsPinned && showPins && PINNED_FIELD)}
+                      className={cn(
+                        'tabular-nums',
+                        FIELD,
+                        NO_SPINNER,
+                        row.stepsPinned && showPins && PINNED_FIELD,
+                      )}
                       aria-label={t('quoteUi.plan.firstStepAria', { n: rowNumber(i) })}
                     />
-                    <span className="text-muted-foreground">→</span>
+                    <span aria-hidden="true" className="text-muted-foreground">→</span>
                     <Input
                       type="number"
+                      inputMode="numeric"
                       min={1}
                       value={row.toStep}
                       onChange={(e) => setStepBound(i, { toStep: e.target.value })}
-                      className={cn('h-11', row.stepsPinned && showPins && PINNED_FIELD)}
+                      className={cn(
+                        'tabular-nums',
+                        FIELD,
+                        NO_SPINNER,
+                        row.stepsPinned && showPins && PINNED_FIELD,
+                      )}
                       aria-label={t('quoteUi.plan.lastStepAria', { n: rowNumber(i) })}
                     />
                   </div>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="grid gap-1.5">
-                    <Label htmlFor={`plan-available-${i}`} className="text-xs">
+                <div className="grid gap-4 min-[420px]:grid-cols-2 min-[420px]:gap-3">
+                  <div className="grid content-end gap-1.5">
+                    <Label htmlFor={`plan-available-${i}`} className="leading-snug">
                       {t('quoteUi.plan.colAvailableFrom')}
                     </Label>
                     <Input
@@ -1209,11 +1256,11 @@ function PlanBuilderCard({
                       onChange={(e) =>
                         updateRow(i, { availableFrom: e.target.value })
                       }
-                      className="h-11"
+                      className={cn('tabular-nums', FIELD)}
                     />
                   </div>
-                  <div className="grid gap-1.5">
-                    <Label htmlFor={`plan-due-${i}`} className="text-xs">
+                  <div className="grid content-end gap-1.5">
+                    <Label htmlFor={`plan-due-${i}`} className="leading-snug">
                       {t('quoteUi.plan.colDueDate')}
                     </Label>
                     <Input
@@ -1221,7 +1268,7 @@ function PlanBuilderCard({
                       type="date"
                       value={row.dueDate}
                       onChange={(e) => updateRow(i, { dueDate: e.target.value })}
-                      className="h-11"
+                      className={cn('tabular-nums', FIELD)}
                     />
                   </div>
                 </div>
@@ -1230,77 +1277,94 @@ function PlanBuilderCard({
           ))}
         </div>
 
-        {/* Balance indicator — green when Σ matches the target. */}
-        <div
-          className={cn(
-            'flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2.5 text-sm',
-            balanced
-              ? 'border-emerald-200 bg-emerald-50/60 text-emerald-800'
-              : 'border-amber-200 bg-amber-50/70 text-amber-900',
-          )}
-        >
-          <span className="flex items-center gap-2">
-            {balanced ? (
-              <CheckCircle2 className="h-4 w-4" />
-            ) : (
-              <AlertTriangle className="h-4 w-4" />
-            )}
+        {/* Balance: a quiet check when Σ matches the target, a warning with
+            the fix when it does not. */}
+        {balanced ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <CheckCircle2
+              aria-hidden="true"
+              className="size-4 shrink-0 text-emerald-700 dark:text-emerald-400"
+            />
             <span>
               {hasKept
                 ? t('quoteUi.plan.newTranchesTotal')
                 : t('quoteUi.plan.tranchesTotal')}{' '}
-              <strong className="tabular-nums">
+              <span className="font-semibold whitespace-nowrap tabular-nums">
                 {money(validation.sum, quote.currency)}
-              </strong>{' '}
-              / {money(total, quote.currency)}
+              </span>{' '}
+              <span className="whitespace-nowrap tabular-nums">
+                / {money(total, quote.currency)}
+              </span>
             </span>
-          </span>
-          {!balanced ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7 gap-1.5"
-              onClick={splitEvenly}
-            >
-              <Scale className="h-3.5 w-3.5" />
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+            <span className="flex items-center gap-2">
+              <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+              <span>
+                {hasKept
+                  ? t('quoteUi.plan.newTranchesTotal')
+                  : t('quoteUi.plan.tranchesTotal')}{' '}
+                <span className="font-semibold whitespace-nowrap tabular-nums">
+                  {money(validation.sum, quote.currency)}
+                </span>{' '}
+                <span className="whitespace-nowrap tabular-nums">
+                  / {money(total, quote.currency)}
+                </span>
+              </span>
+            </span>
+            <Button type="button" variant="outline" className={TAP} onClick={splitEvenly}>
               {t('quoteUi.plan.rebalance')}
             </Button>
-          ) : null}
-        </div>
+          </div>
+        )}
 
         {validation.errors.length > 0 ? (
-          <ul className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+          <ul className="list-disc space-y-1 rounded-lg border border-destructive/30 bg-destructive/5 py-3 pr-3 pl-7 text-sm text-destructive sm:text-xs">
             {validation.errors.map((err, i) => (
-              <li key={i}>• {err}</li>
+              <li key={i}>{err}</li>
             ))}
           </ul>
         ) : null}
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          {onClose ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={configure.isPending}
-              className="h-11 w-full sm:h-10 sm:w-auto"
+        <div className="grid gap-2">
+          {/* Why the save waits, right above it. */}
+          {totalDirty ? (
+            <p
+              id={saveFirstId}
+              className="text-sm text-amber-700 sm:text-right sm:text-xs dark:text-amber-400"
             >
-              {t('common.cancel')}
-            </Button>
+              {t('quoteEditor.saveBeforePlan')}
+            </p>
           ) : null}
-          <Button
-            onClick={submit}
-            disabled={configure.isPending || validation.errors.length > 0}
-            className="h-11 w-full gap-2 sm:h-10 sm:w-auto"
-          >
-            {configure.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4" />
-            )}
-            {t('quoteUi.plan.saveBtn')}
-          </Button>
+          {/* Phone: the primary on top, Annuler under it. */}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            {onClose ? (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={onClose}
+                disabled={configure.isPending}
+                className={cn(TERTIARY, TAP)}
+              >
+                {t('common.cancel')}
+              </Button>
+            ) : null}
+            {/* With unsaved quote edits the quote's own save leads: this
+                one steps back, and waits for it when the total changed. */}
+            <Button
+              variant={quoteDirty ? 'outline' : 'default'}
+              onClick={submit}
+              disabled={configure.isPending || validation.errors.length > 0 || totalDirty}
+              aria-describedby={totalDirty ? saveFirstId : undefined}
+              className={cn('w-full sm:w-auto', TAP)}
+            >
+              {configure.isPending ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : null}
+              {t('quoteUi.plan.saveBtn')}
+            </Button>
+          </div>
         </div>
       </div>
     </QuoteStep>
@@ -1311,21 +1375,37 @@ function PlanBuilderCard({
 // Admin — Plan view (installments, batches, record-cash, deliver)
 // ═══════════════════════════════════════════════════════════════════════
 
+/** Status tones: outline badges, text plus a quiet colour (transfer-state-badge.tsx). */
+const BADGE_TONE = {
+  success:
+    'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300',
+  waiting:
+    'border-amber-300/70 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300',
+  danger:
+    'border-red-300/70 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300',
+  doneNeutral: 'border-transparent bg-muted text-foreground',
+  pending: 'border-transparent bg-muted text-muted-foreground',
+  off: 'text-muted-foreground',
+} as const;
+
 function InstallmentStatusBadge({ status }: { status: InstallmentStatus }) {
   const { t } = useT();
   // Enum value → quoteUi.installmentStatus.* key-map (all four
   // lifecycle values are covered in the dictionary).
   const label = t(`quoteUi.installmentStatus.${status}`);
-  switch (status) {
-    case InstallmentStatus.PAID:
-      return <Badge className="bg-emerald-600">{label}</Badge>;
-    case InstallmentStatus.OVERDUE:
-      return <Badge variant="destructive">{label}</Badge>;
-    case InstallmentStatus.CANCELLED:
-      return <Badge variant="outline">{label}</Badge>;
-    default:
-      return <Badge variant="secondary">{label}</Badge>;
-  }
+  const tone =
+    status === InstallmentStatus.PAID
+      ? BADGE_TONE.success
+      : status === InstallmentStatus.OVERDUE
+        ? BADGE_TONE.danger
+        : status === InstallmentStatus.CANCELLED
+          ? BADGE_TONE.off
+          : BADGE_TONE.pending;
+  return (
+    <Badge variant="outline" className={tone}>
+      {label}
+    </Badge>
+  );
 }
 
 /**
@@ -1366,48 +1446,35 @@ function BatchStatusBadge({ status }: { status: BatchStatus }) {
   switch (status) {
     case BatchStatus.DELIVERED:
       return (
-        <Badge className="bg-emerald-600">
-          <Truck className="mr-1 h-3 w-3" />
+        <Badge variant="outline" className={BADGE_TONE.doneNeutral}>
+          <Truck aria-hidden="true" />
           {label}
         </Badge>
       );
     case BatchStatus.UNLOCKED:
       return (
-        <Badge className="bg-amber-500">
-          <Unlock className="mr-1 h-3 w-3" />
+        <Badge variant="outline" className={BADGE_TONE.waiting}>
+          <Unlock aria-hidden="true" />
           {label}
         </Badge>
       );
     default:
       return (
-        <Badge variant="outline">
-          <Lock className="mr-1 h-3 w-3" />
+        <Badge variant="outline" className={BADGE_TONE.off}>
+          <Lock aria-hidden="true" />
           {label}
         </Badge>
       );
   }
 }
 
-function InfoLine({
-  label,
-  value,
-}: {
-  label: string;
-  value: ReactNode;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="min-w-0 text-right font-medium">{value}</span>
-    </div>
-  );
-}
-
 function AdminPlanView({
   quote,
   installments,
   batches,
-}: {
+  quoteDirty,
+  totalDirty,
+}: PendingQuote & {
   quote: Quotation;
   installments: QuoteInstallment[];
   batches: QuoteStepBatch[];
@@ -1458,6 +1525,75 @@ function AdminPlanView({
   const canEditPlan =
     OPEN_STATUSES.has(quote.status) && hasSomethingToPlan && !quote.hasPaymentInFlight;
 
+  // A row the lab can collect now: open, available, on a sent or
+  // approved quote. The first one carries the plan's filled « Encaisser ».
+  const isPayableRow = (inst: QuoteInstallment): boolean =>
+    quoteIsPayable &&
+    isOpenInstallment(inst) &&
+    new Date(inst.availableFrom).getTime() <= now;
+  const firstPayableId = installments.find(isPayableRow)?.id;
+
+  /**
+   * A row's actions, in reading order: « Encaisser » (a menu of the three
+   * ways to record a payment), « Marquer comme livré », « Voir le reçu »,
+   * « Débloquer la tranche ». At most two framed buttons, the rest quiet.
+   */
+  const rowActions = (inst: QuoteInstallment, fullWidth: boolean): ReactNode[] => {
+    const batch = batchByInstallment.get(inst.id);
+    const receipt = paidTransferOf(inst);
+    const width = fullWidth ? 'w-full' : undefined;
+    // Quiet actions on a phone: left-aligned on the row's text edge, not
+    // centred under the framed buttons.
+    const quietWidth = fullWidth ? '-ml-2.5 justify-self-start' : undefined;
+    const actions: ReactNode[] = [];
+    if (isPayableRow(inst)) {
+      actions.push(
+        <AdminInstallmentActions
+          key="collect"
+          n={inst.installmentNumber}
+          primary={inst.id === firstPayableId}
+          className={width}
+          onRecordCash={() => setCashTarget(inst)}
+          onPayByCard={() => setCardTarget(inst)}
+          onRecordTransfer={() => setTransferTarget(inst)}
+        />,
+      );
+    }
+    if (batch?.status === BatchStatus.UNLOCKED) {
+      actions.push(
+        <BatchDeliveryButton
+          key="deliver"
+          quote={quote}
+          batch={batch}
+          label={t('quoteUi.adminPlan.markDelivered')}
+          variant="outline"
+          className={width}
+        />,
+      );
+    }
+    if (receipt) {
+      actions.push(
+        <PaidReceiptButton
+          key="receipt"
+          className={quietWidth}
+          onClick={() => setReceiptTarget(receipt)}
+        />,
+      );
+    }
+    if (batch && canUnlock(batch)) {
+      actions.push(
+        <BatchUnlockButton
+          key="unlock"
+          quote={quote}
+          batch={batch}
+          tone="quiet"
+          className={quietWidth}
+        />,
+      );
+    }
+    return actions;
+  };
+
   if (editingPlan) {
     return (
       <PlanBuilderCard
@@ -1465,6 +1601,8 @@ function AdminPlanView({
         installments={installments}
         batches={batches}
         onClose={() => setEditingPlan(false)}
+        quoteDirty={quoteDirty}
+        totalDirty={totalDirty}
       />
     );
   }
@@ -1481,11 +1619,10 @@ function AdminPlanView({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
               onClick={() => setEditingPlan(true)}
-              className={cn('gap-1.5 text-muted-foreground', TAP)}
+              className={cn(TERTIARY, TAP, 'max-sm:-ml-2.5')}
             >
-              <Pencil className="size-3.5" />
+              <Pencil aria-hidden="true" />
               {t('quoteEditor.editPlan')}
             </Button>
           ) : null
@@ -1495,7 +1632,7 @@ function AdminPlanView({
             {t('quoteEditor.planViewDesc')}{' '}
             <Link
               href="/dashboard/payments/pending"
-              className="font-medium text-foreground underline-offset-4 hover:underline"
+              className="font-medium text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground"
             >
               {t('quoteEditor.pendingTransfers')}
             </Link>
@@ -1510,18 +1647,23 @@ function AdminPlanView({
           </>
         }
       >
-          <div className="hidden border-t md:block [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5">
+        <div
+          className={cn(
+            'hidden border-t md:block [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5',
+            TABLE_HEAD,
+          )}
+        >
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>#</TableHead>
-                <TableHead>{t('quoteUi.adminPlan.colAmount')}</TableHead>
+                <TableHead className="text-right">{t('quoteUi.adminPlan.colAmount')}</TableHead>
                 <TableHead>{t('quoteUi.adminPlan.colStatus')}</TableHead>
                 <TableHead>{t('quoteUi.adminPlan.colSteps')}</TableHead>
                 <TableHead>{t('quoteUi.adminPlan.colBatch')}</TableHead>
                 <TableHead>{t('quoteUi.adminPlan.colAvailable')}</TableHead>
                 <TableHead>{t('quoteUi.adminPlan.colDue')}</TableHead>
-                <TableHead className="text-right">
+                <TableHead className="w-px whitespace-nowrap text-right">
                   {t('common.actions')}
                 </TableHead>
               </TableRow>
@@ -1529,16 +1671,11 @@ function AdminPlanView({
             <TableBody>
               {installments.map((inst) => {
                 const batch = batchByInstallment.get(inst.id);
-                const isPayable =
-                  quoteIsPayable &&
-                  (inst.status === InstallmentStatus.PENDING ||
-                    inst.status === InstallmentStatus.OVERDUE) &&
-                  new Date(inst.availableFrom).getTime() <= now;
-                const unlockable = canUnlock(batch);
+                const actions = rowActions(inst, false);
                 return (
                   <TableRow key={inst.id}>
-                    <TableCell>{inst.installmentNumber}</TableCell>
-                    <TableCell className="font-medium tabular-nums">
+                    <TableCell className="tabular-nums">{inst.installmentNumber}</TableCell>
+                    <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">
                       {money(inst.amount, quote.currency)}
                       {isOpenInstallment(inst) ? <StampHint stamp={rates.stampDuty} /> : null}
                     </TableCell>
@@ -1548,7 +1685,7 @@ function AdminPlanView({
                         <AdminTransferHint installment={inst} />
                       </div>
                     </TableCell>
-                    <TableCell className="text-xs">
+                    <TableCell className="text-sm tabular-nums">
                       {batch
                         ? `${batch.fromStep} → ${batch.toStep}`
                         : '—'}
@@ -1556,139 +1693,81 @@ function AdminPlanView({
                     <TableCell>
                       {batch ? <BatchStatusBadge status={batch.status} /> : null}
                     </TableCell>
-                    <TableCell className="text-xs">
+                    <TableCell className="text-sm tabular-nums">
                       {formatTimestampDay(inst.availableFrom, lang)}
                     </TableCell>
-                    <TableCell className="text-xs">
+                    <TableCell className="text-sm tabular-nums">
                       {inst.dueDate
                         ? formatTimestampDay(inst.dueDate, lang)
                         : '—'}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex flex-wrap justify-end gap-2">
-                        {isPayable ? (
-                          <AdminInstallmentActions
-                            onRecordCash={() => setCashTarget(inst)}
-                            onPayByCard={() => setCardTarget(inst)}
-                            onRecordTransfer={() => setTransferTarget(inst)}
-                          />
-                        ) : null}
-                        {paidTransferOf(inst) ? (
-                          <PaidReceiptButton
-                            onClick={() => setReceiptTarget(paidTransferOf(inst))}
-                          />
-                        ) : null}
-                        {batch?.status === BatchStatus.UNLOCKED ? (
-                          <BatchDeliveryButton
-                            quote={quote}
-                            batch={batch}
-                            label={t('quoteUi.adminPlan.markDelivered')}
-                          />
-                        ) : null}
-                        {batch && unlockable ? (
-                          <BatchUnlockButton quote={quote} batch={batch} />
-                        ) : null}
-                      </div>
+                    <TableCell className="w-px whitespace-nowrap text-right">
+                      {actions.length > 0 ? (
+                        <div className="flex items-center justify-end gap-2">{actions}</div>
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 );
               })}
             </TableBody>
           </Table>
-          </div>
-          <div className="grid gap-3 p-3 md:hidden">
-            {installments.map((inst) => {
-              const batch = batchByInstallment.get(inst.id);
-              const isPayable =
-                quoteIsPayable &&
-                (inst.status === InstallmentStatus.PENDING ||
-                  inst.status === InstallmentStatus.OVERDUE) &&
-                new Date(inst.availableFrom).getTime() <= now;
-              const unlockable = canUnlock(batch);
-              return (
-                <div
-                  key={inst.id}
-                  className="rounded-xl border bg-card p-4 shadow-sm"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        #{inst.installmentNumber}
-                      </p>
-                      <p className="mt-1 text-lg font-semibold tabular-nums">
-                        {money(inst.amount, quote.currency)}
-                      </p>
-                      {isOpenInstallment(inst) ? <StampHint stamp={rates.stampDuty} /> : null}
-                    </div>
-                    <div className="flex flex-col items-end gap-1 text-right">
-                      <InstallmentStatusBadge status={inst.status} />
-                      <AdminTransferHint installment={inst} className="items-end" />
-                    </div>
-                  </div>
-                  <div className="mt-4 grid gap-2 text-sm">
-                    <InfoLine
-                      label={t('quoteUi.adminPlan.colSteps')}
-                      value={batch ? `${batch.fromStep} → ${batch.toStep}` : '—'}
-                    />
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">
-                        {t('quoteUi.adminPlan.colBatch')}
-                      </span>
-                      <span>{batch ? <BatchStatusBadge status={batch.status} /> : '—'}</span>
-                    </div>
-                    <InfoLine
-                      label={t('quoteUi.adminPlan.colAvailable')}
-                      value={formatTimestampDay(inst.availableFrom, lang)}
-                    />
-                    <InfoLine
-                      label={t('quoteUi.adminPlan.colDue')}
-                      value={
-                        inst.dueDate
-                          ? formatTimestampDay(inst.dueDate, lang)
-                          : '—'
-                      }
-                    />
-                  </div>
-                  {(isPayable ||
-                    batch?.status === BatchStatus.UNLOCKED ||
-                    unlockable ||
-                    !!paidTransferOf(inst)) && (
-                    <div className="mt-4 grid gap-2">
-                      {isPayable ? (
-                        <AdminInstallmentActions
-                          onRecordCash={() => setCashTarget(inst)}
-                          onPayByCard={() => setCardTarget(inst)}
-                          onRecordTransfer={() => setTransferTarget(inst)}
-                          fullWidth
-                        />
-                      ) : null}
-                      {paidTransferOf(inst) ? (
-                        <PaidReceiptButton
-                          fullWidth
-                          onClick={() => setReceiptTarget(paidTransferOf(inst))}
-                        />
-                      ) : null}
-                      {batch?.status === BatchStatus.UNLOCKED ? (
-                        <BatchDeliveryButton
-                          quote={quote}
-                          batch={batch}
-                          label={t('quoteUi.adminPlan.markDelivered')}
-                          className="h-10 w-full justify-center"
-                        />
-                      ) : null}
-                      {batch && unlockable ? (
-                        <BatchUnlockButton
-                          quote={quote}
-                          batch={batch}
-                          className="h-10 w-full justify-center"
-                        />
-                      ) : null}
-                    </div>
-                  )}
+        </div>
+
+        {/* Phone: one divided row per installment, its actions full width. */}
+        <div className="divide-y border-t md:hidden">
+          {installments.map((inst) => {
+            const batch = batchByInstallment.get(inst.id);
+            const actions = rowActions(inst, true);
+            return (
+              <div key={inst.id} className="px-5 py-4">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold">
+                    {t('quoteUi.plan.rowTitle', { n: inst.installmentNumber })}
+                  </p>
+                  <InstallmentStatusBadge status={inst.status} />
                 </div>
-              );
-            })}
-          </div>
+                <p className="mt-1 text-lg font-semibold tabular-nums">
+                  {money(inst.amount, quote.currency)}
+                </p>
+                {isOpenInstallment(inst) ? <StampHint stamp={rates.stampDuty} /> : null}
+                <AdminTransferHint installment={inst} className="mt-2" />
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                  <div className="min-w-0">
+                    <dt className="text-xs text-muted-foreground">
+                      {t('quoteUi.adminPlan.colSteps')}
+                    </dt>
+                    <dd className="tabular-nums">
+                      {batch ? `${batch.fromStep} → ${batch.toStep}` : '—'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-muted-foreground">
+                      {t('quoteUi.adminPlan.colBatch')}
+                    </dt>
+                    <dd>{batch ? <BatchStatusBadge status={batch.status} /> : '—'}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-muted-foreground">
+                      {t('quoteUi.adminPlan.colAvailable')}
+                    </dt>
+                    <dd className="tabular-nums">
+                      {formatTimestampDay(inst.availableFrom, lang)}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-muted-foreground">
+                      {t('quoteUi.adminPlan.colDue')}
+                    </dt>
+                    <dd className="tabular-nums">
+                      {inst.dueDate ? formatTimestampDay(inst.dueDate, lang) : '—'}
+                    </dd>
+                  </div>
+                </dl>
+                {actions.length > 0 ? <div className="mt-4 grid gap-2">{actions}</div> : null}
+              </div>
+            );
+          })}
+        </div>
       </QuoteStep>
 
       <RecordCashDialog
@@ -1736,73 +1815,78 @@ function paidTransferOf(inst: QuoteInstallment): TransferTarget | null {
 
 function PaidReceiptButton({
   onClick,
-  fullWidth = false,
+  className,
 }: {
   onClick: () => void;
-  fullWidth?: boolean;
+  className?: string;
 }) {
   const { t } = useT();
   return (
     <Button
       type="button"
-      size="sm"
       variant="ghost"
-      className={cn('min-h-11 gap-1.5 sm:min-h-10', fullWidth && 'w-full justify-center')}
+      className={cn(TERTIARY, TAP, className)}
       onClick={onClick}
     >
-      <Eye aria-hidden="true" className="size-4 shrink-0" />
       {t('transfers.actions.viewReceipt')}
     </Button>
   );
 }
 
+/**
+ * « Encaisser » on a payable installment: one menu for the three ways
+ * the lab records a payment (card on the spot, cash or cheque handed
+ * over, a transfer already on the statement). Each item opens its dialog.
+ */
 function AdminInstallmentActions({
+  n,
+  primary,
   onRecordCash,
   onPayByCard,
   onRecordTransfer,
-  fullWidth = false,
+  className,
 }: {
+  /** The installment's number, for the trigger's accessible name. */
+  n: number;
+  /** Filled on the plan's first payable row, outline on the others. */
+  primary: boolean;
   onRecordCash: () => void;
   onPayByCard: () => void;
   /** « Saisir un virement »: a transfer already seen on the statement. */
   onRecordTransfer: () => void;
-  fullWidth?: boolean;
+  className?: string;
 }) {
   const { t } = useT();
   return (
-    <div
-      className={cn(
-        'flex flex-wrap justify-end gap-2',
-        fullWidth && 'grid w-full grid-cols-1 sm:grid-cols-3',
-      )}
-    >
-      <Button
-        size="sm"
-        className={cn('min-h-11 sm:min-h-10', fullWidth && 'w-full justify-center')}
-        onClick={onPayByCard}
-      >
-        <CreditCard className="mr-2 h-4 w-4 shrink-0" />
-        {t('quoteUi.adminPlan.payByCard')}
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        className={cn('min-h-11 sm:min-h-10', fullWidth && 'w-full justify-center')}
-        onClick={onRecordCash}
-      >
-        <Wallet className="mr-2 h-4 w-4 shrink-0" />
-        {t('quoteUi.adminPlan.recordCash')}
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        className={cn('min-h-11 sm:min-h-10', fullWidth && 'w-full justify-center')}
-        onClick={onRecordTransfer}
-      >
-        <Landmark className="mr-2 h-4 w-4 shrink-0" />
-        {t('transfers.record.action')}
-      </Button>
-    </div>
+    // Not modal: each item opens a dialog, which then keeps the focus (a
+    // modal menu hands it back to its trigger as it closes).
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant={primary ? 'default' : 'outline'}
+          aria-label={t('quoteUi.adminPlan.collectAria', { n })}
+          className={cn(TAP, className)}
+        >
+          {t('quoteUi.adminPlan.collect')}
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuItem className={MENU_ITEM} onSelect={onPayByCard}>
+          <CreditCard aria-hidden="true" className="size-4 text-muted-foreground" />
+          {t('quoteUi.adminPlan.payByCard')}
+        </DropdownMenuItem>
+        <DropdownMenuItem className={MENU_ITEM} onSelect={onRecordCash}>
+          <Wallet aria-hidden="true" className="size-4 text-muted-foreground" />
+          {t('quoteUi.adminPlan.recordCash')}
+        </DropdownMenuItem>
+        <DropdownMenuItem className={MENU_ITEM} onSelect={onRecordTransfer}>
+          <Landmark aria-hidden="true" className="size-4 text-muted-foreground" />
+          {t('transfers.record.action')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -1819,7 +1903,7 @@ function StampHint({ stamp, className }: { stamp: number; className?: string }) 
   const { t } = useT();
   if (!(stamp > 0)) return null;
   return (
-    <span className={cn('block text-[11px] font-normal text-muted-foreground', className)}>
+    <span className={cn('block text-xs font-normal text-muted-foreground', className)}>
       {t('withholdingUi.stampHint', { stamp: formatAmount(stamp) })}
     </span>
   );
@@ -1890,57 +1974,59 @@ function AdminCardDialog({
         if (!o && !payCard.isPending) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t('quoteUi.adminCard.title')}</DialogTitle>
-          <DialogDescription>
+      <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+        <DialogHeader className="shrink-0 gap-1 border-b py-4 pr-12 pl-5 text-left sm:pl-6">
+          <DialogTitle className="text-base font-semibold leading-snug sm:text-lg">{t('quoteUi.adminCard.title')}</DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground tabular-nums">
             {t('quoteUi.adminCard.desc', { n: target?.installmentNumber ?? '' })}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid min-w-0 gap-2">
-          <WithholdingChoice
-            rate={rates.withholdingRate}
-            checked={applyWithholding}
-            onCheckedChange={(checked) => {
-              setApplyWithholding(checked);
-              setAttemptConflict(false);
-            }}
-            charge={charge}
-            currency={quote.currency}
-            disabled={payCard.isPending}
-          />
-          <PriceIncludesTaxNote
-            tvaRate={rates.tvaRate}
-            stamp={rates.stampDuty}
-            currency={quote.currency}
-          />
+        <div className="grid min-h-0 min-w-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain px-5 py-4 sm:gap-4 sm:px-6">
+          <div className="grid gap-2">
+            <WithholdingChoice
+              rate={rates.withholdingRate}
+              checked={applyWithholding}
+              onCheckedChange={(checked) => {
+                setApplyWithholding(checked);
+                setAttemptConflict(false);
+              }}
+              charge={charge}
+              currency={quote.currency}
+              disabled={payCard.isPending}
+            />
+            <PriceIncludesTaxNote
+              tvaRate={rates.tvaRate}
+              stamp={rates.stampDuty}
+              currency={quote.currency}
+            />
+          </div>
           {attemptConflict ? (
             <p
               role="alert"
-              className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"
+              className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
             >
               {t('withholdingUi.choiceConflict')}
             </p>
           ) : null}
         </div>
-        <DialogFooter>
+        <DialogFooter className="mx-0 mb-0 shrink-0 gap-2 px-5 py-4 sm:px-6">
           <Button
             variant="ghost"
             onClick={onClose}
             disabled={payCard.isPending}
-            className={TAP}
+            className={cn(TERTIARY, TAP)}
           >
             {t('common.cancel')}
           </Button>
           <Button
             onClick={start}
             disabled={payCard.isPending || !rates.ready}
-            className={cn('gap-2', TAP)}
+            className={cn('tabular-nums', TAP)}
           >
             {payCard.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
             ) : (
-              <CreditCard className="h-4 w-4" />
+              <CreditCard aria-hidden="true" />
             )}
             {t('quoteUi.adminCard.continue', { amount: money(charge.cash, quote.currency) })}
           </Button>
@@ -1981,9 +2067,9 @@ function RecordCashDialog({
     apply,
   );
 
-  const methods: Array<{ value: ReceivedMethod; label: string; icon: typeof Wallet }> = [
-    { value: PaymentMethod.CASH, label: t('quoteUi.recordCash.cash'), icon: Wallet },
-    { value: PaymentMethod.CHEQUE, label: t('quoteUi.recordCash.cheque'), icon: FileText },
+  const methods: Array<{ value: ReceivedMethod; label: string }> = [
+    { value: PaymentMethod.CASH, label: t('quoteUi.recordCash.cash') },
+    { value: PaymentMethod.CHEQUE, label: t('quoteUi.recordCash.cheque') },
   ];
 
   return (
@@ -1993,35 +2079,29 @@ function RecordCashDialog({
         if (!o && !record.isPending) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t('quoteUi.recordCash.title')}</DialogTitle>
-          <DialogDescription>
+      <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+        <DialogHeader className="shrink-0 gap-1 border-b py-4 pr-12 pl-5 text-left sm:pl-6">
+          <DialogTitle className="text-base font-semibold leading-snug sm:text-lg">{t('quoteUi.recordCash.title')}</DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground tabular-nums">
             {t('quoteUi.recordCash.desc', {
               n: target?.installmentNumber ?? '',
               amount: money(target?.amount, quote.currency),
             })}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-h-0 min-w-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain px-5 py-4 sm:gap-4 sm:px-6">
           <div className="grid gap-1.5">
             <p className="text-sm font-medium">{t('quoteUi.recordCash.methodLabel')}</p>
-            <div className="grid grid-cols-2 gap-1 rounded-lg border bg-muted/30 p-1">
-              {methods.map(({ value, label, icon: Icon }) => (
+            <div className="inline-grid w-full auto-cols-fr grid-flow-col rounded-lg bg-muted p-1">
+              {methods.map(({ value, label }) => (
                 <button
                   key={value}
                   type="button"
                   aria-pressed={method === value}
                   onClick={() => setMethod(value)}
                   disabled={record.isPending}
-                  className={cn(
-                    'flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium transition disabled:opacity-50 sm:min-h-9',
-                    method === value
-                      ? 'bg-card text-foreground shadow-sm ring-1 ring-border'
-                      : 'text-muted-foreground hover:bg-card/60',
-                  )}
+                  className={cn(SEGMENT, method === value ? SEGMENT_ON : SEGMENT_OFF)}
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
                   {label}
                 </button>
               ))}
@@ -2055,31 +2135,32 @@ function RecordCashDialog({
               value={receiptNumber}
               onChange={(e) => setReceiptNumber(e.target.value)}
               placeholder={t('common.optional')}
-              className="h-11 sm:h-8"
+              className={FIELD}
             />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="notes">{t('quoteUi.recordCash.notes')}</Label>
             <Textarea
               id="notes"
-              rows={3}
+              rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
+              className="text-base md:text-sm"
             />
           </div>
         </div>
-        <DialogFooter>
+        <DialogFooter className="mx-0 mb-0 shrink-0 gap-2 px-5 py-4 sm:px-6">
           <Button
             variant="ghost"
             onClick={onClose}
             disabled={record.isPending}
-            className={TAP}
+            className={cn(TERTIARY, TAP)}
           >
             {t('common.cancel')}
           </Button>
           <Button
             disabled={record.isPending || !rates.ready}
-            className={cn('gap-2', TAP)}
+            className={cn('tabular-nums', TAP)}
             onClick={() => {
               if (!target) return;
               record.mutate(
@@ -2098,7 +2179,9 @@ function RecordCashDialog({
               );
             }}
           >
-            {record.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {record.isPending ? (
+              <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            ) : null}
             {t('quoteUi.recordCash.submit', { amount: money(charge.cash, quote.currency) })}
           </Button>
         </DialogFooter>
@@ -2238,8 +2321,10 @@ function DoctorPlanView({
     });
   };
 
-  const statusOf = (inst: QuoteInstallment, alignEnd: boolean) => {
-    const batch = batchByInstallment.get(inst.id);
+  // The phone row shows the batch among its facts (as the admin's rows
+  // do), so its header carries the installment's status only.
+  const statusOf = (inst: QuoteInstallment, alignEnd: boolean, withBatch = true) => {
+    const batch = withBatch ? batchByInstallment.get(inst.id) : undefined;
     const info = transfers.get(inst.id);
     const state = info?.state ?? null;
     const transfer = info?.transfer ?? null;
@@ -2251,7 +2336,7 @@ function DoctorPlanView({
         ) : null}
         {batch ? <BatchStatusBadge status={batch.status} /> : null}
         {isTransferInFlight(state) && transfer?.declaredAt ? (
-          <span className="text-[11px] text-muted-foreground tabular-nums">
+          <span className="text-xs text-muted-foreground tabular-nums">
             {t('transfers.sentShort', {
               date: formatBusinessDayShort(transfer.declaredAt, lang, businessToday()),
             })}
@@ -2357,7 +2442,7 @@ function DoctorPlanView({
                   </dd>
                 </div>
               </dl>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-1 text-xs text-muted-foreground">
                 {retenue.threshold
                   ? t('quoteUi.doctor.retenueNote', {
                       threshold: money(retenue.threshold, quote.currency),
@@ -2382,13 +2467,13 @@ function DoctorPlanView({
       </Card>
 
       {isApproved && payable.length > 1 && nextPayable ? (
-        <Card className="border-emerald-200/60 bg-emerald-50/40">
+        <Card className="border-emerald-200/60 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/30">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wide text-emerald-900/70">
+              <div className="text-sm font-semibold text-emerald-950 dark:text-emerald-200">
                 {t('quoteUi.doctor.payAllTitle')}
               </div>
-              <p className="mt-0.5 text-sm text-emerald-900">
+              <p className="mt-0.5 text-sm text-emerald-900 dark:text-emerald-200/80">
                 {t('quoteUi.doctor.payAllBefore')}{' '}
                 <strong>{payable.length}</strong>{' '}
                 {t('quoteUi.doctor.payAllMiddle')}{' '}
@@ -2410,7 +2495,7 @@ function DoctorPlanView({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
+          <CardTitle className="text-base font-semibold">
             {t('quoteUi.doctor.timelineTitle')}
           </CardTitle>
           <CardDescription>
@@ -2421,24 +2506,24 @@ function DoctorPlanView({
           {inFlightCount > 0 ? (
             <p
               role="status"
-              className="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
+              className="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
             >
-              <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <Clock className="mt-px size-3.5 shrink-0" aria-hidden="true" />
               {t('transfers.panel.inFlightNote', { count: inFlightCount })}
             </p>
           ) : null}
         </CardHeader>
         <CardContent className="p-0">
-          <div className="hidden md:block">
+          <div className={cn('hidden md:block', TABLE_HEAD)}>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>#</TableHead>
-                <TableHead>{t('quoteUi.adminPlan.colAmount')}</TableHead>
+                <TableHead className="text-right">{t('quoteUi.adminPlan.colAmount')}</TableHead>
                 <TableHead>{t('quoteUi.adminPlan.colStatus')}</TableHead>
                 <TableHead>{t('quoteUi.adminPlan.colSteps')}</TableHead>
                 <TableHead>{t('quoteUi.adminPlan.colAvailable')}</TableHead>
-                <TableHead className="text-right">
+                <TableHead className="w-px whitespace-nowrap text-right">
                   {t('common.actions')}
                 </TableHead>
               </TableRow>
@@ -2450,79 +2535,89 @@ function DoctorPlanView({
                   new Date(inst.availableFrom).getTime() <= now;
                 return (
                   <TableRow key={inst.id}>
-                    <TableCell className="align-top">{inst.installmentNumber}</TableCell>
-                    <TableCell className="align-top font-mono">
+                    <TableCell className="align-top tabular-nums">{inst.installmentNumber}</TableCell>
+                    <TableCell className="align-top text-right font-medium whitespace-nowrap tabular-nums">
                       {money(inst.amount, quote.currency)}
-                      {isOpenInstallment(inst) ? (
-                        <StampHint stamp={rates.stampDuty} className="font-sans" />
-                      ) : null}
+                      {isOpenInstallment(inst) ? <StampHint stamp={rates.stampDuty} /> : null}
                     </TableCell>
                     <TableCell className="align-top">
                       {statusOf(inst, false)}
                       {refusalOf(inst, true)}
                     </TableCell>
-                    <TableCell className="align-top text-xs">
+                    <TableCell className="align-top text-sm tabular-nums">
                       {batch
                         ? `${batch.fromStep} → ${batch.toStep}`
                         : '—'}
                     </TableCell>
-                    <TableCell className="align-top text-xs">
+                    <TableCell className="align-top text-sm tabular-nums">
                       {formatTimestampDay(inst.availableFrom, lang)}
                       {!available ? (
-                        <div className="text-muted-foreground">
+                        <div className="text-xs text-muted-foreground">
                           {t('quoteUi.doctor.lockedUntil')}
                         </div>
                       ) : null}
                     </TableCell>
-                    <TableCell className="align-top text-right">{actionsOf(inst, false)}</TableCell>
+                    <TableCell className="w-px whitespace-nowrap align-top text-right">
+                      {actionsOf(inst, false)}
+                    </TableCell>
                   </TableRow>
                 );
               })}
             </TableBody>
           </Table>
           </div>
-          <div className="grid gap-3 p-3 md:hidden">
+          {/* Phone: one divided row per installment, like the lab's view. */}
+          <div className="divide-y border-t md:hidden">
             {installments.map((inst) => {
               const batch = batchByInstallment.get(inst.id);
               const available = new Date(inst.availableFrom).getTime() <= now;
-              const isNext = nextPayable?.id === inst.id;
               const actions = actionsOf(inst, true);
               return (
-                <div
-                  key={inst.id}
-                  className={cn(
-                    'rounded-xl border bg-card p-4 shadow-sm',
-                    isNext && available && 'border-primary/40 bg-primary/5',
-                  )}
-                >
+                <div key={inst.id} className="px-4 py-4">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        #{inst.installmentNumber}
-                      </p>
-                      <p className="mt-1 text-lg font-semibold tabular-nums">
-                        {money(inst.amount, quote.currency)}
-                      </p>
-                      {isOpenInstallment(inst) ? <StampHint stamp={rates.stampDuty} /> : null}
-                    </div>
-                    {statusOf(inst, true)}
+                    <p className="text-sm font-semibold">
+                      {t('quoteUi.plan.rowTitle', { n: inst.installmentNumber })}
+                    </p>
+                    {statusOf(inst, true, false)}
                   </div>
+                  <p className="mt-1 text-lg font-semibold tabular-nums">
+                    {money(inst.amount, quote.currency)}
+                  </p>
+                  {isOpenInstallment(inst) ? <StampHint stamp={rates.stampDuty} /> : null}
                   {refusalOf(inst, false)}
-                  <div className="mt-4 grid gap-2 text-sm">
-                    <InfoLine
-                      label={t('quoteUi.adminPlan.colSteps')}
-                      value={batch ? `${batch.fromStep} → ${batch.toStep}` : '—'}
-                    />
-                    <InfoLine
-                      label={t('quoteUi.adminPlan.colAvailable')}
-                      value={formatTimestampDay(inst.availableFrom, lang)}
-                    />
-                    {!available ? (
-                      <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                        {t('quoteUi.doctor.lockedUntil')}
-                      </p>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">
+                        {t('quoteUi.adminPlan.colSteps')}
+                      </dt>
+                      <dd className="tabular-nums">
+                        {batch ? `${batch.fromStep} → ${batch.toStep}` : '—'}
+                      </dd>
+                    </div>
+                    {batch ? (
+                      <div className="min-w-0">
+                        <dt className="text-xs text-muted-foreground">
+                          {t('quoteUi.adminPlan.colBatch')}
+                        </dt>
+                        <dd>
+                          <BatchStatusBadge status={batch.status} />
+                        </dd>
+                      </div>
                     ) : null}
-                  </div>
+                    <div className="col-span-2 min-w-0">
+                      <dt className="text-xs text-muted-foreground">
+                        {t('quoteUi.adminPlan.colAvailable')}
+                      </dt>
+                      <dd className="tabular-nums">
+                        {formatTimestampDay(inst.availableFrom, lang)}
+                        {!available ? (
+                          <span className="block text-xs text-muted-foreground">
+                            {t('quoteUi.doctor.lockedUntil')}
+                          </span>
+                        ) : null}
+                      </dd>
+                    </div>
+                  </dl>
                   {actions ? <div className="mt-4">{actions}</div> : null}
                 </div>
               );
@@ -2608,9 +2703,6 @@ interface PayRequest {
   seq: number;
 }
 
-/** 48 px under a finger, compact from sm up. */
-const ROW_TAP = 'min-h-11 sm:min-h-8 pointer-coarse:min-h-12';
-
 function DoctorPayButton({
   label,
   icon,
@@ -2625,12 +2717,8 @@ function DoctorPayButton({
   const { t } = useT();
   const Icon = icon === 'upload' ? Upload : CreditCard;
   return (
-    <Button
-      size="sm"
-      onClick={onClick}
-      className={cn(ROW_TAP, fullWidth && 'w-full justify-center sm:w-auto')}
-    >
-      <Icon className="mr-1 h-4 w-4" aria-hidden="true" />
+    <Button onClick={onClick} className={cn(TAP, fullWidth && 'w-full sm:w-auto')}>
+      <Icon aria-hidden="true" />
       {label ?? t('quoteUi.doctor.payNow')}
     </Button>
   );
@@ -2651,30 +2739,23 @@ function TransferInFlightActions({
   onWithdraw: () => void;
 }) {
   const { t } = useT();
-  const button = cn(ROW_TAP, fullWidth && 'w-full justify-center');
+  const button = cn(TAP, fullWidth && 'w-full');
   return (
     <div
       className={cn(
-        fullWidth ? 'grid grid-cols-1 gap-2 sm:grid-cols-3' : 'flex flex-wrap justify-end gap-1.5',
+        fullWidth ? 'grid grid-cols-1 gap-2 sm:grid-cols-3' : 'flex justify-end gap-2',
       )}
     >
-      {hasProof ? (
-        <Button size="sm" variant="outline" className={button} onClick={onView}>
-          <Eye aria-hidden="true" />
-          {t('transfers.actions.viewReceipt')}
-        </Button>
-      ) : null}
-      <Button size="sm" variant="outline" className={button} onClick={onReplace}>
+      <Button variant="outline" className={button} onClick={onReplace}>
         <Upload aria-hidden="true" />
         {t('transfers.actions.replaceReceipt')}
       </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        className={cn(button, 'text-muted-foreground')}
-        onClick={onWithdraw}
-      >
-        <Undo2 aria-hidden="true" />
+      {hasProof ? (
+        <Button variant="ghost" className={cn(button, TERTIARY)} onClick={onView}>
+          {t('transfers.actions.viewReceipt')}
+        </Button>
+      ) : null}
+      <Button variant="ghost" className={cn(button, TERTIARY)} onClick={onWithdraw}>
         {t('transfers.actions.withdraw')}
       </Button>
     </div>
@@ -3000,6 +3081,70 @@ function PaymentMethodDialog({
           n: installment.installmentNumber,
         });
 
+  const dueDayLabel =
+    scope === 'single' && installment.dueDate
+      ? formatTimestampDay(installment.dueDate, lang)
+      : null;
+
+  // The facts of the payment. Beside the methods on a wide screen; after
+  // them on a phone, where the methods are the reason the dialog is open.
+  const summaryBlock = (
+    <>
+      <h3 className="mb-3 text-sm font-semibold text-foreground">
+        {t('quoteUi.payDialog.summary')}
+      </h3>
+      <dl className="space-y-2.5">
+        <DetailRow label={t('quoteUi.payDialog.scope')} value={scopeLabel} />
+        {dueDayLabel ? (
+          <DetailRow
+            label={t('quoteUi.payDialog.dueDate')}
+            value={<span className="tabular-nums">{dueDayLabel}</span>}
+          />
+        ) : null}
+        {quote.pack || quote.packName ? (
+          <DetailRow
+            label={t('quoteUi.payDialog.pack')}
+            value={
+              quote.pack
+                ? pickLocalized(quote.pack.nameI18n ?? quote.pack.name, lang) ||
+                  quote.pack.name
+                : (quote.packName as string)
+            }
+          />
+        ) : null}
+        {patientName ? (
+          <DetailRow label={t('quoteUi.payDialog.patient')} value={patientName} />
+        ) : null}
+        {doctorName ? (
+          <DetailRow label={t('quoteUi.payDialog.doctor')} value={`Dr. ${doctorName}`} />
+        ) : null}
+        {orderCode ? (
+          <DetailRow
+            label={t('quoteUi.payDialog.order')}
+            value={<span className="break-all">{orderCode}</span>}
+          />
+        ) : null}
+      </dl>
+
+      {/* Secure-payment reassurance. */}
+      <p className="mt-5 flex items-start gap-2 text-xs text-muted-foreground">
+        <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+        <span>{t('quoteUi.payDialog.secureNote')}</span>
+      </p>
+    </>
+  );
+  const footNote = (
+    <p className="text-xs text-muted-foreground">
+      {activeMethod === PaymentMethod.CARD
+        ? t('quoteUi.payDialog.footCard')
+        : activeMethod === PaymentMethod.BANK_TRANSFER
+          ? t('quoteUi.payDialog.footBank')
+          : activeMethod === PaymentMethod.CASH
+            ? t('quoteUi.payDialog.footCash')
+            : t('quoteUi.payDialog.footDefault')}
+    </p>
+  );
+
   return (
     <Dialog
       open={open}
@@ -3008,12 +3153,12 @@ function PaymentMethodDialog({
         if (!next) close();
       }}
     >
-      <DialogContent className="flex h-[calc(100dvh-1rem)] max-h-[900px] w-full max-w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden rounded-2xl border-0 p-0 shadow-2xl sm:h-[90dvh] sm:max-w-[600px] lg:h-[82dvh] lg:max-w-[920px]">
+      <DialogContent className="flex h-[calc(100dvh-1rem)] max-h-[900px] w-full max-w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden p-0 sm:h-[90dvh] sm:max-w-[600px] lg:h-[82dvh] lg:max-w-[920px]">
         {/* ─── Header ─────────────────────────────────────────────── */}
         <DialogHeader className="shrink-0 space-y-1 border-b bg-card py-4 pl-5 pr-14 text-left sm:py-5 sm:pl-8 sm:pr-14">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <DialogTitle className="text-lg font-semibold sm:text-xl">
+              <DialogTitle className="text-base font-semibold leading-snug sm:text-lg">
                 {replacing
                   ? t('transfers.dialog.replaceTitle')
                   : t('quoteUi.payDialog.title', {
@@ -3028,11 +3173,8 @@ function PaymentMethodDialog({
                     })}
               </DialogDescription>
             </div>
-            <Badge
-              variant="outline"
-              className="shrink-0 gap-1.5 border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
-            >
-              <Clock className="h-3 w-3" />
+            <Badge variant="outline" className={BADGE_TONE.waiting}>
+              <Clock aria-hidden="true" />
               {t('quoteUi.payDialog.dueBadge')}
             </Badge>
           </div>
@@ -3044,23 +3186,30 @@ function PaymentMethodDialog({
           while only the payment workspace scrolls.
          */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] lg:grid lg:grid-cols-[38%_minmax(0,1fr)] lg:overflow-hidden">
-          {/* Amount and order context */}
+          {/* Amount and order context. On a phone only the amount and the
+              due date sit above the methods; the summary follows them. */}
           <aside className="flex flex-col border-b bg-muted/30 p-5 sm:p-6 lg:min-h-0 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-7">
             {/* What changes hands: the installment(s) + one stamp each -
                 the retenue when ticked. The breakdown sits by the method. */}
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {t('quoteUi.payDialog.amountToPay')}
             </p>
-            <p className="mt-1.5 text-3xl font-bold tabular-nums text-foreground sm:text-4xl">
+            <p className="mt-1 text-3xl font-semibold tabular-nums text-foreground">
               {money(charge.cash, quote.currency)}
             </p>
             <PriceIncludesTaxNote
-              className="mt-1.5"
+              className="mt-1.5 shrink-0"
               tvaRate={rates.tvaRate}
               stamp={rates.stampDuty}
               currency={quote.currency}
             />
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+            {dueDayLabel ? (
+              <p className="mt-3 flex items-baseline justify-between gap-4 text-sm lg:hidden">
+                <span className="text-muted-foreground">{t('quoteUi.payDialog.dueDate')}</span>
+                <span className="tabular-nums">{dueDayLabel}</span>
+              </p>
+            ) : null}
+            <p className="mt-3 hidden text-sm text-muted-foreground lg:block">
               {scope === 'all'
                 ? t('quoteUi.payDialog.asideAll', { count: targets.length })
                 : t('quoteUi.payDialog.asideSingle', {
@@ -3068,83 +3217,9 @@ function PaymentMethodDialog({
                   })}
             </p>
 
-            <h3 className="mb-4 mt-7 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              {t('quoteUi.payDialog.summary')}
-            </h3>
-            <dl className="space-y-4">
-              <DetailRow
-                icon={<Hash className="h-3.5 w-3.5" />}
-                label={t('quoteUi.payDialog.scope')}
-                value={scopeLabel}
-              />
-              {scope === 'single' && installment.dueDate ? (
-                <DetailRow
-                  icon={<Calendar className="h-3.5 w-3.5" />}
-                  label={t('quoteUi.payDialog.dueDate')}
-                  value={format(new Date(installment.dueDate), 'MMM d, yyyy')}
-                />
-              ) : null}
-              {quote.pack || quote.packName ? (
-                <DetailRow
-                  icon={<Package className="h-3.5 w-3.5" />}
-                  label={t('quoteUi.payDialog.pack')}
-                  value={
-                    quote.pack
-                      ? pickLocalized(
-                          quote.pack.nameI18n ?? quote.pack.name,
-                          lang,
-                        ) || quote.pack.name
-                      : (quote.packName as string)
-                  }
-                />
-              ) : null}
-              {patientName ? (
-                <DetailRow
-                  icon={<UserIcon className="h-3.5 w-3.5" />}
-                  label={t('quoteUi.payDialog.patient')}
-                  value={patientName}
-                />
-              ) : null}
-              {doctorName ? (
-                <DetailRow
-                  icon={<Stethoscope className="h-3.5 w-3.5" />}
-                  label={t('quoteUi.payDialog.doctor')}
-                  value={`Dr. ${doctorName}`}
-                />
-              ) : null}
-              {orderCode ? (
-                <DetailRow
-                  icon={<FileText className="h-3.5 w-3.5" />}
-                  label={t('quoteUi.payDialog.order')}
-                  value={
-                    <span
-                      className="block truncate font-mono text-[11px]"
-                      title={orderCode}
-                    >
-                      {orderCode}
-                    </span>
-                  }
-                />
-              ) : null}
-            </dl>
-
-            {/* Secure-payment reassurance — visible in the summary rail
-                before the doctor picks a method / confirms. */}
-            <div className="mt-6 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{t('quoteUi.payDialog.secureNote')}</span>
-            </div>
-
-            <div className="mt-auto pt-6">
-              <p className="rounded-lg border bg-card p-3 text-xs leading-relaxed text-muted-foreground">
-                {activeMethod === PaymentMethod.CARD
-                  ? t('quoteUi.payDialog.footCard')
-                  : activeMethod === PaymentMethod.BANK_TRANSFER
-                    ? t('quoteUi.payDialog.footBank')
-                    : activeMethod === PaymentMethod.CASH
-                      ? t('quoteUi.payDialog.footCash')
-                      : t('quoteUi.payDialog.footDefault')}
-              </p>
+            <div className="mt-7 hidden lg:flex lg:flex-1 lg:flex-col">
+              {summaryBlock}
+              <div className="mt-auto pt-6">{footNote}</div>
             </div>
           </aside>
 
@@ -3159,9 +3234,9 @@ function PaymentMethodDialog({
               {mode === 'resubmit' ? (
                 <div
                   role="note"
-                  className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-relaxed text-red-900 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200"
+                  className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200"
                 >
-                  <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <XCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                   <span>
                     <span className="block font-medium">{t('transfers.refused.previous')}</span>
                     {t('transfers.refused.reason', {
@@ -3171,7 +3246,7 @@ function PaymentMethodDialog({
                 </div>
               ) : null}
               {replacing ? (
-                <p className="rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   {transfer?.declaredAt
                     ? t('transfers.dialog.replaceDesc', {
                         date: formatBusinessDay(transfer.declaredAt, lang),
@@ -3182,28 +3257,29 @@ function PaymentMethodDialog({
 
               {canPickAll && !lockedTargets ? (
                 <div>
-                  <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <h3 className="mb-2 text-sm font-semibold text-foreground">
                     {t('quoteUi.payDialog.scopeHeading')}
                   </h3>
-                  <div className="grid grid-cols-2 gap-1 rounded-lg border bg-muted/30 p-1">
+                  <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
                     <button
                       type="button"
                       aria-pressed={scope === 'single'}
                       onClick={() => setScope('single')}
                       disabled={isPending}
                       className={cn(
-                        'min-w-0 rounded-md px-3 py-2.5 text-left text-xs transition',
-                        scope === 'single'
-                          ? 'bg-card text-foreground shadow-sm ring-1 ring-border'
-                          : 'text-muted-foreground hover:bg-card/60',
+                        'min-h-11 min-w-0 rounded-md px-3 py-2 text-left text-sm transition-colors',
+                        scope === 'single' ? SEGMENT_ON : SEGMENT_OFF,
                       )}
                     >
-                      <span className="block font-semibold">
+                      <span className="block font-medium">
                         {t('quoteUi.payDialog.thisInstallment')}
                       </span>
-                      <span className="mt-0.5 block truncate text-[11px] opacity-80">
+                      {/* Wraps on a phone; the amount itself never splits. */}
+                      <span className="mt-0.5 block text-xs tabular-nums opacity-80">
                         #{installment.installmentNumber} ·{' '}
-                        {money(installment.amount, quote.currency)}
+                        <span className="whitespace-nowrap">
+                          {money(installment.amount, quote.currency)}
+                        </span>
                       </span>
                     </button>
                     <button
@@ -3214,24 +3290,24 @@ function PaymentMethodDialog({
                         isPending || activeMethod === PaymentMethod.CARD
                       }
                       className={cn(
-                        'min-w-0 rounded-md px-3 py-2.5 text-left text-xs transition',
-                        scope === 'all'
-                          ? 'bg-card text-foreground shadow-sm ring-1 ring-border'
-                          : 'text-muted-foreground hover:bg-card/60',
+                        'min-h-11 min-w-0 rounded-md px-3 py-2 text-left text-sm transition-colors disabled:opacity-50',
+                        scope === 'all' ? SEGMENT_ON : SEGMENT_OFF,
                       )}
                     >
-                      <span className="block font-semibold">
+                      <span className="block font-medium">
                         {t('quoteUi.payDialog.allRemaining')}
                       </span>
-                      <span className="mt-0.5 block truncate text-[11px] opacity-80">
+                      <span className="mt-0.5 block text-xs tabular-nums opacity-80">
                         {t('quoteUi.payDialog.installmentsCount', {
                           count: payable.length,
                         })}{' '}
                         ·{' '}
-                        {money(
-                          sumAmounts(payable.map((r) => r.amount)),
-                          quote.currency,
-                        )}
+                        <span className="whitespace-nowrap">
+                          {money(
+                            sumAmounts(payable.map((r) => r.amount)),
+                            quote.currency,
+                          )}
+                        </span>
                       </span>
                     </button>
                   </div>
@@ -3240,7 +3316,7 @@ function PaymentMethodDialog({
 
               {methods.length > 0 && !replacing ? (
                 <div>
-                  <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <h3 className="mb-2 text-sm font-semibold text-foreground">
                     {t('quoteUi.payDialog.methodHeading')}
                   </h3>
                   <div className="grid gap-2 sm:grid-cols-3">
@@ -3269,26 +3345,24 @@ function PaymentMethodDialog({
                           }}
                           disabled={isPending || !!lockedTargets}
                           className={cn(
-                            'flex min-h-16 items-center gap-3 rounded-lg border bg-card p-3 text-left transition',
+                            'flex min-h-14 items-start gap-3 rounded-lg border bg-card p-3 text-left transition-colors',
                             isSelected
-                              ? 'border-primary shadow-sm ring-2 ring-primary/10'
-                              : 'hover:border-primary/40 hover:bg-muted/20',
+                              ? 'border-foreground ring-1 ring-foreground'
+                              : 'hover:border-foreground/30',
                           )}
                         >
-                          <span
+                          <Icon
+                            aria-hidden="true"
                             className={cn(
-                              'grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground',
-                              isSelected &&
-                                'bg-primary text-primary-foreground',
+                              'mt-0.5 size-4 shrink-0',
+                              isSelected ? 'text-foreground' : 'text-muted-foreground',
                             )}
-                          >
-                            <Icon className="h-4 w-4" />
-                          </span>
+                          />
                           <span className="min-w-0">
-                            <span className="block text-xs font-semibold">
+                            <span className="block text-sm font-medium">
                               {t(`paymentsCommon.method.${m}`)}
                             </span>
-                            <span className="mt-0.5 block text-[10px] leading-snug text-muted-foreground">
+                            <span className="mt-0.5 block text-xs text-muted-foreground">
                               {description}
                             </span>
                           </span>
@@ -3329,14 +3403,14 @@ function PaymentMethodDialog({
                   isLoading={isResolvingPaymentOptions}
                 />
               ) : activeMethod === PaymentMethod.CARD ? (
-                <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-4">
+                <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-4 dark:border-blue-900/60 dark:bg-blue-950/40">
                   <div className="flex items-start gap-3">
-                    <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+                    <CreditCard aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-blue-700 dark:text-blue-300" />
                     <div>
-                      <p className="text-sm font-semibold text-blue-950">
+                      <p className="text-sm font-medium text-blue-950 dark:text-blue-100">
                         {t('quoteUi.payDialog.cardTitle')}
                       </p>
-                      <p className="mt-1 text-xs leading-relaxed text-blue-900/80">
+                      <p className="mt-1 text-xs text-blue-900/80 dark:text-blue-200/80">
                         {scope === 'all'
                           ? t('quoteUi.payDialog.cardAllDesc')
                           : t('quoteUi.payDialog.cardSingleDesc')}
@@ -3376,24 +3450,22 @@ function PaymentMethodDialog({
                 <Card id="installment-bank-transfer">
                   <CardContent className="space-y-4 pt-5">
                     <div className="flex items-start gap-3">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
-                        <Landmark className="h-4 w-4" />
-                      </span>
+                      <Landmark
+                        aria-hidden="true"
+                        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                      />
                       <div>
-                        <p className="text-sm font-semibold">
+                        <p className="text-sm font-medium">
                           {t('quoteUi.payDialog.btTitle')}
                         </p>
-                        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                        <p className="mt-0.5 text-xs text-muted-foreground">
                           {t('quoteUi.payDialog.btDesc')}
                         </p>
                       </div>
                     </div>
 
                     <div className="grid gap-1.5">
-                      <Label
-                        htmlFor="installment-bank-reference"
-                        className="text-xs font-medium"
-                      >
+                      <Label htmlFor="installment-bank-reference">
                         {t('quoteUi.payDialog.bankRefLabel')}{' '}
                         <span className="font-normal text-muted-foreground">
                           {t('quoteUi.payDialog.optionalSuffix')}
@@ -3406,7 +3478,7 @@ function PaymentMethodDialog({
                         placeholder={t('quoteUi.payDialog.bankRefPlaceholder')}
                         disabled={isPending}
                         maxLength={120}
-                        className="pointer-coarse:h-12"
+                        className={FIELD}
                       />
                     </div>
 
@@ -3421,7 +3493,7 @@ function PaymentMethodDialog({
                       showRequired={triedWithoutReceipt}
                     />
 
-                    <p className="rounded-lg border border-blue-100 bg-blue-50/60 p-3 text-xs leading-relaxed text-blue-900/85">
+                    <p className="rounded-lg border border-blue-100 bg-blue-50/60 p-3 text-xs text-blue-900/85 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-100">
                       {scope === 'all'
                         ? t('quoteUi.payDialog.btNoteAll', {
                             count: targets.length,
@@ -3432,14 +3504,14 @@ function PaymentMethodDialog({
                 </Card>
                 </div>
               ) : (
-                <div className="rounded-lg border border-amber-100 bg-amber-50/60 p-4">
+                <div className="rounded-lg border border-amber-100 bg-amber-50/60 p-4 dark:border-amber-900/60 dark:bg-amber-950/40">
                   <div className="flex items-start gap-3">
-                    <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                    <Wallet aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300" />
                     <div>
-                      <p className="text-sm font-semibold text-amber-950">
+                      <p className="text-sm font-medium text-amber-950 dark:text-amber-100">
                         {t('quoteUi.payDialog.cashTitle')}
                       </p>
-                      <p className="mt-1 text-xs leading-relaxed text-amber-900/80">
+                      <p className="mt-1 text-xs text-amber-900/80 dark:text-amber-200/80">
                         {t('quoteUi.payDialog.cashDesc')}
                       </p>
                     </div>
@@ -3450,7 +3522,7 @@ function PaymentMethodDialog({
               {attemptConflict ? (
                 <p
                   role="alert"
-                  className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"
+                  className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
                 >
                   {t('withholdingUi.choiceConflict')}
                 </p>
@@ -3461,7 +3533,7 @@ function PaymentMethodDialog({
                   role="status"
                   className="flex items-center gap-2 rounded-lg border bg-card p-3 text-xs"
                 >
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin text-muted-foreground" />
                   {t('quoteUi.payDialog.progress', {
                     done: progress.done,
                     total: progress.total,
@@ -3470,7 +3542,7 @@ function PaymentMethodDialog({
               ) : partialDone ? (
                 <p
                   role="status"
-                  className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950"
+                  className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
                 >
                   {t('transfers.dialog.partial', {
                     done: partialDone.done,
@@ -3482,7 +3554,7 @@ function PaymentMethodDialog({
                   role="status"
                   className="flex items-center gap-2 rounded-lg border bg-card p-3 text-xs"
                 >
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin text-muted-foreground" />
                   {t('quoteUi.payDialog.progress', {
                     done: progress.done,
                     total: progress.total,
@@ -3491,15 +3563,21 @@ function PaymentMethodDialog({
               ) : null}
             </div>
           </section>
+
+          {/* Phone and tablet: the summary after the methods. */}
+          <div className="border-t p-5 sm:p-6 lg:hidden">
+            {summaryBlock}
+            <div className="mt-4">{footNote}</div>
+          </div>
         </div>
 
         {/* ─── Footer ─────────────────────────────────────────────── */}
         <div className="flex shrink-0 flex-col-reverse gap-2 border-t bg-card px-5 py-3 sm:flex-row sm:items-center sm:justify-end sm:px-8 sm:py-4">
           <Button
-            variant="outline"
+            variant="ghost"
             onClick={close}
             disabled={isPending}
-            className="h-11 w-full sm:h-9 sm:w-auto pointer-coarse:h-12"
+            className={cn('w-full sm:w-auto', TERTIARY, TAP)}
           >
             {activeMethod ? t('common.cancel') : t('common.close')}
           </Button>
@@ -3507,17 +3585,15 @@ function PaymentMethodDialog({
             <Button
               onClick={() => void submit()}
               disabled={isPending}
-              className="h-11 w-full gap-1.5 font-medium shadow-sm sm:h-9 sm:min-w-[180px] sm:w-auto pointer-coarse:h-12"
+              className={cn('w-full tabular-nums sm:w-auto sm:min-w-[180px]', TAP)}
             >
               {isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
               ) : activeMethod === PaymentMethod.CARD ? (
-                <CreditCard className="h-4 w-4" />
+                <CreditCard aria-hidden="true" />
               ) : activeMethod === PaymentMethod.BANK_TRANSFER ? (
-                <Send className="h-4 w-4" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4" />
-              )}
+                <Send aria-hidden="true" />
+              ) : null}
               {activeMethod === PaymentMethod.CARD
                 ? scope === 'all'
                   ? t('quoteUi.payDialog.payTranches', {
@@ -3563,11 +3639,11 @@ function PaymentOptionNotice({
     >
       <CardContent className="flex items-start gap-3 pt-4 text-sm">
         {isLoading ? (
-          <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
+          <Loader2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground" />
         ) : hasBalanceDue ? (
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600" />
         ) : (
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-600" />
         )}
         <div className="space-y-1">
           <p
@@ -3609,54 +3685,14 @@ function PaymentOptionNotice({
 }
 
 /**
- * Compact label / value row used in the dialog's right-hand summary.
- * Mirrors the DetailRow in TreatmentFeeReceiptDialog so the two
- * dialogs feel visually identical.
+ * Label / value row of the pay dialog's summary: the label on the left,
+ * the value on the right, no icon.
  */
-function DetailRow({
-  icon,
-  label,
-  value,
-  highlight,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: React.ReactNode;
-  highlight?: boolean;
-}) {
+function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div
-      className={cn(
-        'grid grid-cols-[16px_1fr] items-start gap-x-2.5 gap-y-0.5',
-        highlight && '-mx-2 rounded-md bg-emerald-50/60 p-2',
-      )}
-    >
-      <div
-        className={cn(
-          'mt-0.5 text-muted-foreground',
-          highlight && 'text-emerald-700',
-        )}
-      >
-        {icon}
-      </div>
-      <div className="min-w-0">
-        <p
-          className={cn(
-            'text-[10px] font-semibold uppercase tracking-wide text-muted-foreground',
-            highlight && 'text-emerald-700',
-          )}
-        >
-          {label}
-        </p>
-        <div
-          className={cn(
-            'text-sm text-foreground',
-            highlight && 'text-emerald-900',
-          )}
-        >
-          {value}
-        </div>
-      </div>
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right text-foreground">{value}</dd>
     </div>
   );
 }

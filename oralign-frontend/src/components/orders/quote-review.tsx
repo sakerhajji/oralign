@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import { toast } from '@/lib/toast';
-import { Download, Globe, Loader2, RotateCcw, Send, Trash2 } from 'lucide-react';
+import { Download, Globe, Loader2, Send, Trash2 } from 'lucide-react';
 import {
   PackChoiceFields,
   useResolvedPackChoice,
@@ -245,7 +245,7 @@ function LanguageSelect({
       onValueChange={(v) => onChange(v as DevisLanguage)}
       disabled={disabled}
     >
-      <SelectTrigger id={id} className="w-full">
+      <SelectTrigger id={id} className={cn('w-full', SELECT_FIELD)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -311,7 +311,7 @@ function QuoteHeader({
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
           <StatusBadge status={quote.status} />
           <Badge variant="outline" className="gap-1 text-xs">
-            <Globe className="size-3" />
+            <Globe aria-hidden="true" />
             {LANG_LABEL[quote.language]}
           </Badge>
           {rightSlot}
@@ -376,8 +376,12 @@ function AdminCreate({
         </div>
       </div>
       <div className="mt-6 flex justify-end border-t pt-4">
-        <Button onClick={submit} disabled={!resolved?.price || pending} className="gap-2">
-          {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+        <Button
+          onClick={submit}
+          disabled={!resolved?.price || pending}
+          className={cn('w-full sm:w-auto', TAP)}
+        >
+          {pending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
           {t('quoteUi.review.startQuote')}
         </Button>
       </div>
@@ -427,8 +431,51 @@ const minusMoney = (a: number, b: number): number =>
 const sumMoney = (...values: number[]): number =>
   values.reduce((acc, v) => acc + Math.round(v * 1000), 0) / 1000;
 
-/** Phone-sized tap targets (44 px), the usual compact height from `sm` up. */
-const TAP = 'h-11 sm:h-8';
+// 44 px narrow, 36 px desktop, 48 px touch (the production module's
+// pointer-coarse decision). Inputs and selects take the same heights.
+const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
+const FIELD = 'h-11 sm:h-9 pointer-coarse:h-12';
+// SelectTrigger sets data-[size=default]:h-8, which beats a plain h-*.
+const SELECT_FIELD =
+  'data-[size=default]:h-11 sm:data-[size=default]:h-9 pointer-coarse:data-[size=default]:h-12';
+
+/** The quote's split (HT + TVA (+ stamp) = TTC) and its TVA rate. */
+interface QuoteFigures {
+  ht: number;
+  tva: number;
+  stamp: number;
+  ttc: number;
+  rate: number;
+}
+
+/**
+ * The split the summary shows: the stored one, or, while the total is
+ * being edited, the same split previewed on the new total.
+ */
+function quoteFigures(
+  quote: Quotation,
+  totalDirty: boolean,
+  newTotal: number,
+  defaultTvaRate: number,
+): QuoteFigures {
+  const savedTtc = toAmount(quote.totalTtc);
+  const savedHt = toAmount(quote.subTotalHt);
+  const savedTva = toAmount(quote.tvaAmount);
+  const savedStamp = Math.max(0, minusMoney(minusMoney(savedTtc, savedHt), savedTva));
+  const savedRate = toAmount(quote.tvaRate);
+  if (!totalDirty) {
+    return { ht: savedHt, tva: savedTva, stamp: savedStamp, ttc: savedTtc, rate: savedRate };
+  }
+  const rate = savedRate > 0 ? savedRate : defaultTvaRate;
+  const split = previewInclusiveSplit(newTotal, rate, savedStamp);
+  return { ht: split.ht, tva: split.tva, stamp: split.stamp, ttc: split.total, rate };
+}
+
+/**
+ * The one action the phone bar under the quote carries: saving pending
+ * edits first, else sending a draft that is ready. null: no bar.
+ */
+type SummaryBarAction = 'save' | 'send' | null;
 
 function AdminLayout({
   quote,
@@ -451,6 +498,10 @@ function AdminLayout({
 }) {
   const { t } = useT();
   const update = useUpdateQuotation();
+  // Owned here, not in the summary: the phone bar under the editor sends
+  // with the same mutation (one pending state for both buttons).
+  const send = useSendQuotation();
+  const generate = useGenerateQuotationPdf();
   const storedPercent = toAmount(quote.discountPercent);
   const storedMode: DiscountMode = storedPercent > 0 ? 'percent' : 'amount';
   const [form, setForm] = useState<QuoteForm>(() => ({
@@ -555,63 +606,170 @@ function AdminLayout({
     });
   };
 
+  const isDraft = quote.status === QuotationStatus.DRAFT;
+  const busy = update.isPending || generate.isPending || send.isPending;
+  const figures = quoteFigures(quote, totalDirty, newTotal, defaultTvaRate);
+  const leftToPay = Math.max(0, minusMoney(figures.ttc, received));
+
+  // Sending needs a pack and a plan. A pending total change is saved
+  // first (run), and the server rebalances the unpaid installments.
+  const sendBlocker = !hasPack
+    ? t('quoteEditor.sendNeedsPack')
+    : !quote.paymentMode
+      ? t('quoteEditor.sendNeedsPlan')
+      : null;
+
+  const run = async (action: () => Promise<unknown>) => {
+    try {
+      if (editable) await saveDraft();
+      await action();
+    } catch {
+      /* the mutation hooks toast their own errors */
+    }
+  };
+
+  // Phone: the summary sits under every step, so its main action is
+  // repeated in a bar kept at the bottom of the screen. Unsaved edits
+  // first (Enregistrer), else a draft ready to go (Envoyer au praticien).
+  const barAction: SummaryBarAction =
+    editable && dirty ? 'save' : isDraft && !sendBlocker ? 'send' : null;
+
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
-      <div className="min-w-0 space-y-4">
-        <QuotePackPanel
-          quote={quote}
-          role={UserRole.ADMIN}
-          section="pack"
-          patientName={patientName}
-          orderCode={orderCode}
-        />
-        <AdjustmentsStep
-          quote={quote}
-          form={form}
-          onChange={patch}
-          onDiscountModeChange={switchDiscountMode}
-          editable={editable}
-          totalDirty={totalDirty}
-          belowPaid={belowPaid}
-          received={received}
-        />
-        {hasPack ? (
+    <div>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+        <div className="min-w-0 space-y-4">
           <QuotePackPanel
             quote={quote}
             role={UserRole.ADMIN}
-            section="plan"
+            section="pack"
             patientName={patientName}
             orderCode={orderCode}
           />
-        ) : (
-          <QuoteStep
-            step={3}
-            title={t('quoteEditor.planStep')}
-            description={t('quoteEditor.needsPack')}
+          <AdjustmentsStep
+            quote={quote}
+            form={form}
+            onChange={patch}
+            onDiscountModeChange={switchDiscountMode}
+            editable={editable}
+            totalDirty={totalDirty}
+            belowPaid={belowPaid}
+            received={received}
           />
-        )}
-        <NotesStep form={form} onChange={patch} disabled={!editable} />
+          {hasPack ? (
+            <QuotePackPanel
+              quote={quote}
+              role={UserRole.ADMIN}
+              section="plan"
+              patientName={patientName}
+              orderCode={orderCode}
+              quoteDirty={dirty}
+              totalDirty={totalDirty}
+            />
+          ) : (
+            <QuoteStep
+              step={3}
+              title={t('quoteEditor.planStep')}
+              description={t('quoteEditor.needsPack')}
+            />
+          )}
+          <NotesStep form={form} onChange={patch} disabled={!editable} />
+        </div>
+
+        <QuoteSummary
+          quote={quote}
+          orderId={orderId}
+          patientName={patientName}
+          orderCode={orderCode}
+          form={form}
+          onLanguageChange={(language) => patch({ language })}
+          editable={editable}
+          dirty={dirty}
+          totalDirty={totalDirty}
+          belowPaid={belowPaid}
+          received={received}
+          figures={figures}
+          leftToPay={leftToPay}
+          defaultTvaRate={defaultTvaRate}
+          stampDuty={stampDuty}
+          liveRetenue={liveRetenue}
+          saving={update.isPending}
+          busy={busy}
+          send={send}
+          generate={generate}
+          sendBlocker={sendBlocker}
+          barAction={barAction}
+          run={run}
+          saveDraft={saveDraft}
+        />
       </div>
 
-      <QuoteSummary
-        quote={quote}
-        orderId={orderId}
-        patientName={patientName}
-        orderCode={orderCode}
-        form={form}
-        onLanguageChange={(language) => patch({ language })}
-        editable={editable}
-        dirty={dirty}
-        totalDirty={totalDirty}
-        belowPaid={belowPaid}
-        received={received}
-        newTotal={newTotal}
-        defaultTvaRate={defaultTvaRate}
-        stampDuty={stampDuty}
-        liveRetenue={liveRetenue}
-        saving={update.isPending}
-        saveDraft={saveDraft}
-      />
+      {barAction ? (
+        <SummaryBar
+          label={received > 0 ? t('quoteEditor.leftToPay') : t('quoteEditor.totalTtc')}
+          value={
+            received > 0
+              ? formatPrice(leftToPay, quote.currency)
+              : hasPack
+                ? formatPrice(figures.ttc, quote.currency)
+                : '—'
+          }
+        >
+          {barAction === 'save' ? (
+            <Button
+              onClick={() => saveDraft().catch(() => undefined)}
+              disabled={busy || belowPaid}
+              className={TAP}
+            >
+              {update.isPending ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : null}
+              {t('quoteEditor.saveQuote')}
+            </Button>
+          ) : (
+            <Button
+              onClick={() => run(() => send.mutateAsync(quote.id))}
+              disabled={busy || belowPaid}
+              className={TAP}
+            >
+              {send.isPending ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <Send aria-hidden="true" />
+              )}
+              {t('quoteUi.review.sendToDoctor')}
+            </Button>
+          )}
+        </SummaryBar>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The phone bar under the quote editor: one figure on the left, one
+ * button on the right. Sticky rather than fixed: the dashboard's main
+ * panel is a containing block for fixed elements (contain + transform),
+ * which would pin a fixed bar to the end of the page. As the editor's
+ * last child it stays at the bottom of the screen while the editor is
+ * on screen, then settles under the summary, so nothing hides behind it.
+ * Hidden from md up (the sidebar is fixed there, the summary in view).
+ */
+function SummaryBar({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="sticky bottom-0 z-20 -mx-4 mt-4 flex items-center justify-between gap-3 border-t bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="text-base font-semibold whitespace-nowrap tabular-nums">{value}</p>
+      </div>
+      {children}
     </div>
   );
 }
@@ -669,7 +827,7 @@ function AdjustmentsStep({
               onAmountChange={(discountAmount) => onChange({ discountAmount })}
               onPercentChange={(discountPercent) => onChange({ discountPercent })}
               disabled={!editable}
-              inputClassName="h-11 sm:h-8"
+              inputClassName={cn(FIELD, 'text-right')}
             />
           </div>
           {belowPaid ? (
@@ -719,7 +877,7 @@ function MoneyField({
           onValueChange={onChange}
           onFocus={(event) => event.currentTarget.select()}
           disabled={disabled}
-          className="h-11 pr-12 tabular-nums sm:h-8"
+          className={cn(FIELD, 'pr-12 text-right tabular-nums')}
         />
         <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
           {currency}
@@ -753,8 +911,8 @@ function NotesStep({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
-          className="h-8 text-muted-foreground"
+          // Phone: the header stacks; the label lines up with the title.
+          className={cn('text-muted-foreground hover:text-foreground max-sm:-ml-2.5', TAP)}
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
@@ -776,6 +934,7 @@ function NotesStep({
               value={form.notes}
               onChange={(e) => onChange({ notes: e.target.value })}
               disabled={disabled}
+              className="text-base md:text-sm"
             />
           </div>
           <div className="grid gap-2">
@@ -786,6 +945,7 @@ function NotesStep({
               value={form.adminMessage}
               onChange={(e) => onChange({ adminMessage: e.target.value })}
               disabled={disabled}
+              className="text-base md:text-sm"
             />
           </div>
         </div>
@@ -806,11 +966,18 @@ function QuoteSummary({
   totalDirty,
   belowPaid,
   received,
-  newTotal,
+  figures,
+  leftToPay,
   defaultTvaRate,
   stampDuty,
   liveRetenue,
   saving,
+  busy,
+  send,
+  generate,
+  sendBlocker,
+  barAction,
+  run,
   saveDraft,
 }: {
   quote: Quotation;
@@ -825,17 +992,27 @@ function QuoteSummary({
   belowPaid: boolean;
   /** Settled so far: cash + retenue. */
   received: number;
-  /** TTC total the form would save. */
-  newTotal: number;
+  /** The split shown: stored, or previewed on the edited total. */
+  figures: QuoteFigures;
+  /** TTC total minus what was received. */
+  leftToPay: number;
   defaultTvaRate: number;
   stampDuty: number;
   liveRetenue: QuoteRetenueRule | null;
   saving: boolean;
+  /** A save, a send or a PDF render in flight. */
+  busy: boolean;
+  send: ReturnType<typeof useSendQuotation>;
+  generate: ReturnType<typeof useGenerateQuotationPdf>;
+  /** Why the draft cannot be sent yet (no pack, no plan); null when it can. */
+  sendBlocker: string | null;
+  /** The action the phone bar carries: its copy here is hidden below md. */
+  barAction: SummaryBarAction;
+  /** Saves pending edits first, then runs the action. */
+  run: (action: () => Promise<unknown>) => Promise<void>;
   saveDraft: () => Promise<void>;
 }) {
   const { t, lang } = useT();
-  const generate = useGenerateQuotationPdf();
-  const send = useSendQuotation();
   const recall = useRevertQuotationToDraft();
   const languageId = useId();
   // Recall pings the doctor, so it takes a second click to confirm.
@@ -848,7 +1025,6 @@ function QuoteSummary({
   // former rules (draft or sent can be deleted, sent can be recalled).
   const canDelete = quote.canDelete ?? (isDraft || quote.status === QuotationStatus.SENT);
   const canRecall = !isDraft && (quote.canRecall ?? quote.status === QuotationStatus.SENT);
-  const busy = saving || generate.isPending || send.isPending;
   // A devis renders once it has a price: the pack's, or the total a quote
   // made before packs carries on its own. Such an older quote only takes
   // language and notes edits here, so re-rendering it in another
@@ -861,21 +1037,6 @@ function QuoteSummary({
     ? `${quote.pack ? packName(quote.pack, lang) : (quote.packName ?? '')} · ${archLabel(arch, t)}`
     : t('quoteEditor.noPack');
 
-  // The quote's own split (HT + TVA (+ stamp) = TTC). While the total is
-  // being edited, the same split is previewed on the new total.
-  const savedTtc = toAmount(quote.totalTtc);
-  const savedHt = toAmount(quote.subTotalHt);
-  const savedTva = toAmount(quote.tvaAmount);
-  const savedStamp = Math.max(0, minusMoney(minusMoney(savedTtc, savedHt), savedTva));
-  const savedRate = toAmount(quote.tvaRate);
-  const figures = totalDirty
-    ? (() => {
-        const rate = savedRate > 0 ? savedRate : defaultTvaRate;
-        const split = previewInclusiveSplit(newTotal, rate, savedStamp);
-        return { ht: split.ht, tva: split.tva, stamp: split.stamp, ttc: split.total, rate };
-      })()
-    : { ht: savedHt, tva: savedTva, stamp: savedStamp, ttc: savedTtc, rate: savedRate };
-  const leftToPay = Math.max(0, minusMoney(figures.ttc, received));
   // Every payment of the plan gets its own facture, so one droit de timbre
   // each, added on top of the devis (which carries none). The plan view
   // reads the same installments query.
@@ -900,14 +1061,9 @@ function QuoteSummary({
       )
     : null;
   const toPay = plan.count > 0 && plan.stamps > 0 ? plan.total : figures.ttc;
-
-  // Sending needs a pack and a plan. A pending total change is saved
-  // first (run), and the server rebalances the unpaid installments.
-  const sendBlocker = !hasPack
-    ? t('quoteEditor.sendNeedsPack')
-    : !quote.paymentMode
-      ? t('quoteEditor.sendNeedsPlan')
-      : null;
+  // One figure stands out: what is left once something was received,
+  // the total otherwise.
+  const leadsWithLeft = received > 0;
 
   const statusHint = isDraft
     ? t('quoteUi.review.footerDraft')
@@ -917,26 +1073,20 @@ function QuoteSummary({
         ? t('quoteUi.review.footerApproved')
         : t('quoteUi.review.footerLocked');
 
-  const run = async (action: () => Promise<unknown>) => {
-    try {
-      if (editable) await saveDraft();
-      await action();
-    } catch {
-      /* the mutation hooks toast their own errors */
-    }
-  };
-
-  const saveButton = (
+  // Only while there is something to save. On a draft « Envoyer » is the
+  // primary action; on a sent or approved quote saving is the only one
+  // that changes data.
+  const saveButton = dirty ? (
     <Button
-      variant="outline"
+      variant={isDraft ? 'outline' : 'default'}
       onClick={() => saveDraft().catch(() => undefined)}
-      disabled={!dirty || busy || belowPaid}
-      className={TAP}
+      disabled={busy || belowPaid}
+      className={cn(TAP, barAction === 'save' && 'max-md:hidden')}
     >
-      {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-      {t('common.save')}
+      {saving ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
+      {t('quoteEditor.saveQuote')}
     </Button>
-  );
+  ) : null;
 
   const downloadPdf = async () => {
     try {
@@ -950,7 +1100,7 @@ function QuoteSummary({
   };
 
   return (
-    // min-w-0: a long pack name (truncated row) must not widen the phone grid track.
+    // min-w-0: a long pack name must not widen the phone grid track.
     <aside className="w-full min-w-0 space-y-2 md:ml-auto md:max-w-sm xl:sticky xl:top-4 xl:max-w-none">
       <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <div className="p-5">
@@ -1001,10 +1151,11 @@ function QuoteSummary({
                 ) : null}
               </div>
               <div className="border-t pt-3">
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="font-medium">{t('quoteEditor.totalTtc')}</dt>
-                  <dd className="text-lg font-semibold tabular-nums">{money(figures.ttc)}</dd>
-                </div>
+                <TotalRow
+                  label={t('quoteEditor.totalTtc')}
+                  value={money(figures.ttc)}
+                  lead={!leadsWithLeft}
+                />
                 {plan.count > 0 && plan.stamps > 0 ? (
                   <div className="mt-2 space-y-2">
                     <SummaryRow
@@ -1018,10 +1169,10 @@ function QuoteSummary({
                       }
                       value={`+ ${money(plan.stamps)}`}
                     />
-                    <div className="flex items-baseline justify-between gap-3">
-                      <dt className="min-w-0 font-medium">{t('withholdingUi.totalWithStamps')}</dt>
-                      <dd className="shrink-0 font-semibold tabular-nums">{money(plan.total)}</dd>
-                    </div>
+                    <TotalRow
+                      label={t('withholdingUi.totalWithStamps')}
+                      value={money(plan.total)}
+                    />
                   </div>
                 ) : null}
                 <PriceIncludesTaxNote
@@ -1066,17 +1217,13 @@ function QuoteSummary({
               {received > 0 ? (
                 <div className="space-y-2 border-t pt-3">
                   <SummaryRow label={t('quoteEditor.alreadyPaid')} value={money(received)} />
-                  <div className="flex items-baseline justify-between gap-3">
-                    <dt className="font-medium">{t('quoteEditor.leftToPay')}</dt>
-                    <dd className="font-semibold tabular-nums">{money(leftToPay)}</dd>
-                  </div>
+                  <TotalRow label={t('quoteEditor.leftToPay')} value={money(leftToPay)} lead />
                 </div>
               ) : null}
             </>
           ) : (
-            <div className="flex items-baseline justify-between gap-3 border-t pt-3">
-              <dt className="font-medium">{t('quoteEditor.totalTtc')}</dt>
-              <dd className="text-lg font-semibold tabular-nums">—</dd>
+            <div className="border-t pt-3">
+              <TotalRow label={t('quoteEditor.totalTtc')} value="—" lead />
             </div>
           )}
         </dl>
@@ -1101,12 +1248,12 @@ function QuoteSummary({
               <Button
                 onClick={() => run(() => send.mutateAsync(quote.id))}
                 disabled={!!sendBlocker || busy || belowPaid}
-                className={cn('w-full gap-2', TAP)}
+                className={cn('w-full', TAP, barAction === 'send' && 'max-md:hidden')}
               >
                 {send.isPending ? (
-                  <Loader2 className="size-4 animate-spin" />
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
                 ) : (
-                  <Send className="size-4" />
+                  <Send aria-hidden="true" />
                 )}
                 {t('quoteUi.review.sendToDoctor')}
               </Button>
@@ -1116,7 +1263,7 @@ function QuoteSummary({
             </>
           ) : null}
           {editable ? (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid gap-2 md:grid-cols-2">
               {saveButton}
               <Button
                 variant="outline"
@@ -1124,9 +1271,11 @@ function QuoteSummary({
                   run(() => generate.mutateAsync({ id: quote.id, lang: form.language }))
                 }
                 disabled={busy || !renderable || belowPaid}
-                className={TAP}
+                className={cn(TAP, !saveButton && 'md:col-span-2')}
               >
-                {generate.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+                {generate.isPending ? (
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                ) : null}
                 {hasPdf ? t('quoteUi.review.regeneratePdf') : t('quoteUi.review.generatePdf')}
               </Button>
             </div>
@@ -1135,9 +1284,11 @@ function QuoteSummary({
               variant="outline"
               onClick={() => run(() => generate.mutateAsync({ id: quote.id, lang: form.language }))}
               disabled={busy}
-              className={cn('w-full gap-2', TAP)}
+              className={cn('w-full', TAP)}
             >
-              {generate.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
+              {generate.isPending ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : null}
               {t('quoteUi.review.regeneratePdf')}
             </Button>
           )}
@@ -1153,21 +1304,23 @@ function QuoteSummary({
               }}
               onBlur={() => setConfirmRecall(false)}
               disabled={recall.isPending || busy}
-              className={cn('w-full gap-2', TAP)}
+              className={cn('w-full', TAP)}
             >
               {recall.isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <RotateCcw className="size-4" />
-              )}
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : null}
               {confirmRecall
                 ? t('quoteUi.review.confirmRecall')
                 : t('quoteUi.review.recallToEdit')}
             </Button>
           ) : null}
           {hasPdf ? (
-            <Button variant="ghost" onClick={downloadPdf} className={cn('w-full gap-2', TAP)}>
-              <Download className="size-4" />
+            <Button
+              variant="ghost"
+              onClick={downloadPdf}
+              className={cn('w-full text-muted-foreground hover:text-foreground', TAP)}
+            >
+              <Download aria-hidden="true" />
               {t('quoteEditor.downloadPdf')}
             </Button>
           ) : null}
@@ -1187,11 +1340,33 @@ function QuoteSummary({
   );
 }
 
+/** A bracketed detail (« (2 × 1,000) », « (19 %) ») never splits across lines. */
+const keepBracketsTogether = (label: string): string =>
+  label.replace(/\([^)]*\)/g, (part) => part.replace(/ /g, '\u00a0'));
+
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <dt className="min-w-0 truncate text-muted-foreground">{label}</dt>
-      <dd className="shrink-0 tabular-nums">{value}</dd>
+      {/* Long French labels wrap instead of being cut. */}
+      <dt className="min-w-0 text-pretty text-muted-foreground">{keepBracketsTogether(label)}</dt>
+      <dd className="shrink-0 text-right whitespace-nowrap tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+/** A total line; `lead` marks the one figure the summary emphasises. */
+function TotalRow({ label, value, lead = false }: { label: string; value: string; lead?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="min-w-0 text-pretty font-medium">{keepBracketsTogether(label)}</dt>
+      <dd
+        className={cn(
+          'shrink-0 text-right whitespace-nowrap tabular-nums',
+          lead ? 'text-lg font-semibold' : 'font-medium',
+        )}
+      >
+        {value}
+      </dd>
     </div>
   );
 }
@@ -1209,14 +1384,16 @@ function DeleteQuoteButton({ quote, orderId }: { quote: Quotation; orderId: stri
       <AlertDialogTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
           disabled={cancel.isPending}
-          className="h-11 w-full gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive sm:h-7"
+          className={cn(
+            'w-full text-destructive hover:bg-destructive/10 hover:text-destructive',
+            TAP,
+          )}
         >
           {cancel.isPending ? (
-            <Loader2 className="size-3.5 animate-spin" />
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
           ) : (
-            <Trash2 className="size-3.5" />
+            <Trash2 aria-hidden="true" className="size-4" />
           )}
           {t('quoteEditor.deleteQuote')}
         </Button>
@@ -1332,11 +1509,10 @@ function DoctorLayout({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={handleDownloadPdf}
-              className="gap-2"
+              className={TAP}
             >
-              <Download className="h-4 w-4" />
+              <Download aria-hidden="true" />
               PDF
             </Button>
           ) : null
@@ -1352,9 +1528,9 @@ function DoctorLayout({
       {hasPdf ? (
         <Card size="sm">
           <CardContent className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <Globe className="h-4 w-4 text-muted-foreground" />
+            <Globe aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
             <div className="flex w-full flex-1 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-              <Label className="text-xs font-medium text-muted-foreground">
+              <Label className="text-muted-foreground">
                 {t('quoteUi.review.readIn')}
               </Label>
               <Select
@@ -1362,7 +1538,7 @@ function DoctorLayout({
                 onValueChange={(v) => setDocLang(v as DevisLanguage)}
                 disabled={generate.isPending}
               >
-                <SelectTrigger className="h-10 w-full sm:h-9 sm:w-[160px]">
+                <SelectTrigger className={cn('w-full sm:w-[160px]', SELECT_FIELD)}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1371,7 +1547,7 @@ function DoctorLayout({
                   <SelectItem value={DevisLanguage.AR}>العربية</SelectItem>
                 </SelectContent>
               </Select>
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {t('quoteUi.review.currently', {
                   lang: LANG_LABEL[quote.language],
                 })}
@@ -1382,7 +1558,7 @@ function DoctorLayout({
               variant="outline"
               onClick={handleRegenerateInLanguage}
               disabled={generate.isPending || docLang === quote.language}
-              className="h-10 w-full gap-2 sm:h-9 sm:w-auto"
+              className={cn('w-full sm:w-auto', TAP)}
               title={
                 docLang === quote.language
                   ? t('quoteUi.review.pickDifferent')
@@ -1390,9 +1566,9 @@ function DoctorLayout({
               }
             >
               {generate.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
               ) : (
-                <Download className="h-4 w-4" />
+                <Download aria-hidden="true" />
               )}
               {t('quoteUi.review.regenDownload')}
             </Button>
@@ -1403,7 +1579,7 @@ function DoctorLayout({
       {quote.adminMessage ? (
         <Card className="border-amber-200/60 bg-amber-50/40">
           <CardContent className="p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-900/70">
+            <p className="text-sm font-medium text-amber-950 dark:text-amber-200">
               {t('quoteUi.review.fromTeam')}
             </p>
             <p className="mt-1 whitespace-pre-wrap text-sm text-amber-900">
@@ -1423,7 +1599,7 @@ function DoctorLayout({
       {quote.notes ? (
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <p className="text-sm font-medium">
               {t('quoteUi.review.notes')}
             </p>
             <p className="mt-1 whitespace-pre-wrap text-sm">{quote.notes}</p>

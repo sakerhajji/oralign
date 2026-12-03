@@ -114,8 +114,8 @@ export const withholdingDomainDict = {
         fr: 'Historique des règles fiscales',
       } as T,
       description: {
-        en: 'Every change to the withholding tax, stamp duty, VAT and inactivity rule, with who made it.',
-        fr: 'Chaque modification de la retenue, du droit de timbre, de la TVA et de la règle d’inactivité, avec son auteur.',
+        en: 'Every change to the withholding tax, stamp duty, VAT, inactivity rule and draft reminders, with who made it.',
+        fr: 'Chaque modification de la retenue, du droit de timbre, de la TVA, de la règle d’inactivité et des rappels de brouillons, avec son auteur.',
       } as T,
       empty: {
         en: 'No change recorded yet.',

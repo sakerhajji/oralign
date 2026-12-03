@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  BadgeCheck,
   Banknote,
   CheckCircle2,
   CreditCard,
@@ -11,6 +10,7 @@ import {
   Landmark,
   Info,
   Loader2,
+  ReceiptText,
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
@@ -18,11 +18,11 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import {
   isWithholdingChoiceConflict,
   PriceIncludesTaxNote,
@@ -63,6 +63,9 @@ import type { DentalOrder } from '@/lib/types';
 
 export type MethodKey = 'card' | 'bank_transfer' | 'record_transfer' | 'cash' | 'cheque';
 
+/** 44 px on a narrow screen, 48 px under a finger, compact with a mouse. */
+const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
+
 /**
  * Why the dialog opens: a first payment; a new receipt for a transfer
  * still awaiting confirmation (`replace`: bank transfer only, the server
@@ -99,9 +102,10 @@ const methodCopy = (method: MethodConfig) =>
 const METHODS: MethodConfig[] = [
   { key: 'bank_transfer', icon: Landmark },
   // An admin records a transfer already on the statement: paid at once.
+  // A statement, not a "verified" badge.
   {
     key: 'record_transfer',
-    icon: BadgeCheck,
+    icon: ReceiptText,
     adminOnly: true,
     copy: {
       label: 'transfers.record.method.label',
@@ -397,6 +401,19 @@ export function TreatmentFeePaymentDialog({
   const declaredOn = order.treatmentFeeDeclaredAt
     ? formatBusinessDay(order.treatmentFeeDeclaredAt, lang)
     : null;
+  // The context notes, rendered twice (rail on desktop, after the flow on a
+  // phone) with one copy displayed at any width.
+  const feeNotes = {
+    intro: t('feeUi.payDialog.feeIntro'),
+    // Card data is what the reassurance is about.
+    secure:
+      !selectedMethod || selectedMethod === 'card' ? t('feeUi.payDialog.secureNote') : null,
+    footnote: isBankTransferSelected
+      ? t('feeUi.payDialog.footnoteBank')
+      : t('feeUi.payDialog.footnoteDefault'),
+    // Every payment produces an invoice, e-mailed to the practitioner.
+    invoiceNote: isAdmin ? null : t('feeUi.payDialog.invoiceNote'),
+  };
 
   return (
     <Dialog
@@ -410,13 +427,23 @@ export function TreatmentFeePaymentDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="flex h-[calc(100dvh-1rem)] max-h-[900px] w-full flex-col gap-0 overflow-hidden rounded-2xl border-0 p-0 shadow-2xl sm:h-[90dvh] sm:max-w-[600px] lg:h-[82dvh] lg:max-w-[920px]">
+      <DialogContent
+        className="flex h-[calc(100dvh-1rem)] max-h-[900px] w-full flex-col gap-0 overflow-hidden p-0 sm:h-[90dvh] sm:max-w-[600px] lg:h-[82dvh] lg:max-w-[920px]"
+        // Focus the dialog itself, not its first focusable: the flow region
+        // (tabIndex 0) would open wearing its focus ring. Tab still enters
+        // the region and its ring shows for keyboard users.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
+      >
         {/* ─── Header ─────────────────────────────────────────── */}
-        <DialogHeader className="shrink-0 space-y-1 border-b bg-card px-6 py-5 text-left sm:px-8">
-          <DialogTitle className="text-lg font-semibold sm:text-xl">
+        <DialogHeader className="shrink-0 gap-1 border-b py-4 pr-12 pl-5 text-left sm:pl-6">
+          <DialogTitle className="text-base leading-snug font-semibold sm:text-lg">
             {replacing ? t('transfers.dialog.replaceTitle') : t('feeUi.payDialog.title')}
           </DialogTitle>
-          <DialogDescription className="truncate font-mono text-xs text-muted-foreground">
+          {/* The order code is the fact the payer checks: wrapped, never cut. */}
+          <DialogDescription className="text-sm break-words text-muted-foreground">
             {t('feeUi.payDialog.orderCode', { code: order.orderCode })}
           </DialogDescription>
         </DialogHeader>
@@ -434,10 +461,10 @@ export function TreatmentFeePaymentDialog({
           {/* Summary rail — stable context, fixed 38% on desktop */}
           <aside className="flex flex-col border-b bg-muted/30 p-5 sm:p-6 lg:min-h-0 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-7">
             {/* The headline is what changes hands: fee + stamp - retenue. */}
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {t('feeUi.payDialog.amountToPay')}
             </p>
-            <p className="mt-1.5 text-3xl font-bold tabular-nums text-foreground sm:text-4xl">
+            <p className="mt-1 text-3xl font-semibold tabular-nums text-foreground">
               {formatPrice(toPay, currency)}
             </p>
             {hasAmountDue && (
@@ -486,29 +513,10 @@ export function TreatmentFeePaymentDialog({
                 }
               />
             )}
-            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-              {t('feeUi.payDialog.feeIntro')}
-            </p>
-
-            {/* Secure-payment reassurance — visible next to the amount so
-                the payer sees it before choosing a method. */}
-            <div className="mt-4 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs leading-relaxed text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{t('feeUi.payDialog.secureNote')}</span>
-            </div>
-
-            <div className="mt-auto pt-6">
-              <p className="rounded-lg border bg-card p-3 text-xs leading-relaxed text-muted-foreground">
-                {isBankTransferSelected
-                  ? t('feeUi.payDialog.footnoteBank')
-                  : t('feeUi.payDialog.footnoteDefault')}
-                {/* Every payment produces an invoice, e-mailed to the
-                    practitioner. */}
-                {!isAdmin && (
-                  <span className="mt-1 block">{t('feeUi.payDialog.invoiceNote')}</span>
-                )}
-              </p>
-            </div>
+            {/* Desktop: the notes under the amount, in the rail. The phone
+                gets the same copy after the methods (below the flow), so the
+                payer reaches the methods right after the amount. */}
+            <FeeNotes {...feeNotes} className="mt-5 hidden lg:flex" />
           </aside>
 
           {/* Payment flow — method picker → bank details → receipt */}
@@ -529,9 +537,9 @@ export function TreatmentFeePaymentDialog({
               {mode === 'resubmit' ? (
                 <div
                   role="note"
-                  className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-relaxed text-red-900 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200"
+                  className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200"
                 >
-                  <XCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                  <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <span>
                     <span className="block font-medium">{t('transfers.refused.previous')}</span>
                     {t('transfers.refused.reason', {
@@ -541,7 +549,7 @@ export function TreatmentFeePaymentDialog({
                 </div>
               ) : null}
               {replacing ? (
-                <p className="rounded-lg border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   {declaredOn
                     ? t('transfers.dialog.replaceDesc', { date: declaredOn })
                     : t('transfers.dialog.replaceDescUndated')}
@@ -567,7 +575,7 @@ export function TreatmentFeePaymentDialog({
                 />
               ) : (
                 <div className="space-y-2">
-                  <p className="text-sm font-medium">
+                  <p className="text-sm font-semibold">
                     {t('feeUi.payDialog.methodHeading')}
                   </p>
                   <div className="grid gap-2">
@@ -579,19 +587,14 @@ export function TreatmentFeePaymentDialog({
                           type="button"
                           disabled={busy}
                           onClick={() => setSelected(m.key)}
-                          className={cn(
-                            'flex items-start gap-3 rounded-lg border bg-card p-3 text-left transition',
-                            'hover:border-primary/70',
-                            'disabled:cursor-not-allowed disabled:opacity-60',
-                          )}
+                          className="flex min-h-14 items-start gap-3 rounded-lg border bg-card p-3 text-left outline-none transition hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted text-foreground">
-                            <Icon className="h-4 w-4" />
-                          </span>
+                          <Icon
+                            aria-hidden="true"
+                            className="mt-0.5 size-5 shrink-0 text-muted-foreground"
+                          />
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold">
-                              {t(methodCopy(m).label)}
-                            </p>
+                            <p className="text-sm font-medium">{t(methodCopy(m).label)}</p>
                             <p className="mt-0.5 text-xs text-muted-foreground">
                               {t(methodCopy(m).description)}
                             </p>
@@ -608,9 +611,9 @@ export function TreatmentFeePaymentDialog({
               {attemptConflict && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
+                  className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
                 >
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <span>{t('withholdingUi.choiceConflict')}</span>
                 </div>
               )}
@@ -650,106 +653,113 @@ export function TreatmentFeePaymentDialog({
                 />
               )}
 
+              {/* The receipt sits in the flow, not in a card of its own. */}
               {isBankTransferSelected && (
-                <Card id="bank-transfer-receipt" className="scroll-mt-4">
-                  <CardContent className="pt-4">
-                    <ReceiptPicker
-                      value={receipt}
-                      onChange={changeReceipt}
-                      disabled={busy}
-                      uploading={uploadProof.isPending}
-                      progress={uploadProgress}
-                      error={uploadError}
-                      onRetry={handleBankTransferUpload}
-                      showRequired={triedWithoutReceipt}
-                    />
-                  </CardContent>
-                </Card>
+                <div id="bank-transfer-receipt" className="scroll-mt-4">
+                  <ReceiptPicker
+                    value={receipt}
+                    onChange={changeReceipt}
+                    disabled={busy}
+                    uploading={uploadProof.isPending}
+                    progress={uploadProgress}
+                    error={uploadError}
+                    onRetry={handleBankTransferUpload}
+                    showRequired={triedWithoutReceipt}
+                  />
+                </div>
               )}
 
-              {/* « Saisir un virement »: a transfer already on the statement. */}
+              {/* « Saisir un virement »: a transfer already on the statement
+                  (the method tile above says what it does). */}
               {isRecordSelected && (
                 <>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {t('transfers.record.descFee')}
-                  </p>
                   {supersedesDeclaration ? (
                     <p
                       role="note"
-                      className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200"
+                      className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200"
                     >
-                      <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                      <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                       <span>{t('transfers.record.supersedes')}</span>
                     </p>
                   ) : null}
-                  <Card>
-                    <CardContent className="pt-4">
-                      <form
-                        noValidate
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          handleRecordTransfer();
-                        }}
-                      >
-                        <RecordTransferFields
-                          {...recordForm.fields}
-                          disabled={busy}
-                          uploading={recordFee.isPending}
-                          onRetry={handleRecordTransfer}
-                        />
-                      </form>
-                    </CardContent>
-                  </Card>
+                  <form
+                    noValidate
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      handleRecordTransfer();
+                    }}
+                  >
+                    <RecordTransferFields
+                      {...recordForm.fields}
+                      disabled={busy}
+                      uploading={recordFee.isPending}
+                      onRetry={handleRecordTransfer}
+                    />
+                  </form>
                 </>
               )}
             </div>
           </div>
+
+          {/* Phone and tablet: the context notes after the methods. */}
+          <FeeNotes {...feeNotes} className="flex px-5 pb-5 sm:px-6 lg:hidden" />
         </div>
 
         {/* ─── Footer ─────────────────────────────────────────── */}
-        {/* Phone: stacked full-width buttons, the action on top (as DialogFooter). */}
-        <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t bg-card px-6 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:px-8">
+        {/* Phone: stacked full-width buttons, the action on top. No action
+            until a method is chosen: the tiles are the next step, and on a
+            phone the footer waits too (a lone « Annuler »; the X closes). */}
+        <DialogFooter
+          className={cn(
+            'mx-0 mb-0 shrink-0 gap-2 px-5 py-4 sm:px-6',
+            !selectedMethod && methods.length > 0 && 'max-sm:hidden',
+          )}
+        >
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             disabled={busy}
-            className="pointer-coarse:h-12"
+            className={cn(TAP, 'text-muted-foreground hover:text-foreground')}
             onClick={closeDialog}
           >
             {methods.length === 0 ? t('common.close') : t('common.cancel')}
           </Button>
-          {methods.length > 0 && isRecordSelected ? (
+          {isRecordSelected ? (
             <Button
               type="button"
               disabled={busy || !rates.ready}
               aria-busy={recordFee.isPending || undefined}
               onClick={handleRecordTransfer}
-              className="gap-2 pointer-coarse:h-12"
+              className={cn(TAP, 'tabular-nums')}
             >
-              {recordFee.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              {recordFee.isPending && (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              )}
               {t('transfers.record.submit', { amount: formatPrice(toPay, currency) })}
             </Button>
-          ) : methods.length > 0 && isBankTransferSelected ? (
+          ) : isBankTransferSelected ? (
             <Button
               type="button"
               disabled={busy}
               onClick={handleBankTransferUpload}
-              className="gap-2 pointer-coarse:h-12"
+              className={TAP}
             >
-              {uploadProof.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              {uploadProof.isPending && (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              )}
               {replacing
                 ? t('transfers.dialog.replaceSubmit')
                 : t('feeUi.payDialog.uploadReceiptBtn')}
             </Button>
-          ) : methods.length > 0 ? (
+          ) : selectedMethod ? (
             <Button
               type="button"
-              disabled={busy || !selectedMethod}
+              disabled={busy}
               onClick={handleInstantPay}
-              className="gap-2 pointer-coarse:h-12"
+              className={cn(TAP, 'tabular-nums')}
             >
               {(pay.isPending || cardSession.isPending) && (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
               )}
               {selectedMethod === 'cash'
                 ? t('feeUi.payDialog.recordCashBtn')
@@ -761,7 +771,7 @@ export function TreatmentFeePaymentDialog({
                     })}
             </Button>
           ) : null}
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -775,60 +785,99 @@ function PaymentUnavailableNotice({
   isLoading: boolean;
 }) {
   const { t } = useT();
+  // Tinted only when the payer must act (no method to pay with); loading
+  // and "nothing to pay" are plain lines.
   return (
-    <Card
-      className={
-        isLoading
-          ? 'border-border bg-muted/30'
-          : hasAmountDue
-          ? 'border-amber-200 bg-amber-50/50'
-          : 'border-emerald-200 bg-emerald-50/50'
-      }
+    <div
+      className={cn(
+        'flex items-start gap-3 text-sm',
+        !isLoading &&
+          hasAmountDue &&
+          'rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/50 dark:bg-amber-950/30',
+      )}
     >
-      <CardContent className="flex items-start gap-3 pt-4 text-sm">
-        {isLoading ? (
-          <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
-        ) : hasAmountDue ? (
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-        ) : (
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-        )}
-        <div className="space-y-1">
-          <p
-            className={cn(
-              'font-medium',
-              isLoading
-                ? 'text-foreground'
-                : hasAmountDue
-                  ? 'text-amber-900'
-                  : 'text-emerald-900',
-            )}
-          >
-            {isLoading
-              ? t('common.loading')
-              : hasAmountDue
-                ? t('feeUi.payDialog.noAvailableMethodsTitle')
-                : t('feeUi.payDialog.noAmountTitle')}
-          </p>
-          <p
-            className={cn(
-              'text-xs',
-              isLoading
-                ? 'text-muted-foreground'
-                : hasAmountDue
-                  ? 'text-amber-800/90'
-                  : 'text-emerald-800/90',
-            )}
-          >
-            {isLoading
-              ? t('feeUi.payDialog.loadingDefaultsDesc')
-              : hasAmountDue
-                ? t('feeUi.payDialog.noAvailableMethodsDesc')
-                : t('feeUi.payDialog.noAmountDesc')}
-          </p>
-        </div>
-      </CardContent>
-    </Card>
+      {isLoading ? (
+        <Loader2
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground"
+        />
+      ) : hasAmountDue ? (
+        <AlertTriangle
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+        />
+      ) : (
+        <CheckCircle2
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400"
+        />
+      )}
+      <div className="min-w-0 space-y-1">
+        <p
+          className={cn(
+            'font-medium',
+            !isLoading && hasAmountDue
+              ? 'text-amber-900 dark:text-amber-200'
+              : 'text-foreground',
+          )}
+        >
+          {isLoading
+            ? t('common.loading')
+            : hasAmountDue
+              ? t('feeUi.payDialog.noAvailableMethodsTitle')
+              : t('feeUi.payDialog.noAmountTitle')}
+        </p>
+        <p
+          className={cn(
+            !isLoading && hasAmountDue
+              ? 'text-amber-900/90 dark:text-amber-200/90'
+              : 'text-muted-foreground',
+          )}
+        >
+          {isLoading
+            ? t('feeUi.payDialog.loadingDefaultsDesc')
+            : hasAmountDue
+              ? t('feeUi.payDialog.noAvailableMethodsDesc')
+              : t('feeUi.payDialog.noAmountDesc')}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The fee's context: why it is due, the secure-payment line (card only)
+ * and what follows the payment. Plain text, no boxes. Rendered twice by
+ * the dialog (rail on desktop, after the flow on a phone); the caller's
+ * classes show one copy at a time.
+ */
+function FeeNotes({
+  intro,
+  secure,
+  footnote,
+  invoiceNote,
+  className,
+}: {
+  intro: string;
+  secure: string | null;
+  footnote: string;
+  invoiceNote: string | null;
+  className?: string;
+}) {
+  return (
+    <div className={cn('flex-col gap-3', className)}>
+      <p className="text-sm text-muted-foreground">{intro}</p>
+      {secure ? (
+        <p className="flex items-start gap-2 text-xs text-muted-foreground">
+          <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span>{secure}</span>
+        </p>
+      ) : null}
+      <p className="text-xs text-muted-foreground">
+        {footnote}
+        {invoiceNote ? <span className="mt-1 block">{invoiceNote}</span> : null}
+      </p>
+    </div>
   );
 }
 
@@ -853,31 +902,27 @@ function SelectedMethodStrip({
   const { t } = useT();
   const Icon = method.icon;
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-primary bg-primary/5 px-3 py-2 ring-2 ring-primary/10">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-white">
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-1.5 text-sm font-semibold">
-          {t(methodCopy(method).label)}
-          <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
-        </p>
-        <p className="truncate text-[11px] text-muted-foreground">
-          {t(methodCopy(method).description)}
-        </p>
+    // « Changer » sits on the title line; the description gets the full
+    // width under it instead of a narrow, clamped column.
+    <div className="rounded-lg border px-3 py-2.5">
+      <div className="flex min-h-9 items-center gap-3">
+        <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <p className="min-w-0 flex-1 text-sm font-medium">{t(methodCopy(method).label)}</p>
+        {canChange ? (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={disabled}
+            onClick={onChange}
+            className={cn('-mr-1.5 shrink-0 text-muted-foreground hover:text-foreground', TAP)}
+          >
+            {t('feeUi.payDialog.changeBtn')}
+          </Button>
+        ) : null}
       </div>
-      {canChange ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={disabled}
-          onClick={onChange}
-          className="shrink-0 text-xs pointer-coarse:h-12"
-        >
-          {t('feeUi.payDialog.changeBtn')}
-        </Button>
-      ) : null}
+      <p className="mt-1 pl-7 text-sm text-muted-foreground">
+        {t(methodCopy(method).description)}
+      </p>
     </div>
   );
 }

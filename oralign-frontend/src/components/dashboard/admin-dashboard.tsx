@@ -26,22 +26,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import {
-  ActivityIcon,
-  AlertTriangleIcon,
-  BadgeCheckIcon,
-  BanIcon,
-  CircleDollarSignIcon,
-  ClipboardListIcon,
-  PackageIcon,
-  RefreshCwIcon,
-  TimerIcon,
-  TrendingUpIcon,
-  UserPlusIcon,
-  UserRoundIcon,
-  UsersIcon,
-  WalletIcon,
-} from 'lucide-react';
+import { AlertTriangleIcon, RefreshCwIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { KpiCard, KpiGrid } from './kpi-card';
@@ -52,17 +37,22 @@ import {
   useAdminTopDoctors,
   useAdminTrends,
 } from '@/lib/hooks';
-import { getAvatarUrl } from '@/lib/utils';
+import { cn, getAvatarUrl } from '@/lib/utils';
+import { formatPrice } from '@/lib/utils/currency';
 import { useT } from '@/lib/i18n/lang-context';
 import type { DashboardRange } from '@/lib/types';
 
-const TND = (n: number, opts: Intl.NumberFormatOptions = {}) =>
-  new Intl.NumberFormat('en-US', {
-    maximumFractionDigits: 0,
-    ...opts,
-  }).format(n) + ' TND';
+// 44 px narrow, 36 px desktop, 48 px touch.
+const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
+const TAP_ICON = 'size-11 sm:size-9 pointer-coarse:size-12';
+/** A tab: 44 px on a phone (48 px touch), the list's height from sm. */
+const TAB_TRIGGER = 'min-h-11 min-w-0 px-3 text-sm pointer-coarse:min-h-12 sm:min-h-0';
 
-const N = (n: number) => new Intl.NumberFormat('en-US').format(n);
+/** Whole dinars in the app-wide fr-FR format: « 34 193 TND ». */
+const TND = (n: number) => formatPrice(n, 'TND', { fractionDigits: 0 });
+
+const COUNT = new Intl.NumberFormat('fr-FR');
+const N = (n: number) => COUNT.format(n);
 
 const initials = (name: string) =>
   name
@@ -125,24 +115,28 @@ export function AdminDashboard() {
       {/* Header — title + global date range */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
             {t('adminDashboard.title')}
           </h1>
           <p className="text-sm text-muted-foreground">
             {t('adminDashboard.subtitle')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        {/* items-start: when custom dates wrap the picker, refresh stays
+            level with the period select. */}
+        <div className="flex items-start gap-2">
           <DashboardRangePicker value={range} onChange={setRange} />
           <Button
             variant="outline"
             size="icon"
+            className={cn(TAP_ICON, 'shrink-0')}
             onClick={refetchAll}
             disabled={kpis.isFetching}
             aria-label={t('adminDashboard.refreshAria')}
           >
             <RefreshCwIcon
-              className={kpis.isFetching ? 'size-4 animate-spin' : 'size-4'}
+              aria-hidden
+              className={cn('size-4', kpis.isFetching && 'animate-spin')}
             />
           </Button>
         </div>
@@ -152,7 +146,7 @@ export function AdminDashboard() {
           mode forever and the user has no way to know the API failed. */}
       {anyError && (
         <Alert variant="destructive">
-          <AlertTriangleIcon className="size-4" />
+          <AlertTriangleIcon aria-hidden className="size-4" />
           <AlertTitle>{t('adminDashboard.errorTitle')}</AlertTitle>
           <AlertDescription className="space-y-2">
             <p>
@@ -161,10 +155,9 @@ export function AdminDashboard() {
                 : t('adminDashboard.errorGeneric')}
             </p>
             <Button
-              size="sm"
               variant="outline"
               onClick={refetchAll}
-              className="mt-2"
+              className={cn(TAP, 'mt-2')}
             >
               {t('dashboard.retry')}
             </Button>
@@ -177,12 +170,6 @@ export function AdminDashboard() {
         <KpiCard
           label={t('adminDashboard.kpi.totalRevenueRange')}
           value={TND(d?.revenue.total ?? 0)}
-          icon={CircleDollarSignIcon}
-          delta={{
-            value: d?.revenue.monthlyGrowthPct ?? 0,
-            direction:
-              (d?.revenue.monthlyGrowthPct ?? 0) >= 0 ? 'up' : 'down',
-          }}
           footerLabel={t('dashboard.kpi.paidOrdersCollected', {
             amount: TND(d?.revenue.collected ?? 0),
           })}
@@ -194,13 +181,17 @@ export function AdminDashboard() {
         <KpiCard
           label={t('adminDashboard.kpi.revenueThisMonth')}
           value={TND(d?.revenue.thisMonth ?? 0)}
-          icon={WalletIcon}
-          delta={{
-            value: d?.revenue.monthlyGrowthPct ?? 0,
-            direction:
-              (d?.revenue.monthlyGrowthPct ?? 0) >= 0 ? 'up' : 'down',
-            label: t('adminDashboard.kpi.vsLastMonth'),
-          }}
+          // No change against an empty previous month (no « +100 % » from 0).
+          delta={
+            (d?.revenue.prevMonth ?? 0) > 0
+              ? {
+                  value: d?.revenue.monthlyGrowthPct ?? 0,
+                  direction:
+                    (d?.revenue.monthlyGrowthPct ?? 0) >= 0 ? 'up' : 'down',
+                  label: t('adminDashboard.kpi.vsLastMonth'),
+                }
+              : undefined
+          }
           footerLabel={t('adminDashboard.kpi.todayAmount', {
             amount: TND(d?.revenue.today ?? 0),
           })}
@@ -212,9 +203,8 @@ export function AdminDashboard() {
         <KpiCard
           label={t('adminDashboard.kpi.avgOrderValue')}
           value={TND(d?.packs.averageOrderValue ?? 0)}
-          icon={TrendingUpIcon}
           footerLabel={t('adminDashboard.kpi.conversion', {
-            pct: d?.packs.conversionRatePct ?? 0,
+            pct: N(d?.packs.conversionRatePct ?? 0),
           })}
           footerDetail={t('adminDashboard.kpi.conversionDetail')}
           loading={loading}
@@ -224,7 +214,6 @@ export function AdminDashboard() {
           value={t('adminDashboard.kpi.pendingCount', {
             count: N(d?.payments.pending ?? 0),
           })}
-          icon={TimerIcon}
           footerLabel={t('dashboard.kpi.awaitingConfirmation', {
             count: N(d?.payments.awaitingConfirmation ?? 0),
           })}
@@ -241,26 +230,20 @@ export function AdminDashboard() {
         <KpiCard
           label={t('adminDashboard.kpi.totalDoctors')}
           value={N(d?.doctors.total ?? 0)}
-          icon={UsersIcon}
           footerLabel={t('adminDashboard.kpi.activeInactive', {
             active: N(d?.doctors.active ?? 0),
             inactive: N(d?.doctors.inactive ?? 0),
-          })}
-          footerDetail={t('adminDashboard.kpi.newInRange', {
-            count: N(d?.doctors.newInRange ?? 0),
           })}
           loading={loading}
         />
         <KpiCard
           label={t('adminDashboard.kpi.newDoctorsRange')}
           value={N(d?.doctors.newInRange ?? 0)}
-          icon={UserPlusIcon}
           loading={loading}
         />
         <KpiCard
           label={t('dashboard.kpi.totalPatients')}
           value={N(d?.patients.total ?? 0)}
-          icon={UserRoundIcon}
           footerLabel={t('adminDashboard.kpi.patientsInRange', {
             count: N(d?.patients.newInRange ?? 0),
           })}
@@ -269,7 +252,6 @@ export function AdminDashboard() {
         <KpiCard
           label={t('adminDashboard.kpi.activePacks')}
           value={N(d?.packs.active ?? 0)}
-          icon={PackageIcon}
           footerLabel={
             d?.packs.bestSelling
               ? t('adminDashboard.kpi.topPack', {
@@ -294,7 +276,6 @@ export function AdminDashboard() {
         <KpiCard
           label={t('dashboard.kpi.totalOrders')}
           value={N(d?.orders.total ?? 0)}
-          icon={ClipboardListIcon}
           footerLabel={t('dashboard.kpi.totalOrdersThisMonth', {
             count: N(d?.orders.thisMonth ?? 0),
           })}
@@ -307,16 +288,11 @@ export function AdminDashboard() {
         <KpiCard
           label={t('dashboard.kpi.paidOrders')}
           value={N(d?.orders.paid ?? 0)}
-          icon={BadgeCheckIcon}
-          footerLabel={t('dashboard.kpi.paidOrdersCollected', {
-            amount: TND(d?.revenue.total ?? 0),
-          })}
           loading={loading}
         />
         <KpiCard
           label={t('dashboard.kpi.unpaidOrders')}
           value={N(d?.orders.unpaid ?? 0)}
-          icon={BanIcon}
           footerLabel={t('adminDashboard.kpi.unpaidBalance', {
             amount: TND(d?.revenue.unpaid ?? 0),
           })}
@@ -325,7 +301,6 @@ export function AdminDashboard() {
         <KpiCard
           label={t('adminDashboard.kpi.completedPayments')}
           value={N(d?.payments.completed ?? 0)}
-          icon={ActivityIcon}
           footerLabel={t('adminDashboard.kpi.failedCount', {
             count: N(d?.payments.failed ?? 0),
           })}
@@ -339,7 +314,7 @@ export function AdminDashboard() {
       {/* Revenue + orders trend chart */}
       <Card className="@container/card overflow-hidden">
         <CardHeader>
-          <CardTitle>{t('adminDashboard.trend.title')}</CardTitle>
+          <CardTitle className="font-semibold">{t('adminDashboard.trend.title')}</CardTitle>
           <CardDescription>
             {t('adminDashboard.trend.subtitle')}
           </CardDescription>
@@ -444,7 +419,7 @@ export function AdminDashboard() {
       {/* Top doctors — tabbed list */}
       <Card>
         <CardHeader>
-          <CardTitle>{t('adminDashboard.topDoctors.title')}</CardTitle>
+          <CardTitle className="font-semibold">{t('adminDashboard.topDoctors.title')}</CardTitle>
           <CardDescription>
             {t('adminDashboard.topDoctors.subtitle')}
           </CardDescription>
@@ -458,14 +433,17 @@ export function AdminDashboard() {
             </div>
           ) : (
             <Tabs defaultValue="orders">
-              <TabsList className="grid w-full grid-cols-3 gap-1 bg-muted/60 p-1">
-                <TabsTrigger value="orders" className="min-w-0 px-2 text-xs sm:text-sm">
-                  {t('adminDashboard.topDoctors.tabOrders')}
+              {/* One row of three at every width: short labels on a phone. */}
+              <TabsList className="grid w-full grid-cols-3 gap-1 p-1 group-data-horizontal/tabs:h-auto sm:group-data-horizontal/tabs:h-9 sm:pointer-coarse:group-data-horizontal/tabs:h-12">
+                <TabsTrigger value="orders" className={TAB_TRIGGER}>
+                  <span className="sm:hidden">{t('adminDashboard.topDoctors.tabOrdersShort')}</span>
+                  <span className="hidden sm:inline">{t('adminDashboard.topDoctors.tabOrders')}</span>
                 </TabsTrigger>
-                <TabsTrigger value="paid" className="min-w-0 px-2 text-xs sm:text-sm">
-                  {t('adminDashboard.topDoctors.tabPaid')}
+                <TabsTrigger value="paid" className={TAB_TRIGGER}>
+                  <span className="sm:hidden">{t('adminDashboard.topDoctors.tabPaidShort')}</span>
+                  <span className="hidden sm:inline">{t('adminDashboard.topDoctors.tabPaid')}</span>
                 </TabsTrigger>
-                <TabsTrigger value="outstanding" className="min-w-0 px-2 text-xs sm:text-sm">
+                <TabsTrigger value="outstanding" className={TAB_TRIGGER}>
                   {t('adminDashboard.topDoctors.tabOutstanding')}
                 </TabsTrigger>
               </TabsList>
@@ -495,7 +473,7 @@ export function AdminDashboard() {
       {/* Best-selling packs */}
       <Card>
         <CardHeader>
-          <CardTitle>{t('adminDashboard.bestPacks.title')}</CardTitle>
+          <CardTitle className="font-semibold">{t('adminDashboard.bestPacks.title')}</CardTitle>
           <CardDescription>
             {t('adminDashboard.bestPacks.subtitle')}
           </CardDescription>
@@ -510,22 +488,22 @@ export function AdminDashboard() {
           ) : (
             <>
               <div className="hidden overflow-x-auto sm:block">
-                <table className="w-full text-sm">
+                <table className="w-full text-sm [&_th]:text-xs [&_th]:font-normal [&_th]:text-muted-foreground">
                   <thead>
-                    <tr className="border-b text-left text-muted-foreground">
-                      <th className="py-2 pr-3 font-medium">
+                    <tr className="border-b text-left">
+                      <th className="py-2 pr-3">
                         {t('adminDashboard.bestPacks.colPack')}
                       </th>
-                      <th className="py-2 pr-3 text-right font-medium">
+                      <th className="py-2 pr-3 text-right">
                         {t('adminDashboard.bestPacks.colSold')}
                       </th>
-                      <th className="py-2 pr-3 text-right font-medium">
+                      <th className="py-2 pr-3 text-right">
                         {t('adminDashboard.bestPacks.colRevenue')}
                       </th>
-                      <th className="py-2 pr-3 text-right font-medium">
+                      <th className="py-2 pr-3 text-right">
                         {t('adminDashboard.bestPacks.colCollected')}
                       </th>
-                      <th className="py-2 text-right font-medium">
+                      <th className="py-2 text-right">
                         {t('adminDashboard.bestPacks.colCurrentPrice')}
                       </th>
                     </tr>
@@ -537,22 +515,22 @@ export function AdminDashboard() {
                           <div className="flex items-center gap-2">
                             <span className="font-medium">{row.name}</span>
                             {!row.isActive ? (
-                              <Badge variant="outline" className="text-xs">
+                              <Badge variant="outline" className="text-muted-foreground">
                                 {t('adminDashboard.bestPacks.inactive')}
                               </Badge>
                             ) : null}
                           </div>
                         </td>
-                        <td className="py-2 pr-3 text-right tabular-nums">
+                        <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
                           {N(row.sold)}
                         </td>
-                        <td className="py-2 pr-3 text-right tabular-nums">
+                        <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
                           {TND(row.revenue)}
                         </td>
-                        <td className="py-2 pr-3 text-right tabular-nums">
+                        <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
                           {TND(row.collected)}
                         </td>
-                        <td className="py-2 text-right tabular-nums">
+                        <td className="py-2 text-right whitespace-nowrap tabular-nums">
                           {TND(row.currentPrice)}
                         </td>
                       </tr>
@@ -560,54 +538,45 @@ export function AdminDashboard() {
                   </tbody>
                 </table>
               </div>
-              <div className="grid gap-2 sm:hidden">
+              <ul className="divide-y sm:hidden">
                 {bestPacks.data!.map((row) => (
-                  <article
-                    key={row.packId}
-                    className="rounded-xl border bg-muted/20 p-3"
-                  >
+                  <li key={row.packId} className="py-3 first:pt-0 last:pb-0">
                     <div className="flex min-w-0 items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{row.name}</p>
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="min-w-0 truncate text-sm font-medium">{row.name}</p>
                         {!row.isActive ? (
-                          <Badge variant="outline" className="mt-1 text-[11px]">
+                          <Badge variant="outline" className="text-muted-foreground">
                             {t('adminDashboard.bestPacks.inactive')}
                           </Badge>
                         ) : null}
                       </div>
-                      <span className="shrink-0 text-right text-xs text-muted-foreground">
-                        {N(row.sold)} {t('adminDashboard.bestPacks.colSold')}
+                      <span className="shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                        {t('adminDashboard.bestPacks.soldCount', { count: N(row.sold) })}
                       </span>
                     </div>
-                    <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                      <div>
-                        <dt className="text-muted-foreground">
+                    <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                      <div className="min-w-0">
+                        <dt className="text-xs text-muted-foreground">
                           {t('adminDashboard.bestPacks.colRevenue')}
                         </dt>
-                        <dd className="mt-0.5 font-medium tabular-nums">
-                          {TND(row.revenue)}
-                        </dd>
+                        <dd className="whitespace-nowrap tabular-nums">{TND(row.revenue)}</dd>
                       </div>
-                      <div>
-                        <dt className="text-muted-foreground">
+                      <div className="min-w-0">
+                        <dt className="text-xs text-muted-foreground">
                           {t('adminDashboard.bestPacks.colCollected')}
                         </dt>
-                        <dd className="mt-0.5 font-medium tabular-nums">
-                          {TND(row.collected)}
-                        </dd>
+                        <dd className="whitespace-nowrap tabular-nums">{TND(row.collected)}</dd>
                       </div>
-                      <div className="col-span-2 border-t pt-2">
-                        <dt className="text-muted-foreground">
+                      <div className="min-w-0">
+                        <dt className="text-xs text-muted-foreground">
                           {t('adminDashboard.bestPacks.colCurrentPrice')}
                         </dt>
-                        <dd className="mt-0.5 font-semibold tabular-nums">
-                          {TND(row.currentPrice)}
-                        </dd>
+                        <dd className="whitespace-nowrap tabular-nums">{TND(row.currentPrice)}</dd>
                       </div>
                     </dl>
-                  </article>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </>
           )}
         </CardContent>
@@ -660,10 +629,10 @@ function DoctorList({
               {r.city ? ` · ${r.city}` : ''}
             </p>
           </div>
-          <div className="shrink-0 text-right text-xs tabular-nums sm:text-sm">
+          <div className="shrink-0 text-right text-sm whitespace-nowrap tabular-nums">
             {amountKey === 'orders' && (
               <>
-                <p className="font-semibold">
+                <p className="font-medium">
                   {t('adminDashboard.topDoctors.ordersCount', {
                     count: N(r.orders),
                   })}
@@ -673,7 +642,7 @@ function DoctorList({
             )}
             {amountKey === 'paidOrders' && (
               <>
-                <p className="font-semibold">
+                <p className="font-medium">
                   {t('adminDashboard.topDoctors.paidCount', {
                     count: N(r.paidOrders),
                   })}
@@ -683,7 +652,7 @@ function DoctorList({
             )}
             {amountKey === 'outstanding' && (
               <>
-                <p className="font-semibold text-destructive">
+                <p className="font-medium text-destructive">
                   {TND(r.outstanding)}
                 </p>
                 <p className="text-xs text-muted-foreground">

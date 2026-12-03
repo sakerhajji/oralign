@@ -70,6 +70,9 @@ export const settingsDeskDomainDict = {
       } as T,
     },
 
+    // inactivity-rule-card.tsx + draft-reminder-card.tsx — the disclosure that holds a rule's effects
+    ruleDetails: { en: 'How the rule applies', fr: 'Comment la règle s’applique' } as T,
+
     // inactivity-rule-card.tsx — the doctor inactivity rule (spec §5), saved with the form
     inactivity: {
       title: { en: 'Practitioner inactivity', fr: 'Inactivité des praticiens' } as T,

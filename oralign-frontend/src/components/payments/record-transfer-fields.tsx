@@ -151,7 +151,7 @@ export function RecordTransferFields({
     list.filter(Boolean).join(' ') || undefined;
 
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="grid min-w-0 gap-5 sm:gap-4">
       <ReceiptPicker
         value={receipt}
         onChange={onReceiptChange}
@@ -171,6 +171,8 @@ export function RecordTransferFields({
           <Textarea
             id={ids.note}
             rows={3}
+            // 16 px on a phone: iOS zooms into a smaller field.
+            className="min-h-24 text-base md:text-sm"
             value={overrideNote}
             maxLength={OVERRIDE_NOTE_MAX}
             onChange={(event) => onOverrideNoteChange(event.target.value)}
@@ -178,14 +180,14 @@ export function RecordTransferFields({
             aria-invalid={noteMessage ? true : undefined}
             aria-describedby={describedBy(ids.noteHint, noteMessage && ids.noteError)}
           />
-          <p id={ids.noteHint} className="text-xs leading-relaxed text-muted-foreground">
+          <p id={ids.noteHint} className="text-xs leading-normal text-muted-foreground">
             {t('transfers.record.noteHint')}
           </p>
           {noteMessage ? <FieldError id={ids.noteError}>{noteMessage}</FieldError> : null}
         </div>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
         <div className="grid content-start gap-1.5">
           <Label htmlFor={ids.date}>{t('transfers.record.dateLabel')}</Label>
           <Input
@@ -201,13 +203,18 @@ export function RecordTransferFields({
             aria-invalid={dateMessage ? true : undefined}
             aria-describedby={describedBy(ids.dateHint, dateMessage && ids.dateError)}
           />
-          <p id={ids.dateHint} className="text-xs leading-relaxed text-muted-foreground">
+          <p id={ids.dateHint} className="text-xs leading-normal text-muted-foreground">
             {t('transfers.record.dateHint')}
           </p>
           {dateMessage ? <FieldError id={ids.dateError}>{dateMessage}</FieldError> : null}
         </div>
         <div className="grid content-start gap-1.5">
-          <Label htmlFor={ids.reference}>{t('transfers.record.referenceLabel')}</Label>
+          <Label htmlFor={ids.reference} className="gap-1">
+            {t('transfers.record.referenceLabel')}
+            <span className="font-normal text-muted-foreground">
+              ({t('transfers.record.referenceOptional')})
+            </span>
+          </Label>
           <Input
             id={ids.reference}
             value={bankReference}
@@ -216,7 +223,6 @@ export function RecordTransferFields({
             spellCheck={false}
             onChange={(event) => onBankReferenceChange(event.target.value)}
             disabled={locked}
-            placeholder={t('common.optional')}
             className={FIELD}
             aria-invalid={referenceMessage ? true : undefined}
             aria-describedby={describedBy(
@@ -224,7 +230,7 @@ export function RecordTransferFields({
               referenceMessage && ids.referenceError,
             )}
           />
-          <p id={ids.referenceHint} className="text-xs leading-relaxed text-muted-foreground">
+          <p id={ids.referenceHint} className="text-xs leading-normal text-muted-foreground">
             {t(`transfers.record.referenceHint.${subject}`)}
           </p>
           {referenceMessage ? (
@@ -236,7 +242,7 @@ export function RecordTransferFields({
       {generalError ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-900 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200"
+          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200"
         >
           <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>{generalError}</span>

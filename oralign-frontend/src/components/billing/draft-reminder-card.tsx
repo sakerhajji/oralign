@@ -1,11 +1,14 @@
 'use client';
 
 import { useId } from 'react';
-import { FilePen } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
+import {
+  RULE_OFF,
+  RULE_ON,
+  RuleDetails,
+  SettingsSwitchRow,
+} from '@/components/billing/settings-switch-row';
 import { useT } from '@/lib/i18n/lang-context';
 import { cn } from '@/lib/utils';
 
@@ -33,48 +36,29 @@ export function DraftReminderCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-          <FilePen className="h-4 w-4 text-primary" aria-hidden />
+        <CardTitle className="flex flex-wrap items-center gap-2 text-base font-semibold">
           {t('settingsDesk.draftReminders.title')}
-          <Badge
-            variant="outline"
-            className={cn(
-              savedEnabled
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
-                : 'text-muted-foreground',
-            )}
-          >
+          <Badge variant="outline" className={cn(savedEnabled ? RULE_ON : RULE_OFF)}>
             {savedEnabled
               ? t('settingsDesk.draftReminders.statusOn')
               : t('settingsDesk.draftReminders.statusOff')}
           </Badge>
         </CardTitle>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {t('settingsDesk.draftReminders.description')}
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {t('settingsDesk.draftReminders.effects')}
-        </p>
+        <RuleDetails>{t('settingsDesk.draftReminders.effects')}</RuleDetails>
 
-        <div className="flex items-center justify-between gap-3 rounded-lg border p-3 sm:p-4">
-          <Label
-            htmlFor={switchId}
-            className="flex min-h-12 flex-1 cursor-pointer flex-col items-start justify-center gap-0.5 leading-snug pointer-fine:min-h-0"
-          >
-            <span className="font-medium">{t('settingsDesk.draftReminders.switchLabel')}</span>
-            <span id={helpId} className="text-xs font-normal text-muted-foreground">
-              {t('settingsDesk.draftReminders.help')}
-            </span>
-          </Label>
-          <Switch
-            id={switchId}
-            checked={enabled}
-            onCheckedChange={onEnabledChange}
-            aria-describedby={helpId}
-          />
-        </div>
+        <SettingsSwitchRow
+          id={switchId}
+          label={t('settingsDesk.draftReminders.switchLabel')}
+          help={t('settingsDesk.draftReminders.help')}
+          helpId={helpId}
+          checked={enabled}
+          onCheckedChange={onEnabledChange}
+        />
       </CardContent>
     </Card>
   );

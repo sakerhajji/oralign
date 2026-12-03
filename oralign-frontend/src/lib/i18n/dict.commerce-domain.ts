@@ -584,6 +584,8 @@ export const commerceDomainDict = {
       payInFull: { en: 'Pay in full', fr: 'Paiement intégral' } as T,
       splitTranches: { en: 'Split into tranches', fr: 'Fractionner en échéances' } as T,
       trancheCount: { en: 'Number of tranches', fr: 'Nombre d’échéances' } as T,
+      // Title of one row's card on phones.
+      rowTitle: { en: 'Tranche #{n}', fr: 'Échéance n° {n}' } as T,
       oneFewerAria: { en: 'One fewer tranche', fr: 'Une échéance de moins' } as T,
       oneMoreAria: { en: 'One more tranche', fr: 'Une échéance de plus' } as T,
       splitEvenly: { en: 'Split evenly', fr: 'Répartir équitablement' } as T,

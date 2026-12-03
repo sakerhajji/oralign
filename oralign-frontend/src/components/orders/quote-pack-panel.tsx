@@ -1138,29 +1138,19 @@ function PlanBuilderCard({
           {rows.map((row, i) => (
             <div key={i} className="rounded-xl border bg-card p-4 shadow-sm">
               <div className="mb-4 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    {t('quoteUi.plan.trancheCount')} #{rowNumber(i)}
-                  </p>
-                  <p className="mt-0.5 text-sm font-semibold">
-                    {t('quoteUi.plan.colAmount', { currency: quote.currency })}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {showPins ? (
-                    <PlanPinButton
-                      pinned={isPinned(row)}
-                      n={rowNumber(i)}
-                      describedBy={pinHintId}
-                      disabled={configure.isPending}
-                      onToggle={() => togglePinned(i)}
-                      className="size-11"
-                    />
-                  ) : null}
-                  <Badge variant="outline" className="shrink-0">
-                    #{rowNumber(i)}
-                  </Badge>
-                </div>
+                <p className="text-sm font-semibold">
+                  {t('quoteUi.plan.rowTitle', { n: rowNumber(i) })}
+                </p>
+                {showPins ? (
+                  <PlanPinButton
+                    pinned={isPinned(row)}
+                    n={rowNumber(i)}
+                    describedBy={pinHintId}
+                    disabled={configure.isPending}
+                    onToggle={() => togglePinned(i)}
+                    className="size-11 shrink-0"
+                  />
+                ) : null}
               </div>
 
               <div className="grid gap-4">

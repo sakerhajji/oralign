@@ -304,7 +304,7 @@ function QuoteHeader({
       <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h2 className="text-xl font-semibold tracking-tight break-words">{patientName}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground break-words">
             {[quoteContext(quote, orderCode, t, lang), ...milestones].join(' · ')}
           </p>
         </div>

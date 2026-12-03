@@ -345,7 +345,7 @@ export function AdminDashboard() {
                   dataKey="date"
                   tickLine={false}
                   axisLine={false}
-                  fontSize={11}
+                  fontSize={12}
                   tickFormatter={(d: string) =>
                     new Date(d).toLocaleDateString(dateLocale, {
                       month: 'short',

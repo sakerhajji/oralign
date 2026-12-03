@@ -140,7 +140,7 @@ export function ReceiptPicker({
       aria-labelledby={titleId}
       aria-describedby={hintId}
       aria-busy={preparing || uploading || undefined}
-      className={cn('space-y-3', className)}
+      className={cn('relative space-y-3', className)}
     >
       <div>
         <p id={titleId} className="text-sm font-medium">

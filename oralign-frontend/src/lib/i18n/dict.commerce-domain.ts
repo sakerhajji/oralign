@@ -11,7 +11,7 @@ export const commerceDomainDict = {
     loading: { en: 'Loading packs…', fr: 'Chargement des packs…' } as T,
     searchPlaceholder: {
       en: 'Search by name, arcade or price…',
-      fr: 'Rechercher par nom, arcade ou prix…',
+      fr: 'Rechercher : nom, arcade, prix…',
     } as T,
     clearSearch: { en: 'Clear search', fr: 'Effacer la recherche' } as T,
     listLabel: { en: 'Pack catalogue', fr: 'Catalogue des packs' } as T,
@@ -909,7 +909,7 @@ export const commerceDomainDict = {
       optionalSuffix: { en: '(optional)', fr: '(facultatif)' } as T,
       bankRefPlaceholder: {
         en: 'SWIFT, transfer reference, or memo',
-        fr: 'SWIFT, référence de virement ou libellé',
+        fr: 'SWIFT, référence ou libellé',
       } as T,
       uploadReceiptTitle: {
         en: 'Upload bank-transfer receipt',

@@ -88,8 +88,8 @@ export function PackChoiceFields({
   ];
 
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-2">
+    <div className="grid grid-cols-1 gap-5">
+      <div className="grid grid-cols-1 gap-2">
         <Label htmlFor={pickerId} className={hidePackLabel ? 'sr-only' : undefined}>
           {t('quoteUi.attachPack.packLabel')}
         </Label>
@@ -104,7 +104,7 @@ export function PackChoiceFields({
         ) : null}
       </div>
 
-      <div className="grid gap-2">
+      <div className="grid grid-cols-1 gap-2">
         <span id={archLabelId} className="text-sm font-medium">
           {t('quoteUi.attachPack.archModeLabel')}
         </span>

@@ -320,13 +320,13 @@ function CopyButton({
       type="button"
       variant="ghost"
       size={size === 'icon' ? 'icon' : 'sm'}
-      // Sized for touch: icon = 36 × 36 px (square, hits the iOS
-      // minimum at the corners and is comfortable on Android too).
-      // Text + icon variant stays slim so it fits next to a label
-      // inside the highlight cards.
+      // Sized for touch (house TAP_ICON): icon = 44 px on a narrow
+      // screen, 48 px under a finger, 36 px with a mouse on a wide
+      // screen. Text + icon variant stays slim so it fits next to a
+      // label inside the highlight cards.
       className={cn(
         'shrink-0',
-        size === 'icon' && 'h-9 w-9',
+        size === 'icon' && 'size-11 sm:size-9 pointer-coarse:size-12',
         size === 'sm' && 'h-8 gap-1 px-2',
       )}
       onClick={handleCopy}

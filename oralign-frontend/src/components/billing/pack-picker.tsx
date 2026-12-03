@@ -321,7 +321,7 @@ export function PackPicker({
             placeholder={t('packPicker.searchPlaceholder')}
             autoComplete="off"
             spellCheck={false}
-            className="h-11 w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            className="h-11 w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
           />
           {query ? (
             <button
@@ -392,7 +392,7 @@ export function PackPicker({
                     <div id={headingId} className="flex items-center gap-2 text-sm font-medium">
                       {group.name}
                       {group.pack.isForOrthodontists ? (
-                        <span className="rounded border px-1 text-[10px] font-normal text-muted-foreground">
+                        <span className="rounded border px-1 text-xs font-normal text-muted-foreground">
                           {t('packPicker.orthodontists')}
                         </span>
                       ) : null}
@@ -422,7 +422,7 @@ export function PackPicker({
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => choose(option)}
                         className={cn(
-                          'flex cursor-pointer items-center gap-3 rounded-md px-2.5 py-2 text-sm select-none',
+                          'flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2.5 py-2 text-sm select-none sm:min-h-9 pointer-coarse:min-h-12',
                           isActive && 'bg-accent text-accent-foreground',
                         )}
                       >
@@ -444,7 +444,7 @@ export function PackPicker({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
           <span aria-live="polite">
             {t('packPicker.resultCount', { count: visibleOptions.length })}
           </span>

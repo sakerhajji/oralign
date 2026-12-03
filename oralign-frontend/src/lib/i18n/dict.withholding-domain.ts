@@ -134,6 +134,9 @@ export const withholdingDomainDict = {
       pageOf: { en: 'Page {page} of {pages}', fr: 'Page {page} sur {pages}' } as T,
       on: { en: 'On', fr: 'Activée' } as T,
       off: { en: 'Off', fr: 'Désactivée' } as T,
+      // « Rappels de brouillons » is masculine plural.
+      onPlural: { en: 'On', fr: 'Activés' } as T,
+      offPlural: { en: 'Off', fr: 'Désactivés' } as T,
       months: { en: '{count} months', fr: '{count} mois' } as T,
       oneMonth: { en: '1 month', fr: '1 mois' } as T,
       fields: {

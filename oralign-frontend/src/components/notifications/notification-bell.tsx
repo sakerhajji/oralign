@@ -319,7 +319,9 @@ function NotificationRow({
         <div className="flex items-start gap-2">
           <p
             className={cn(
-              'min-w-0 flex-1 text-sm leading-snug',
+              // anywhere: a long order code (« Acte annulé — <code> ») must
+              // wrap, not widen the list past a 375 px phone.
+              'min-w-0 flex-1 text-sm leading-snug [overflow-wrap:anywhere]',
               isUnread ? 'font-semibold text-foreground' : 'text-foreground',
             )}
           >

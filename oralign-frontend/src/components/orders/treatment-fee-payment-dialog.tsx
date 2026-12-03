@@ -707,7 +707,8 @@ export function TreatmentFeePaymentDialog({
         </div>
 
         {/* ─── Footer ─────────────────────────────────────────── */}
-        <div className="flex shrink-0 flex-row flex-wrap items-center justify-end gap-2.5 border-t bg-card px-6 py-4 sm:px-8">
+        {/* Phone: stacked full-width buttons, the action on top (as DialogFooter). */}
+        <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t bg-card px-6 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:px-8">
           <Button
             type="button"
             variant="outline"

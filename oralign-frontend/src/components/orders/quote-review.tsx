@@ -950,7 +950,8 @@ function QuoteSummary({
   };
 
   return (
-    <aside className="w-full space-y-2 md:ml-auto md:max-w-sm xl:sticky xl:top-4 xl:max-w-none">
+    // min-w-0: a long pack name (truncated row) must not widen the phone grid track.
+    <aside className="w-full min-w-0 space-y-2 md:ml-auto md:max-w-sm xl:sticky xl:top-4 xl:max-w-none">
       <div className="rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
         <div className="p-5">
           <div className="flex items-center justify-between gap-3">

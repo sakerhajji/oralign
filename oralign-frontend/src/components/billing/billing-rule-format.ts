@@ -32,6 +32,14 @@ export function useBillingRuleFormat(currency: string) {
       if (!isBillingRuleField(field)) return String(value);
       switch (billingRuleKind(field)) {
         case 'switch':
+          // « Rappels de brouillons : Activés », not « Activée ».
+          if (field === 'draftReminderEnabled') {
+            return t(
+              value === true
+                ? 'withholdingRules.history.onPlural'
+                : 'withholdingRules.history.offPlural',
+            );
+          }
           return t(value === true ? 'withholdingRules.history.on' : 'withholdingRules.history.off');
         case 'percent':
           return `${formatRate(Number(value), lang)} %`;

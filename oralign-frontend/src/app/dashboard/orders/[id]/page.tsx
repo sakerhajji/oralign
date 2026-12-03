@@ -1727,7 +1727,12 @@ function TreatmentFeeGateBanner({
             <p className="text-xs text-emerald-800/80">
               {order.treatmentFeeAmount ?? fee} {currency}
               {order.treatmentFeePaymentMethod &&
-                ` · ${t('orderDetail.feeBanner.paidViaSuffix', { method: order.treatmentFeePaymentMethod.replace('_', ' ') })}`}
+                ` · ${t('orderDetail.feeBanner.paidViaSuffix', {
+                  // « via virement bancaire », never the raw « bank transfer ».
+                  method: t(
+                    `paymentsCommon.method.${order.treatmentFeePaymentMethod}`,
+                  ).toLocaleLowerCase(lang),
+                })}`}
               {order.treatmentFeePaidAt &&
                 ` · ${format(new Date(order.treatmentFeePaidAt), dateFmt(lang), { locale: dateLocale(lang) })}`}
               . {t('orderDetail.feeBanner.paidHint')}

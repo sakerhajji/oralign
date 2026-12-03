@@ -505,7 +505,18 @@ function BillingSettingsEditor({
     <div className="@container/main flex w-full max-w-3xl flex-1 flex-col gap-4 p-4 lg:p-6">
       {header}
 
-      <div className="flex flex-col gap-4">
+      <div
+        className={cn(
+          'flex flex-col gap-4',
+          // The sticky save bar (last child) covers the bottom of the
+          // viewport: reserve its height (up to ~123 px on a phone with a
+          // safe area) when Tab scrolls a control into view ([tabindex]: the
+          // focusable FR/EN/AR tab panels). The bar itself is excluded, or
+          // focusing Save would make the page jump.
+          (hasEdits || !numbers.valid) &&
+            '[&>:not(:last-child)_:is(a,button,input,summary,textarea,[tabindex])]:scroll-mb-32',
+        )}
+      >
         <WelcomeGiftSettingsCard settings={settings} />
 
         {/* ─── Logo + company info ────────────────────────────────────────── */}

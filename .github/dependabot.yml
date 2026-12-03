@@ -26,6 +26,11 @@ updates:
     ignore:
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
+      # Held (16.2.6 and react-hooks 7.0.1 via overrides): react-hooks 7.1, whose
+      # set-state-in-effect rule fails ~17 existing components. Fix those,
+      # then drop this entry.
+      - dependency-name: eslint-config-next
+      - dependency-name: eslint-plugin-react-hooks
 
   - package-ecosystem: github-actions
     directory: /

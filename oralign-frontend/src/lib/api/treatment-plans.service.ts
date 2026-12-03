@@ -348,7 +348,13 @@ export const treatmentPlansService = {
       `/treatment-message-attachments/${attachmentId}/download`,
       { responseType: 'blob' },
     );
-    const mimeType = res.headers['content-type'] ?? 'application/octet-stream';
+    // axios 1.21 types a header as string | number | boolean | string[] |
+    // AxiosHeaders: keep only a real string.
+    const contentType: unknown = res.headers['content-type'];
+    const mimeType =
+      typeof contentType === 'string' && contentType
+        ? contentType
+        : 'application/octet-stream';
     // Try to recover the filename from Content-Disposition so the
     // downloaded blob keeps the user-facing name. Falls back to a
     // generic name so the link is always clickable.

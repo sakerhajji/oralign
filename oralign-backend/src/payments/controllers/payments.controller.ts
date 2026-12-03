@@ -42,6 +42,7 @@ import {
   PaymentPractitionersQueryDto,
   PaymentsSummaryDto,
   PaymentSummaryQueryDto,
+  RecordBankTransferDto,
   RecordCashPaymentDto,
   RejectPaymentDto,
   TransferReviewOpenedDto,
@@ -432,6 +433,60 @@ export class PaymentsController {
         dto.rejectionReason,
         caller,
       ),
+      caller,
+    );
+  }
+
+  /**
+   * « Saisir un virement »: the admin records a transfer he already
+   * checked on the statement; the installment is paid at once (batch
+   * unlocked, facture, the doctor told as for a confirmed transfer).
+   */
+  @Post(
+    'admin/quotations/:quotationId/installments/:installmentId/record-bank-transfer',
+  )
+  @Roles(UserRole.admin, UserRole.super_admin)
+  @HttpCode(HttpStatus.OK)
+  // memoryStorage: nothing reaches the disk before the service has
+  // authorised the admin, checked the installment and the bytes.
+  @UseInterceptors(ReceiptFileInterceptor('proofFile'))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({
+    summary:
+      'Admin records a bank transfer already checked on the statement: the installment is paid at once (status success, confirmedBy = the admin, paidAt = transferDate), its batch unlocked, the facture generated, the doctor notified as for a confirmed transfer. Receipt (JPEG/PNG/WebP/PDF, 10 MB) or overrideNote (400 PROOF_OVERRIDE_NOTE_REQUIRED). A doctor declaration awaiting on the installment is superseded. Idempotency-Key as for a declaration. 409 INSTALLMENT_ALREADY_PAID, 409 PAYMENT_ATTEMPT_IN_PROGRESS (live card attempt), 400 TRANSFER_DATE_IN_FUTURE / TRANSFER_DATE_TOO_EARLY, 400 RECEIPT_TYPE / RECEIPT_TOO_LARGE, 400 WITHHOLDING_DISABLED / WITHHOLDING_BELOW_THRESHOLD; 403 for anyone but an admin.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        bankReference: { type: 'string', maxLength: 120 },
+        transferDate: { type: 'string', format: 'date' },
+        applyWithholding: { type: 'string', enum: ['true', 'false'] },
+        overrideNote: { type: 'string' },
+        proofFile: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  async recordBankTransfer(
+    @Param('quotationId') _quotationId: string,
+    @Param('installmentId') installmentId: string,
+    @Body() dto: RecordBankTransferDto,
+    @UploadedFile() proof: ReceiptUpload | undefined,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    const caller = callerOf(user);
+    return presentPayment(
+      await this.payments.recordBankTransfer({
+        installmentId,
+        caller,
+        bankReference: dto.bankReference,
+        transferDate: dto.transferDate,
+        receipt: proof ?? null,
+        applyWithholding: dto.applyWithholding,
+        overrideNote: dto.overrideNote,
+        idempotencyKey,
+      }),
       caller,
     );
   }

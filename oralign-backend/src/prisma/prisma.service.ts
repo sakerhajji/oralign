@@ -130,14 +130,18 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     return this.prisma.alignerDelivery;
   }
 
-  // Lab production log, its practitioner-notice outbox and the per-order
-  // read model (see src/production).
+  // Lab production log, its practitioner-notice outbox, the admins' digest
+  // outbox and the per-order read model (see src/production).
   get productionEvent() {
     return this.prisma.productionEvent;
   }
 
   get productionNotice() {
     return this.prisma.productionNotice;
+  }
+
+  get productionAdminDigest() {
+    return this.prisma.productionAdminDigest;
   }
 
   get productionProgress() {

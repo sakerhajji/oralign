@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { NotificationsModule } from '../../notifications/notification.module';
+import { ProductionAdminDigestDispatcher } from './admin-digest.dispatcher';
+import { ProductionAdminDigestStore } from './admin-digest.store';
 import { EmailChannel } from './email.channel';
 import { InAppChannel } from './in-app.channel';
 import {
@@ -14,7 +16,9 @@ import { ProductionNoticeStore } from './production-notice.store';
  * Lab production, PRACTITIONER NOTICES: the ProductionNotice outbox
  * dispatcher (60 s sweep, conditional claim, send-time rendering, retries)
  * and its two channels (in-app through NotificationsService, e-mail
- * through the global MailService).
+ * through the global MailService), and the ADMINS' grouped e-mail of a
+ * technician's acts (ProductionAdminDigest outbox, admin-digest.*), same
+ * sweep machinery, through the global MailService.
  *
  * Reads Prisma and the production kernel only; never imports
  * ProductionModule (core writes the outbox rows, this module sends them).
@@ -38,6 +42,8 @@ import { ProductionNoticeStore } from './production-notice.store';
       inject: [InAppChannel, EmailChannel],
     },
     ProductionNoticeDispatcher,
+    ProductionAdminDigestStore,
+    ProductionAdminDigestDispatcher,
   ],
   exports: [ProductionNoticeDispatcher],
 })

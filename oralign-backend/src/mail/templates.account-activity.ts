@@ -183,19 +183,21 @@ export function renderAccountReactivatedEmail(
 }
 
 // ─── Atoms ──────────────────────────────────────────────────────────────────
+// greeting / paragraph / button / shell are also used by
+// templates.draft-reminder.ts (same practitioner-mail look).
 
 function dayCount(days: number, lang: Lang): string {
   if (lang === 'fr') return days <= 1 ? `${days} jour` : `${days} jours`;
   return days === 1 ? '1 day' : `${days} days`;
 }
 
-function greeting(fullName: string, lang: Lang): string {
+export function greeting(fullName: string, lang: Lang): string {
   const hi = lang === 'fr' ? 'Bonjour' : 'Hi';
   return `<p style="margin:0 0 12px;font-size:18px;font-weight:600;color:${TEXT_COLOR};">${hi} ${escapeHtml(fullName)},</p>`;
 }
 
 /** A paragraph of TRUSTED template copy (it may hold <strong> / <a>). */
-function paragraph(html: string): string {
+export function paragraph(html: string): string {
   return `<p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:${MUTED_COLOR};">${html}</p>`;
 }
 
@@ -217,7 +219,7 @@ function keepsBlock(title: string, items: string[], footer?: string): string {
   </table>`;
 }
 
-function button(href: string, label: string): string {
+export function button(href: string, label: string): string {
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 24px;">
     <tr>
       <td align="center" bgcolor="${TEXT_COLOR}" style="background:${TEXT_COLOR};">
@@ -234,7 +236,7 @@ function logoUrl(): string {
     : 'https://oralign.com.tn/ORALIGN%20BLACK.png';
 }
 
-function shell(input: {
+export function shell(input: {
   title: string;
   preheader: string;
   body: string;

@@ -12,6 +12,7 @@ import {
   renderNewUserPendingForAdminEmail,
   renderNewOrderForDoctorEmail,
   renderPasswordResetEmail,
+  renderProductionActsDigestForAdminEmail,
   renderProductionDeliveredForDoctorEmail,
   renderProductionDeliveryCancelledForDoctorEmail,
   renderQuoteDecisionForAdminEmail,
@@ -19,6 +20,7 @@ import {
   renderTreatmentDecisionForAdminEmail,
   renderTreatmentReadyForDoctorEmail,
   renderVerificationEmail,
+  type ProductionActsDigestEmailArgs,
   type ProductionDeliveryEmailArgs,
 } from './templates';
 import {
@@ -26,6 +28,10 @@ import {
   renderAccountReactivatedEmail,
   renderInactivityWarningEmail,
 } from './templates.account-activity';
+import {
+  renderDraftReminderEmail,
+  type DraftReminderEmailArgs,
+} from './templates.draft-reminder';
 import { env } from '../common/config/env';
 import { aligned, checkDomainAuth, domainOf, resolveDkim } from './mail-auth';
 
@@ -405,6 +411,21 @@ export class MailService {
     return this.send({ to: args.to, subject, html });
   }
 
+  /**
+   * The admins' grouped digest of a technician's acts on one case (the
+   * ProductionAdminDigest dispatcher, one call per admin). true = SMTP
+   * accepted, false = mail disabled; SMTP errors rethrown.
+   */
+  async sendProductionActsDigestToAdmin(
+    args: ProductionActsDigestEmailArgs & { to: string; lang: Lang },
+  ): Promise<boolean> {
+    const { html, subject } = renderProductionActsDigestForAdminEmail(
+      args,
+      args.lang,
+    );
+    return this.send({ to: args.to, subject, html });
+  }
+
   // ─── Doctor inactivity emails (spec §5, users/activity) ──────────────────
   //
   // Sent by DoctorActivityNoticesListener after the journal row commits,
@@ -445,6 +466,20 @@ export class MailService {
     newOrderUrl: string;
   }): Promise<boolean> {
     const { html, subject } = renderAccountReactivatedEmail(args, args.lang);
+    return this.send({ to: args.to, subject, html });
+  }
+
+  // ─── Draft reminders (orders/draft-reminders) ────────────────────────────
+
+  /**
+   * "Your draft … is waiting" (3 days, then 7 days untouched; at most 2 per
+   * draft), sent by DraftReminderNoticesListener in the doctor's language,
+   * to User.email. true = SMTP accepted, false = mail disabled.
+   */
+  async sendDraftReminderEmail(
+    args: DraftReminderEmailArgs & { to: string; lang: Lang },
+  ): Promise<boolean> {
+    const { html, subject } = renderDraftReminderEmail(args, args.lang);
     return this.send({ to: args.to, subject, html });
   }
 

@@ -639,6 +639,43 @@ export const commerceDomainDict = {
         en: 'Tranche {n}: its steps overlap those of a kept installment (paid or cancelled).',
         fr: 'Échéance {n} : ses étapes chevauchent celles d’une échéance conservée (payée ou annulée).',
       } as T,
+      // Auto-rebalance (plan-rebalance.ts): an edited row is pinned, the others adjust.
+      amountAria: { en: 'Tranche {n} amount', fr: 'Échéance {n} — montant' } as T,
+      pinAria: { en: 'Pin tranche {n}', fr: 'Fixer l’échéance {n}' } as T,
+      pinnedHint: {
+        en: 'Pinned row — the others adjust. Click to free it.',
+        fr: 'Ligne fixée — les autres s’ajustent. Cliquez pour la libérer.',
+      } as T,
+      unpinnedHint: {
+        en: 'Adjusted automatically — click to pin it.',
+        fr: 'Ajustée automatiquement — cliquez pour la fixer.',
+      } as T,
+      pinHint: {
+        en: 'A row you edit is pinned (lock) and the other rows adjust to keep the total and share the free steps. Click a lock to free its row; “Split evenly” frees them all.',
+        fr: 'Une ligne modifiée à la main est fixée (cadenas) et les autres s’ajustent pour respecter le total et se répartir les étapes libres. Cliquez sur un cadenas pour libérer sa ligne ; « Répartir équitablement » les libère toutes.',
+      } as T,
+      // Packs without a step ceiling: only the amounts adjust.
+      pinHintAmounts: {
+        en: 'A row whose amount you edit is pinned (lock) and the other rows adjust to keep the total. Click a lock to free its row; “Split evenly” frees them all.',
+        fr: 'Une ligne dont vous modifiez le montant est fixée (cadenas) et les autres s’ajustent pour respecter le total. Cliquez sur un cadenas pour libérer sa ligne ; « Répartir équitablement » les libère toutes.',
+      } as T,
+      errPinnedOver: {
+        en: 'The pinned amounts ({sum}) exceed the total ({total}): free a row or split evenly.',
+        fr: 'Les montants fixés ({sum}) dépassent le total ({total}) : libérez une ligne ou répartissez équitablement.',
+      } as T,
+      errNoSteps: {
+        en: 'Tranche {n}: no step range (no free step is left for it, or a field is empty).',
+        fr: 'Échéance {n} : aucune plage d’étapes (plus aucune étape libre pour elle, ou champ vide).',
+      } as T,
+      // plan-rebalance.ts uncoveredSteps / stepOrderBreak.
+      errUncovered: {
+        en: 'Steps {steps} are in no tranche: their aligners would never be released. Widen a range, or split evenly.',
+        fr: 'Les étapes {steps} ne sont dans aucune échéance : leurs aligneurs ne seraient jamais débloqués. Élargissez une plage ou répartissez équitablement.',
+      } as T,
+      errOrder: {
+        en: 'Tranche {n}: its steps come before those of the tranche above. Batches are released in installment order.',
+        fr: 'Échéance {n} : ses étapes précèdent celles de l’échéance du dessus. Les lots se débloquent dans l’ordre des échéances.',
+      } as T,
     },
 
     // QuoteInstallment status → badge label

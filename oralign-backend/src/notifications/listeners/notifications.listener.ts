@@ -17,6 +17,7 @@ import {
   OrderEvent,
   OrderStatusChangedEvent,
   PaymentEvent,
+  ProductionActEvent,
   QuotationDecisionEvent,
   QuotationEvent,
   TransferClosedEvent,
@@ -30,6 +31,12 @@ import {
   SupplementalOrderReviewedEvent,
 } from '../events/notification-events';
 import { installmentSubjectKey } from '../notification-subject';
+import {
+  actCancelledNotice,
+  actDeclaredNotice,
+  loadActOrder,
+  productionCaseLink,
+} from './production-act-notices';
 import {
   motifSuffix,
   pendingDeskLink,
@@ -143,7 +150,8 @@ export class NotificationsListener {
   constructor(
     private readonly notifications: NotificationsService,
     private readonly orderNotifications: OrderNotificationService,
-    // Read-only: the steps a confirmed transfer released (transfer-notices).
+    // Read-only: the steps a confirmed transfer released (transfer-notices)
+    // and the case a production act names (production-act-notices).
     private readonly prisma: PrismaService,
   ) {}
 
@@ -1236,6 +1244,47 @@ export class NotificationsListener {
     await this.safe('treatmentFee.superseded.resolve', () =>
       this.notifications.resolveSubject(payload.subjectKey),
     );
+  }
+
+  // ─── Lab production (admins) ────────────────────────────────────────
+
+  // A technician's act, right after its commit: one bell row per admin
+  // and declaration (broadcastToAdmins: active admins and super admins
+  // only). Their e-mail is the grouped ProductionAdminDigest outbox, not
+  // this handler. Emitted once per committed declaration (never on a
+  // replay), so a plain insert is idempotent enough; never retried.
+  @OnEvent(NotificationEvents.ProductionActDeclared, { async: true })
+  async onProductionActDeclared(payload: ProductionActEvent): Promise<void> {
+    await this.safe('production.actDeclared', async () => {
+      const order = await loadActOrder(this.prisma, payload.orderId);
+      if (!order) return;
+      const { title, message, metadata } = actDeclaredNotice(payload, order);
+      await this.notifications.broadcastToAdmins({
+        type: NotificationType.production_act_declared,
+        title,
+        message,
+        link: productionCaseLink(payload.orderId),
+        metadata,
+      });
+    });
+  }
+
+  // A technician cancelled rows of one of her declarations: a short bell
+  // row, no e-mail (the digest drops the cancelled rows at send time).
+  @OnEvent(NotificationEvents.ProductionActCancelled, { async: true })
+  async onProductionActCancelled(payload: ProductionActEvent): Promise<void> {
+    await this.safe('production.actCancelled', async () => {
+      const order = await loadActOrder(this.prisma, payload.orderId);
+      if (!order) return;
+      const { title, message, metadata } = actCancelledNotice(payload, order);
+      await this.notifications.broadcastToAdmins({
+        type: NotificationType.production_act_cancelled,
+        title,
+        message,
+        link: productionCaseLink(payload.orderId),
+        metadata,
+      });
+    });
   }
 
   // ─── Step batches ───────────────────────────────────────────────────

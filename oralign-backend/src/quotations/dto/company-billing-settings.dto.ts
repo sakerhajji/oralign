@@ -307,6 +307,18 @@ export class UpsertCompanyBillingSettingsDto {
   @Max(INACTIVITY_MONTHS_MAX)
   inactivityMonths?: number;
 
+  // ── Draft reminders (orders/draft-reminders) ─────────────────────
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      'Switch of the draft reminders: a draft left untouched for 3 days, then 7 days, gets an e-mail and an in-app reminder (at most 2 per draft). Off: none is sent. Audited.',
+  })
+  @IsOptional()
+  // Read raw: implicit conversion would turn the string "false" into true.
+  @Transform(rawBoolean)
+  @IsBoolean()
+  draftReminderEnabled?: boolean;
+
   // CBCT paid supplement — when enabled with a fee > 0, requesting
   // CBCT on a new order adds this supplement to the professional fee.
   // The amount is snapshotted onto the order at request time, so
@@ -502,6 +514,10 @@ export class CompanyBillingSettingsResponseDto {
   inactivityRuleEnabled!: boolean;
   @ApiProperty({ description: 'Inactivity period in calendar months.' })
   inactivityMonths!: number;
+  @ApiProperty({
+    description: 'Draft reminders switch (3 and 7 days, 2 per draft).',
+  })
+  draftReminderEnabled!: boolean;
   @ApiProperty() cbctSupplementEnabled!: boolean;
   @ApiProperty() cbctSupplementFee!: number;
   @ApiProperty() refinementTwoArchesFee!: number;
@@ -567,6 +583,7 @@ export class BillingSettingsAuditEntryDto {
       'defaultTvaRate',
       'inactivityRuleEnabled',
       'inactivityMonths',
+      'draftReminderEnabled',
     ],
   })
   field!: string;

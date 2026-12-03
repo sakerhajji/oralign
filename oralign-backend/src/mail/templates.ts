@@ -29,20 +29,17 @@ const APP_NAME = 'Oralign';
 // brand and inconsistent with the PDF quotation aesthetic. One source
 // of truth here keeps the visual language uniform across every channel.
 const TEXT_COLOR = '#000000';
-const BRAND_COLOR = '#000000';      // button background + buttons
-const ACCENT_COLOR = '#000000';     // eyebrows, link colour
-const MUTED_COLOR = '#555555';      // secondary text
-const BORDER_COLOR = '#000000';     // outer card + dividers
-const SOFT_BORDER = '#cccccc';      // table inner rows
-const SUBTLE_BG = '#f5f5f5';        // footer + metadata block fill
+const BRAND_COLOR = '#000000'; // button background + buttons
+const MUTED_COLOR = '#555555'; // secondary text
+const BORDER_COLOR = '#000000'; // outer card + dividers
+const SOFT_BORDER = '#cccccc'; // table inner rows
+const SUBTLE_BG = '#f5f5f5'; // footer + metadata block fill
 
 function logoUrl(): string {
   // Public URL the frontend serves. Set MAIL_LOGO_URL in env to override
   // (useful when the frontend lives on a different host than the API).
   // Falls back to the dashboard's PNG.
-  const base = (
-    env.mail.logoUrl ?? env.frontendUrl
-  ).replace(/\/$/, '');
+  const base = (env.mail.logoUrl ?? env.frontendUrl).replace(/\/$/, '');
   return base
     ? `${base}/ORALIGN%20BLACK.png`
     : 'https://oralign.com.tn/ORALIGN%20BLACK.png';
@@ -385,11 +382,12 @@ function metaTable(rows: Array<{ label: string; value: string }>): string {
   // not a heavy grid. The outer card border stays pure black to match
   // the new B&W envelope.
   const body = rows
-    .map(
-      (r, idx) => {
-        const borderRule =
-          idx === rows.length - 1 ? '' : `border-bottom:1px solid ${SOFT_BORDER};`;
-        return `
+    .map((r, idx) => {
+      const borderRule =
+        idx === rows.length - 1
+          ? ''
+          : `border-bottom:1px solid ${SOFT_BORDER};`;
+      return `
       <tr>
         <td style="padding:10px 14px;${borderRule}
                    font-size:11px;font-weight:700;letter-spacing:1.2px;
@@ -401,8 +399,7 @@ function metaTable(rows: Array<{ label: string; value: string }>): string {
           ${escape(r.value)}
         </td>
       </tr>`;
-      },
-    )
+    })
     .join('');
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
            style="margin:0 0 24px;background:${SUBTLE_BG};border:1px solid ${BORDER_COLOR};overflow:hidden;">
@@ -410,10 +407,7 @@ function metaTable(rows: Array<{ label: string; value: string }>): string {
   </table>`;
 }
 
-function decisionBadge(
-  decision: 'approved' | 'rejected',
-  lang: Lang,
-): string {
+function decisionBadge(decision: 'approved' | 'rejected', lang: Lang): string {
   // B&W badge — solid black for approved, inverted (white-fill /
   // black-border / black-text) for rejected. Same legible contrast
   // as the old green/red palette, no chroma.
@@ -903,7 +897,10 @@ export function renderInvoiceForDoctorEmail(
         invoice: `Invoice`,
         order: `Order`,
         stamp: `Stamp duty`,
-        total: stamp > 0 ? `Total incl. TVA (stamp duty included)` : `Total (incl. TVA)`,
+        total:
+          stamp > 0
+            ? `Total incl. TVA (stamp duty included)`
+            : `Total (incl. TVA)`,
         withholding: `Withholding tax${rate}`,
         net: args.paid ? `Net paid` : `Net amount due`,
       },
@@ -935,13 +932,17 @@ export function renderInvoiceForDoctorEmail(
   const rows: Array<{ label: string; value: string }> = [
     { label: t.labels.invoice, value: args.invoiceNumber },
   ];
-  if (args.orderCode) rows.push({ label: t.labels.order, value: args.orderCode });
+  if (args.orderCode)
+    rows.push({ label: t.labels.order, value: args.orderCode });
   // Same order as the facture: the stamp, the Total TTC that carries it,
   // then the retenue and the net.
   if (stamp > 0) rows.push({ label: t.labels.stamp, value: money(stamp) });
   rows.push({ label: t.labels.total, value: money(args.totalTtc) });
   if (args.withholdingAmount > 0) {
-    rows.push({ label: t.labels.withholding, value: `- ${money(args.withholdingAmount)}` });
+    rows.push({
+      label: t.labels.withholding,
+      value: `- ${money(args.withholdingAmount)}`,
+    });
   }
   rows.push({ label: t.labels.net, value: money(args.netPayable) });
   return {
@@ -1224,6 +1225,80 @@ export function renderProductionDeliveryCancelledForDoctorEmail(
         ${lead(t.lead)}
         ${productionDeliveryTables(args, t.delivery, lang)}
         ${button(args.dashboardUrl, PRODUCTION_DELIVERY_LABELS[lang].button)}
+      `,
+    }),
+  };
+}
+
+/**
+ * The admins' digest of a technician's acts on ONE case (ProductionAdminDigest,
+ * production/notifications/admin-digest.*): every act of the case declared
+ * within the window and not cancelled since. Values arrive display-ready in
+ * the e-mail's language from admin-digest.renderer.ts; this only lays them
+ * out. Never a note or a cancel reason.
+ */
+export interface ProductionActsDigestEmailArgs {
+  adminName: string;
+  orderCode: string;
+  patientName: string;
+  /** Oldest first: label = "28/11/2026 14:30" (Tunis), value = "Aligneurs thermoformés · sup. + inf. · étapes 1–10 · Amira". */
+  acts: Array<{ label: string; value: string }>;
+  /** Absolute: FRONTEND_URL + /dashboard/production/<orderId>. */
+  caseSheetUrl: string;
+}
+
+/** Sent to each active admin once the grouping window of a case closed. */
+export function renderProductionActsDigestForAdminEmail(
+  args: ProductionActsDigestEmailArgs,
+  lang: Lang,
+): { html: string; subject: string } {
+  const n = args.acts.length;
+  const one = n === 1;
+  const order = escape(args.orderCode);
+  const patient = escape(args.patientName);
+  const TEXTS = {
+    en: {
+      subject: `Production — ${args.orderCode}: ${n} ${one ? 'act' : 'acts'} declared`,
+      title: `Lab activity`,
+      preheader: `${n} ${one ? 'act' : 'acts'} declared on ${order} (patient ${patient}).`,
+      lead:
+        `The lab declared the following ${one ? 'act' : 'acts'} on order <strong>${order}</strong>. ` +
+        `Acts cancelled since are not listed.`,
+      order: `Order`,
+      patient: `Patient`,
+      acts: `Declared acts`,
+      button: `Open the production sheet`,
+    },
+    fr: {
+      subject: `Production — ${args.orderCode} : ${n} ${one ? 'acte déclaré' : 'actes déclarés'}`,
+      title: `Activité du laboratoire`,
+      preheader: `${n} ${one ? 'acte déclaré' : 'actes déclarés'} sur ${order} (patient ${patient}).`,
+      lead:
+        `Le laboratoire a déclaré ${one ? "l'acte suivant" : 'les actes suivants'} sur la commande <strong>${order}</strong>. ` +
+        `Les actes annulés depuis n'y figurent pas.`,
+      order: `Commande`,
+      patient: `Patient`,
+      acts: `Actes déclarés`,
+      button: `Ouvrir la fiche de production`,
+    },
+  };
+  const t = TEXTS[lang];
+  return {
+    subject: t.subject,
+    html: shell({
+      lang,
+      title: t.title,
+      preheader: t.preheader,
+      body: `
+        ${greeting(escape(args.adminName), lang)}
+        ${lead(t.lead)}
+        ${metaTable([
+          { label: t.order, value: args.orderCode },
+          { label: t.patient, value: args.patientName },
+        ])}
+        ${sectionTitle(t.acts)}
+        ${metaTable(args.acts)}
+        ${button(args.caseSheetUrl, t.button)}
       `,
     }),
   };

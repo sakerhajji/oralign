@@ -879,6 +879,19 @@ model DentalOrder {
   coverageStartedAt             DateTime?
   coverageExpiresAt             DateTime?
 
+  // ── Draft reminders (src/orders/draft-reminders) ────────────────
+  // How many "continue your draft" reminders this draft has used up (0-2,
+  // SQL CHECK "DentalOrder_draft_reminders_sent_check", migration
+  // 20261202000001_draft_reminders) and when the last one went out. Each
+  // reminder sent counts one; a draft found abandoned (30 days without a
+  // change) is retired at 2 with no reminder (lastDraftReminderAt left as
+  // is), so the sweep never reads it again. Written ONLY by the sweep's
+  // guarded raw UPDATEs, which leave updatedAt alone: a reminder is not an
+  // edit and never restarts the draft's idle clock. Never reset: an edit
+  // restarts the clock, the cap of 2 stays.
+  draftRemindersSent            Int                       @default(0)
+  lastDraftReminderAt           DateTime?
+
   // DELETION POLICY: Restrict on both parents. Orders own numbered devis,
   // payments (invoice numbers) and treatment plans — a doctor or patient
   // hard-delete must be blocked while orders exist, never cascade into
@@ -895,9 +908,11 @@ model DentalOrder {
   toothInstructions             OrderToothInstruction[]
   alignerDeliveries             AlignerDelivery[]
   // Lab production (src/production): the act log (Restrict), its notice
-  // outbox and its progress projection (both Cascade).
+  // outbox, the admins' digest outbox and its progress projection (all
+  // three Cascade).
   productionEvents              ProductionEvent[]
   productionNotices             ProductionNotice[]
+  productionAdminDigests        ProductionAdminDigest[]
   productionProgress            ProductionProgress?
   files                         OrderFile[]
   treatmentPlans                TreatmentPlan[]
@@ -929,6 +944,10 @@ model DentalOrder {
   @@index([treatmentFeePaymentStatus, treatmentFeeDeclaredAt])
   // Inactivity: a doctor's last submitted order (MAX(submittedAt)).
   @@index([doctorId, submittedAt])
+  // Draft reminders: the sweep's scan (status = draft, fewer than 2
+  // reminders, untouched since a cut-off), never the drafts already capped
+  // or retired as abandoned.
+  @@index([status, draftRemindersSent, updatedAt])
 }
 
 // One row per supplemental child order: its typed answers and its review.
@@ -1426,6 +1445,42 @@ model ProductionNotice {
   @@index([createdAt])                     // admin list, newest first
 }
 
+// Outbox of the ADMINS' grouped e-mail about a technician's acts on one
+// case: one row per order and window. The declare transaction of a
+// TECHNICIAN appends the declaration's event ids to the order's single
+// `pending` row, or opens one due adminDigestMinutes later (raw INSERT …
+// ON CONFLICT on the partial unique index
+// "ProductionAdminDigest_open_order_key", migration
+// 20261128000001_production_admin_notices: Prisma cannot express it).
+// The dispatcher (src/production/notifications/admin-digest.*) claims due
+// rows (pending / failed → sending), drops the events cancelled since,
+// resolves the active admins at send time and pushes each admin SMTP
+// accepted onto sentToIds, so a retry never mails an admin twice.
+// A row leaves `pending` once and never returns to it (the open-window
+// index relies on it). Cascade: technical rows of the order.
+model ProductionAdminDigest {
+  id         String                 @id @default(uuid())
+  orderId    String
+  order      DentalOrder            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // ProductionEvent ids, in declaration order. No FK (Postgres array); the
+  // events are never deleted. SQL CHECK: never NULL, never empty.
+  eventIds   String[]
+  status     ProductionNoticeStatus @default(pending)
+  // User ids of the admins whose mail SMTP accepted (the retry skips them).
+  sentToIds  String[]               @default([])
+  skipReason String?                // not_configured | no_recipient | cancelled_before_send
+  attempts   Int                    @default(0)
+  lastError  String?
+  // First act of the window + adminDigestMinutes (app clock).
+  notBefore  DateTime
+  sentAt     DateTime?
+  createdAt  DateTime               @default(now())
+  updatedAt  DateTime               @updatedAt
+
+  @@index([status, notBefore])      // the dispatcher sweep
+  @@index([orderId])                // FK cascade + the open-window lookup
+}
+
 // Read model, one row per order that has production events: the number
 // of DISTINCT steps covered by the order's non-cancelled events, per act ×
 // arch, plus the performedAt span. RECOMPUTED from the events inside the
@@ -1897,6 +1952,13 @@ model CompanyBillingSettings {
   // a re-enabled rule always gives the full 30-day and 7-day notice.
   inactivityRuleEnabledAt DateTime?
 
+  // ── Draft reminders (src/orders/draft-reminders) ─────────────────
+  // Switch of the "continue your draft" sweep: a draft untouched for 3,
+  // then 7 days gets an e-mail + in-app reminder (at most 2 per draft).
+  // On by default (owner's request); off = the sweep sends nothing.
+  // Audited (BillingSettingsAuditLog).
+  draftReminderEnabled    Boolean       @default(true)
+
   // ── CBCT paid supplement ─────────────────────────────────────────
   // When enabled with a fee > 0, requesting CBCT on a new order adds
   // this supplement to the professional fee. The amount is snapshotted
@@ -1955,7 +2017,8 @@ model CompanyBillingSettings {
 
 // Append-only trail of the fiscal and rollout settings (withholdingEnabled,
 // withholdingRate, withholdingThreshold, stampDuty, defaultTvaRate,
-// inactivityRuleEnabled, inactivityMonths): one row per field that moved,
+// inactivityRuleEnabled, inactivityMonths, draftReminderEnabled): one row
+// per field that moved,
 // written in the same transaction as the settings update. The actor is a
 // reference (SetNull) with a name snapshot, so the trail outlives the
 // admin account.
@@ -2532,8 +2595,12 @@ enum NotificationType {
   account_inactivity_warning      // the account will turn dormant in 30 / 7 days without a submitted order
   account_deactivated             // the account turned dormant (no order for inactivityMonths)
   account_reactivated             // an admin reactivated the dormant account
+  order_draft_reminder            // a draft untouched for 3 / 7 days: continue it (orders/draft-reminders, at most 2 per draft)
   // ── Admin-facing (inactivity) ────────────────────────────────
   doctor_deactivated_inactivity   // the sweep turned a doctor's account dormant
+  // ── Admin-facing (lab production) ────────────────────────────
+  production_act_declared         // a technician declared a production act (one row per declaration and admin)
+  production_act_cancelled        // a technician cancelled rows of one of her declarations
   // ── Generic ──────────────────────────────────────────────────
   system_message
 }

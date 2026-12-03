@@ -71,6 +71,7 @@ import {
   type ReceiptUpload,
   sendReceipt,
 } from '../../payments/receipt-file';
+import { RecordBankTransferDto } from '../../payments/dto/payment.dto';
 import { ChunkedUploadService } from '../services/chunked-upload.service';
 import { OrderService } from '../services/order.service';
 import { OrderFilesService } from '../services/order-files.service';
@@ -462,6 +463,55 @@ export class OrderController {
       id,
       { userId: user.sub, role: user.role },
       { overrideNote: body.overrideNote, declaredAt: body.declaredAt },
+    );
+  }
+
+  /**
+   * « Saisir un virement »: the admin records a fee transfer he already
+   * checked on the statement; the fee is paid at once (treatment plan
+   * unlocked, facture, the doctor told as for a confirmed transfer).
+   */
+  @Post(':id/treatment-fee/record-bank-transfer')
+  @Roles(UserRole.admin, UserRole.super_admin)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Admin records a treatment-fee bank transfer already checked on the statement: the fee is paid at once (status success, treatmentFeePaidAt = transferDate), the facture generated, the doctor notified as for a confirmed transfer. Receipt (JPEG/PNG/WebP/PDF, 10 MB) or overrideNote (400 PROOF_OVERRIDE_NOTE_REQUIRED). A doctor declaration awaiting is superseded. Idempotency-Key as for the receipt upload. 409 TRANSFER_ALREADY_PROCESSED (fee already paid), 409 PAYMENT_ATTEMPT_IN_PROGRESS (live card attempt), 400 TRANSFER_DATE_IN_FUTURE / TRANSFER_DATE_TOO_EARLY, 400 RECEIPT_TYPE / RECEIPT_TOO_LARGE, 400 WITHHOLDING_DISABLED / WITHHOLDING_BELOW_THRESHOLD, 400 WELCOME_GIFT_NOTHING_DUE; 403 for anyone but an admin.',
+  })
+  @ApiParam({ name: 'id', type: String })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        bankReference: { type: 'string', maxLength: 120 },
+        transferDate: { type: 'string', format: 'date' },
+        applyWithholding: { type: 'string', enum: ['true', 'false'] },
+        overrideNote: { type: 'string' },
+        proof: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  @ApiResponse({ status: 200, type: OrderResponseDto })
+  @UseInterceptors(ReceiptFileInterceptor('proof'))
+  async recordTreatmentFeeTransfer(
+    @Param('id') id: string,
+    @UploadedFile() proof: ReceiptUpload | undefined,
+    @Body() body: RecordBankTransferDto,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<OrderResponseDto> {
+    return this.treatmentFees.recordTreatmentFeeTransfer(
+      id,
+      { userId: user.sub, role: user.role },
+      {
+        receipt: proof ?? null,
+        bankReference: body.bankReference,
+        transferDate: body.transferDate,
+        applyWithholding: body.applyWithholding,
+        overrideNote: body.overrideNote,
+        idempotencyKey,
+      },
     );
   }
 

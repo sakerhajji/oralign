@@ -34,6 +34,7 @@ import { useOrderHistory } from '@/lib/hooks/use-orders';
 import { useT } from '@/lib/i18n/lang-context';
 import { cn } from '@/lib/utils';
 import { DEFAULT_MERCHANT_CURRENCY, formatPrice } from '@/lib/utils/currency';
+import { formatCalendarDay, isCalendarDate } from '@/lib/utils/business-day';
 import type { OrderHistoryEntry, UserRole } from '@/lib/types';
 import {
   NOTE_REASON_ACTIONS,
@@ -500,6 +501,19 @@ function metadataDetails(
   );
   // Whether the transfer came with its receipt (never the file itself).
   if (typeof metadata.hasProof === 'boolean') add('receiptAttached', metadata.hasProof);
+  // A transfer an admin recorded: for whom, the day the money reached the
+  // account, and the bank reference (the doctor's own transfer's: he reads
+  // it too, as on his facture).
+  if (metadata.source === 'admin_recorded') {
+    add('recordedFor', textOf(metadata.doctorName));
+    if (isCalendarDate(metadata.transferDate)) {
+      add('transferDate', formatCalendarDay(metadata.transferDate, lang, 'full'));
+    }
+    add('bankReference', textOf(metadata.bankReference));
+    if (typeof metadata.replacedPaymentId === 'string' || typeof metadata.replacedDeclaredAt === 'string') {
+      add('replacedDeclaration', true);
+    }
+  }
   add('installment', metadata.installmentNumber);
   add('batch', metadata.batchNumber);
   if (metadata.fromStep !== undefined || metadata.toStep !== undefined) {

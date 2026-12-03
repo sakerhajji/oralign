@@ -147,6 +147,7 @@ export const withholdingDomainDict = {
         defaultTvaRate: { en: 'VAT rate', fr: 'Taux de TVA' } as T,
         inactivityRuleEnabled: { en: 'Inactivity rule', fr: 'Règle d’inactivité' } as T,
         inactivityMonths: { en: 'Inactivity period', fr: 'Délai d’inactivité' } as T,
+        draftReminderEnabled: { en: 'Draft reminders', fr: 'Rappels de brouillons' } as T,
       },
     },
 
@@ -168,6 +169,10 @@ export const withholdingDomainDict = {
       inactivityOn: {
         en: 'You are turning the inactivity rule on. The practitioners concerned are warned first: no account is deactivated before 30 days.',
         fr: 'Vous activez la règle d’inactivité. Les praticiens concernés sont d’abord avertis : aucun compte n’est désactivé avant 30 jours.',
+      } as T,
+      draftRemindersOn: {
+        en: 'You are turning the draft reminders on. Within the hour, practitioners whose draft has been idle for 3 days or more (and at most 30) get a reminder by e-mail and in the app.',
+        fr: 'Vous activez les rappels de brouillons. Dans l’heure, les praticiens dont un brouillon n’a pas bougé depuis 3 jours ou plus (30 au maximum) reçoivent un rappel par e-mail et dans l’application.',
       } as T,
       cancel: { en: 'Cancel', fr: 'Annuler' } as T,
       submit: { en: 'Save the changes', fr: 'Enregistrer les changements' } as T,

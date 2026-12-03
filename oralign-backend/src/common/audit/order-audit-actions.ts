@@ -60,6 +60,27 @@ export type OrderAuditAction =
   (typeof ORDER_AUDIT_ACTION)[keyof typeof ORDER_AUDIT_ACTION];
 
 /**
+ * metadata.source of a payment_confirmed / treatment_fee_confirmed row
+ * when no declaration was reviewed: an admin recorded a transfer he had
+ * already checked on the bank statement (POST …/record-bank-transfer),
+ * « saisi par <admin> pour Dr <doctor> ». The row also carries
+ * `doctorName`, `transferDate` (YYYY-MM-DD, Tunis) and `bankReference`
+ * (the doctor's own transfer's reference: he reads it too).
+ */
+export const ADMIN_RECORDED_SOURCE = 'admin_recorded';
+
+/** The extra metadata of a transfer an admin recorded. */
+export interface AdminRecordedTransferMetadata {
+  source: typeof ADMIN_RECORDED_SOURCE;
+  /** The order's doctor, snapshotted at write time. */
+  doctorName: string | null;
+  /** The day the money left the doctor's account (YYYY-MM-DD, Africa/Tunis). */
+  transferDate: string;
+  /** The bank reference the admin typed, if any (the doctor reads it too). */
+  bankReference?: string;
+}
+
+/**
  * Metadata of the pack-transfer rows (payment_transfer_declared,
  * payment_proof_replaced, payment_transfer_withdrawn, payment_review_opened,
  * payment_confirmed, payment_rejected). Amounts are JSON numbers, 3 dp.

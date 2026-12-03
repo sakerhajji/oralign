@@ -66,6 +66,7 @@ describe('billingRuleChanges', () => {
     defaultTvaRate: 19,
     inactivityRuleEnabled: false,
     inactivityMonths: 6,
+    draftReminderEnabled: true,
   };
 
   it('lists the moved fields in display order', () => {
@@ -95,6 +96,17 @@ describe('billingRuleChanges', () => {
     ]);
   });
 
+  it('lists the draft reminders switch last, both ways', () => {
+    assert.deepEqual(billingRuleChanges(saved, { ...saved, draftReminderEnabled: false }), [
+      { field: 'draftReminderEnabled', before: true, after: false },
+    ]);
+    const off = { ...saved, draftReminderEnabled: false };
+    assert.deepEqual(billingRuleChanges(off, { ...off, inactivityRuleEnabled: true, draftReminderEnabled: true }), [
+      { field: 'inactivityRuleEnabled', before: false, after: true },
+      { field: 'draftReminderEnabled', before: false, after: true },
+    ]);
+  });
+
   it('has nothing to confirm before the settings exist', () => {
     assert.deepEqual(billingRuleChanges(null, saved), []);
   });
@@ -104,12 +116,16 @@ describe('billingRuleChanges', () => {
     assert.equal(isActivation({ field: 'inactivityRuleEnabled', before: null, after: true }), true);
     assert.equal(isActivation({ field: 'withholdingEnabled', before: true, after: false }), false);
     assert.equal(isActivation({ field: 'inactivityMonths', before: 6, after: 12 }), false);
+    assert.equal(isActivation({ field: 'draftReminderEnabled', before: false, after: true }), true);
+    assert.equal(isActivation({ field: 'draftReminderEnabled', before: true, after: false }), false);
   });
 });
 
 describe('rules values', () => {
   it('knows every journaled field and how it reads', () => {
-    assert.equal(BILLING_RULE_FIELDS.length, 7);
+    assert.equal(BILLING_RULE_FIELDS.length, 8);
+    assert.equal(BILLING_RULE_FIELDS.at(-1), 'draftReminderEnabled');
+    assert.equal(billingRuleKind('draftReminderEnabled'), 'switch');
     assert.equal(billingRuleKind('withholdingThreshold'), 'amount');
     assert.equal(billingRuleKind('withholdingRate'), 'percent');
     assert.equal(billingRuleKind('inactivityMonths'), 'months');

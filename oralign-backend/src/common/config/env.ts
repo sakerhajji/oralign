@@ -102,7 +102,10 @@ export const env = Object.freeze({
 
   /** Where the Next.js app lives — used for links in e-mails, CORS, CSP
    *  frame-ancestors on /uploads. ONE default, everywhere. */
-  frontendUrl: url('FRONTEND_URL', requiredInProd('FRONTEND_URL', 'http://localhost:3001')),
+  frontendUrl: url(
+    'FRONTEND_URL',
+    requiredInProd('FRONTEND_URL', 'http://localhost:3001'),
+  ),
   /** Public base URL of THIS API — used for links that must resolve from
    *  a recipient's mailbox (appointment accept/decline). Optional: the
    *  appointments service warns and skips those links when unset, which
@@ -198,6 +201,13 @@ export const env = Object.freeze({
      * sweep.
      */
     noticeDelayMinutes: int('PRODUCTION_NOTICE_DELAY_MINUTES', 10),
+    /**
+     * Grouping window of the admins' e-mail about a technician's acts on
+     * one case: the first act not yet mailed opens it, and the mail leaves
+     * that long after with every act of the case declared meanwhile.
+     * PRODUCTION_ADMIN_DIGEST_MINUTES, 10 by default, 0 = the next sweep.
+     */
+    adminDigestMinutes: int('PRODUCTION_ADMIN_DIGEST_MINUTES', 10),
   },
 
   /** Optional embedded Arabic font for PDFs (Puppeteer). */

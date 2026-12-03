@@ -33,10 +33,20 @@ export enum NotificationType {
   // Lab production notices (ProductionNotice, in-app channel)
   PRODUCTION_DELIVERED = 'production_delivered',
   PRODUCTION_DELIVERY_CANCELLED = 'production_delivery_cancelled',
+  // Lab production, admin-facing: a technician declared / cancelled an act
+  // (title and message arrive already in the admin's language; link =
+  // /dashboard/production/<orderId>; no subjectKey).
+  PRODUCTION_ACT_DECLARED = 'production_act_declared',
+  PRODUCTION_ACT_CANCELLED = 'production_act_cancelled',
   // Doctor inactivity (spec §5)
   ACCOUNT_INACTIVITY_WARNING = 'account_inactivity_warning',
   ACCOUNT_DEACTIVATED = 'account_deactivated',
   ACCOUNT_REACTIVATED = 'account_reactivated',
+  /**
+   * A draft left untouched (3 days, then 7; 2 at most). Title and message
+   * arrive already in the doctor's language; link = the draft's wizard.
+   */
+  ORDER_DRAFT_REMINDER = 'order_draft_reminder',
   // Generic
   SYSTEM_MESSAGE = 'system_message',
 }

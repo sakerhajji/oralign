@@ -67,6 +67,7 @@ export const BILLING_RULE_FIELDS = [
   'defaultTvaRate',
   'inactivityRuleEnabled',
   'inactivityMonths',
+  'draftReminderEnabled',
 ] as const;
 
 export type BillingRuleField = (typeof BILLING_RULE_FIELDS)[number];
@@ -82,6 +83,7 @@ const KINDS: Record<BillingRuleField, BillingRuleKind> = {
   defaultTvaRate: 'percent',
   inactivityRuleEnabled: 'switch',
   inactivityMonths: 'months',
+  draftReminderEnabled: 'switch',
 };
 
 export function billingRuleKind(field: BillingRuleField): BillingRuleKind {
@@ -148,7 +150,7 @@ export function inactivityRuleChanged(
   );
 }
 
-/** A switch the save turns on (the retenue, the inactivity sweep). */
+/** A switch the save turns on (the retenue, the inactivity sweep, the draft reminders). */
 export function isActivation(change: BillingRuleChange): boolean {
   return billingRuleKind(change.field) === 'switch' && change.before !== true && change.after === true;
 }

@@ -39,6 +39,7 @@ import {
   parseTransferIdempotencyKey,
   proofNotFound,
   proofRequired,
+  recordedTransferDate,
   rejectionReasonOrThrow,
   sameDeclarationInstant,
   transferAlreadyProcessed,
@@ -69,7 +70,11 @@ import {
 import { treatmentFeeSubjectKey } from '../../notifications/notification-subject';
 import { isAdmin, type Caller } from '../../common/access/caller';
 import { lookupActorName } from '../../common/access/actor-snapshot';
-import { ORDER_AUDIT_ACTION } from '../../common/audit/order-audit-actions';
+import {
+  ADMIN_RECORDED_SOURCE,
+  type AdminRecordedTransferMetadata,
+  ORDER_AUDIT_ACTION,
+} from '../../common/audit/order-audit-actions';
 import { writeOrderAudit } from '../../common/audit/order-audit-entry';
 import {
   type TreatmentFeeFilterDto,
@@ -660,6 +665,179 @@ export class TreatmentFeeService {
       NotificationEvents.TreatmentFeeConfirmed,
       order,
       order.treatmentFeePaymentMethod ?? PaymentMethod.bank_transfer,
+    );
+    return mapOrderToDto(order, caller);
+  }
+
+  /**
+   * « Saisir un virement »: an admin records, for the doctor, a fee
+   * transfer he has already checked on the bank statement. Declared and
+   * confirmed in ONE transaction under the order lock (the lock of every
+   * fee transition): bank_transfer, status success, treatmentFeePaidAt =
+   * the transfer date (recordedTransferDate), the receipt pointer, the
+   * charge computed server-side (stamp added, retenue when asked and
+   * allowed), a new declaration instant (the subject of the receipt) and
+   * the key. The treatment-plan gate opens exactly as on a confirmation;
+   * after the commit TreatmentFeeConfirmed (the doctor's in-app notice,
+   * the automatic facture).
+   *
+   * Receipt: attached (checked, written only once authorised, unlinked
+   * when the transaction fails) or, as for an admin's declaration, an
+   * override note (400 PROOF_OVERRIDE_NOTE_REQUIRED). Refusals: not an
+   * admin 403; a paid fee 409 TRANSFER_ALREADY_PROCESSED (the fee's
+   * « already paid », as for a receipt upload); a ClicToPay fee attempt
+   * still live 409 PAYMENT_ATTEMPT_IN_PROGRESS; a date after today 400
+   * TRANSFER_DATE_IN_FUTURE, before the order was created 400
+   * TRANSFER_DATE_TOO_EARLY; the welcome gift 400 WELCOME_GIFT_NOTHING_DUE.
+   *
+   * A doctor's declaration still awaiting is superseded (its receipt file
+   * kept on disk, TreatmentFeeSuperseded with its OLD subject so the
+   * pending desk and the admin badge drop it). Recorded with no receipt of
+   * the admin's, the fee keeps the doctor's receipt as its own (« Voir le
+   * reçu » still opens it, hasProof true); a receipt the admin attaches
+   * replaces it on the fee. The bank reference is journaled (the doctor
+   * reads it in the history; the fee has no reference column). Journaled as
+   * treatment_fee_confirmed with source admin_recorded (« saisi par
+   * <admin> pour Dr <doctor> »), never a path. Idempotency-Key: the same
+   * key on this order answers the order as it stands (200); on another
+   * order of the doctor 409 TRANSFER_IDEMPOTENCY_KEY_REUSED.
+   */
+  async recordTreatmentFeeTransfer(
+    id: string,
+    caller: Caller,
+    args: {
+      receipt?: ReceiptUpload | null;
+      bankReference?: string;
+      transferDate?: string;
+      applyWithholding?: boolean;
+      overrideNote?: string;
+      idempotencyKey?: string;
+    } = {},
+  ): Promise<OrderResponseView> {
+    if (!isAdmin(caller)) {
+      throw new ForbiddenException(
+        'Only admins can record a bank-transfer payment.',
+      );
+    }
+    const key = parseTransferIdempotencyKey(args.idempotencyKey);
+    const current = await this.orders.findAccessibleOrder(id, caller);
+    assertTreatmentFeeApplies(current);
+    if (key && current.treatmentFeeDeclarationKey === key) {
+      return mapOrderToDto(current, caller);
+    }
+    if (key) await this.assertDeclarationKeyFree(current.doctorId, id, key);
+    // Never before the order existed (400 TRANSFER_DATE_TOO_EARLY).
+    const date = recordedTransferDate(
+      args.transferDate,
+      new Date(),
+      current.createdAt ?? null,
+    );
+    const overrideNote = assertDeclarationReceipt({
+      caller,
+      hasReceipt: Boolean(args.receipt),
+      overrideNote: args.overrideNote,
+    });
+    if (current.treatmentFeePaidAt) throw feeAlreadyPaid();
+    this.ensureNotWelcomeGift(current);
+    const fee = await this.resolveTreatmentFee(current, args.applyWithholding);
+    const kind = args.receipt ? await assertReceiptFile(args.receipt) : null;
+    const actorName = await lookupActorName(this.prisma, caller.userId);
+    const bankReference = args.bankReference?.trim() || null;
+
+    const proofPath =
+      kind && args.receipt
+        ? await writeReceiptFile(id, args.receipt.buffer, kind)
+        : null;
+    let outcome:
+      | { replay: true }
+      | { paid: true }
+      | { order: OrderWithRelations; declaredAt: Date; previous: Date | null };
+    try {
+      outcome = await this.prisma.$transaction(async (tx) => {
+        const locked = await this.lockFee(tx, id);
+        if (key && locked.treatmentFeeDeclarationKey === key) {
+          return { replay: true as const };
+        }
+        if (locked.treatmentFeePaidAt) return { paid: true as const };
+        await this.assertNoCardFeeInFlight(tx, id);
+        const declaredAt = new Date();
+        const awaiting = isAwaitingFee(locked);
+        const previous = awaiting ? locked.treatmentFeeDeclaredAt : null;
+        // The fee has ONE receipt column. Recorded without a receipt over
+        // the doctor's awaiting declaration, the doctor's receipt becomes
+        // the payment's (as an installment keeps it on the superseded
+        // row): the only proof on file stays readable. A new receipt wins.
+        const keptDoctorProof =
+          !proofPath && awaiting ? locked.treatmentFeeProofPath : null;
+        const feeProof = proofPath ?? keptDoctorProof;
+        const updated = await tx.dentalOrder.update({
+          where: { id },
+          data: {
+            treatmentFeePaymentMethod: PaymentMethod.bank_transfer,
+            treatmentFeePaymentStatus: PaymentRecordStatus.success,
+            treatmentFeePaidAt: date.paidAt,
+            treatmentFeeProofPath: feeProof,
+            ...feeAmounts(fee),
+            ...newDeclarationData(declaredAt, key),
+          },
+          include: orderInclude,
+        });
+        await writeOrderAudit(tx, id, caller, {
+          action: ORDER_AUDIT_ACTION.TREATMENT_FEE_CONFIRMED,
+          actorName,
+          changes: {
+            treatmentFeePaymentStatus: {
+              from: locked.treatmentFeePaymentStatus,
+              to: PaymentRecordStatus.success,
+            },
+          },
+          metadata: {
+            ...feeAuditMetadata(PaymentMethod.bank_transfer, fee),
+            hasProof: Boolean(feeProof),
+            declaredAt: declaredAt.toISOString(),
+            ...(overrideNote ? { overrideNote } : {}),
+            ...(previous ? { replacedDeclaredAt: previous.toISOString() } : {}),
+            source: ADMIN_RECORDED_SOURCE,
+            doctorName: updated.doctor?.fullName ?? null,
+            transferDate: date.day,
+            ...(bankReference ? { bankReference } : {}),
+          } satisfies Record<string, unknown> & AdminRecordedTransferMetadata,
+        });
+        return { order: updated, declaredAt, previous };
+      });
+    } catch (error) {
+      await removeReceiptFile(proofPath);
+      throw error;
+    }
+    if ('replay' in outcome) {
+      await removeReceiptFile(proofPath);
+      return this.currentDto(id, caller);
+    }
+    if ('paid' in outcome) {
+      await removeReceiptFile(proofPath);
+      throw feeAlreadyPaid();
+    }
+    const { order, declaredAt, previous } = outcome;
+    this.logger.log(
+      `Treatment fee bank transfer RECORDED for order ${id} by admin ${caller.userId} (paid ${date.day})`,
+    );
+    if (previous && previous.getTime() !== declaredAt.getTime()) {
+      this.emit(NotificationEvents.TreatmentFeeSuperseded, {
+        kind: 'treatment_fee',
+        subjectKey: treatmentFeeSubjectKey(id, previous),
+        reason: 'superseded',
+        orderId: id,
+        orderCode: order.orderCode,
+        doctorId: order.doctorId,
+        actorId: caller.userId,
+        replacedBySubjectKey: treatmentFeeSubjectKey(id, declaredAt),
+      } satisfies TransferClosedEvent);
+    }
+    // The doctor hears of it as of a confirmed transfer; the facture follows.
+    this.emitTreatmentFeeEvent(
+      NotificationEvents.TreatmentFeeConfirmed,
+      order,
+      PaymentMethod.bank_transfer,
     );
     return mapOrderToDto(order, caller);
   }

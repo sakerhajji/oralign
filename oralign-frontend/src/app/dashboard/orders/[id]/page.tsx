@@ -1686,8 +1686,10 @@ function TreatmentFeeGateBanner({
       initialMethod={payDialog.method}
     />
   ) : null;
+  // The doctor's viewer; on a paid fee, the admin's too (a transfer the
+  // lab confirmed or recorded keeps its private receipt).
   const viewerElement =
-    hasProof && canActAsDoctor ? (
+    hasProof && (canActAsDoctor || (canActAsAdmin && isPaid)) ? (
       <ReceiptViewerDialog
         open={viewerOpen}
         onOpenChange={setViewerOpen}
@@ -1731,7 +1733,20 @@ function TreatmentFeeGateBanner({
               . {t('orderDetail.feeBanner.paidHint')}
             </p>
           </div>
+          {viewerElement ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-11 w-full shrink-0 justify-center border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100 sm:h-8 sm:w-auto pointer-coarse:h-12 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100 dark:hover:bg-emerald-900/40"
+              onClick={() => setViewerOpen(true)}
+            >
+              <Eye aria-hidden="true" />
+              {t('transfers.actions.viewReceipt')}
+            </Button>
+          ) : null}
         </CardContent>
+        {viewerElement}
       </Card>
     );
   }
@@ -1799,6 +1814,17 @@ function TreatmentFeeGateBanner({
                   onClick={() => setReceiptOpen(true)}
                 >
                   {t('orderDetail.fee.adminConfirm')}
+                </Button>
+                {/* A transfer already on the statement: record it (the
+                    declaration is superseded), paid at once. */}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className={`${bannerButton} border-blue-300 bg-white text-blue-900 hover:bg-blue-100`}
+                  onClick={() => openPay('pay', 'record_transfer')}
+                >
+                  {t('transfers.record.action')}
                 </Button>
               </div>
             ) : canActAsDoctor ? (

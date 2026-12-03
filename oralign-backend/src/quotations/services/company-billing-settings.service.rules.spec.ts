@@ -37,6 +37,7 @@ const stored = {
   withholdingThreshold: d('1000'),
   inactivityRuleEnabled: false,
   inactivityMonths: 6,
+  draftReminderEnabled: true,
   cbctSupplementEnabled: false,
   cbctSupplementFee: d('0'),
   refinementTwoArchesFee: d('0'),
@@ -268,9 +269,64 @@ describe('CompanyBillingSettingsService.upsert: rules and history', () => {
     );
     expect(data.inactivityRuleEnabled).toBe(false);
     expect(data.inactivityMonths).toBe(6);
+    // Draft reminders are the exception: on by default (owner's request).
+    expect(data.draftReminderEnabled).toBe(true);
     const rows = auditRows(createMany);
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(8);
     expect(rows.every((r) => r.before === Prisma.JsonNull)).toBe(true);
+    expect(rows.find((r) => r.field === 'draftReminderEnabled')?.after).toBe(
+      true,
+    );
+  });
+});
+
+describe('settings: draftReminderEnabled (the draft reminders switch)', () => {
+  it('the DTO reads the string "false" as false and refuses a non-boolean', async () => {
+    const dto = await parse({ draftReminderEnabled: 'false' });
+    expect(dto.draftReminderEnabled).toBe(false);
+    await expect(parse({ draftReminderEnabled: 1 })).rejects.toBeDefined();
+  });
+
+  it('switching it off is saved and journaled with the actor', async () => {
+    const { service, update, createMany } = makeService();
+    const saved = await service.upsert(
+      await parse({ draftReminderEnabled: false }),
+      admin,
+    );
+    expect(written(update).draftReminderEnabled).toBe(false);
+    expect(auditRows(createMany)).toEqual([
+      {
+        actorId: 'admin-1',
+        actorName: 'Admin One',
+        field: 'draftReminderEnabled',
+        before: true,
+        after: false,
+      },
+    ]);
+    expect(
+      CompanyBillingSettingsService.toDto(saved as never).draftReminderEnabled,
+    ).toBe(false);
+  });
+
+  it('a save that does not send it keeps the stored value and journals nothing', async () => {
+    const { service, update, createMany } = makeService({
+      ...stored,
+      draftReminderEnabled: false,
+    });
+    await service.upsert(await parse({ companyCity: 'Tunis' }), admin);
+    expect(written(update).draftReminderEnabled).toBe(false);
+    expect(createMany).not.toHaveBeenCalled();
+  });
+
+  it('switching it back on is journaled false → true', async () => {
+    const { service, createMany } = makeService({
+      ...stored,
+      draftReminderEnabled: false,
+    });
+    await service.upsert(await parse({ draftReminderEnabled: true }), admin);
+    expect(
+      auditRows(createMany).map((r) => [r.field, r.before, r.after]),
+    ).toEqual([['draftReminderEnabled', false, true]]);
   });
 });
 

@@ -73,6 +73,20 @@ describe('actionKeyOf', () => {
     assert.equal(actionKeyOf(entry('batch_unlocked', 'order', { source: 'x.y' })), 'batch_unlocked');
     assert.equal(actionKeyOf(entry('payment_confirmed', 'order', { source: 'manual' })), 'payment_confirmed');
   });
+
+  it('reads a transfer an admin recorded as recorded, installment and fee alike', () => {
+    const meta = { source: 'admin_recorded', doctorName: 'Dr Salma', transferDate: '2026-11-28' };
+    assert.equal(
+      actionKeyOf(entry('payment_confirmed', 'payment', meta)),
+      'payment_confirmed_admin_recorded',
+    );
+    assert.equal(
+      actionKeyOf(entry('treatment_fee_confirmed', 'payment', meta)),
+      'treatment_fee_confirmed_admin_recorded',
+    );
+    // Only the confirmations carry it.
+    assert.equal(actionKeyOf(entry('payment_rejected', 'payment', meta)), 'payment_rejected');
+  });
 });
 
 describe('NOTE_REASON_ACTIONS', () => {

@@ -546,6 +546,70 @@ export function useDeclareBankTransfer(): UseMutationResult<
   });
 }
 
+/**
+ * Admin: record a transfer the doctor made, already seen on the statement
+ * (« Saisir un virement »): the installment is paid at once, its batch
+ * released, the invoice issued, a declaration still awaiting superseded.
+ * Every payment view is refreshed (plan, quote, order, history, payments
+ * desk, pending desk and its badge). Failures are NOT toasted: the dialog
+ * explains them inline (receiptErrorOf + lib/payments/record-transfer.ts);
+ * one that means the plan moved refreshes it.
+ */
+export function useRecordBankTransfer(): UseMutationResult<
+  Payment,
+  Error,
+  {
+    quotationId: string;
+    installmentId: string;
+    installmentNumber: number;
+    orderId?: string;
+    proofFile?: File | Blob | null;
+    bankReference?: string;
+    transferDate?: string;
+    applyWithholding?: boolean;
+    overrideNote?: string;
+    /** One key per record intent, reused by its retries. */
+    idempotencyKey?: string;
+    onUploadProgress?: (fraction: number) => void;
+  }
+> {
+  const queryClient = useQueryClient();
+  const { t } = useT();
+  return useMutation({
+    mutationFn: ({
+      quotationId,
+      installmentId,
+      proofFile,
+      bankReference,
+      transferDate,
+      applyWithholding,
+      overrideNote,
+      idempotencyKey,
+      onUploadProgress,
+    }) =>
+      paymentsService.recordBankTransfer({
+        quotationId,
+        installmentId,
+        proofFile,
+        bankReference,
+        transferDate,
+        applyWithholding,
+        overrideNote,
+        idempotencyKey,
+        onUploadProgress,
+      }),
+    onSuccess: (payment, { orderId, installmentNumber }) => {
+      invalidateAfterPayment(queryClient, payment, orderId ?? payment.orderId);
+      toast.success(t('transfers.record.toasts.installment', { n: installmentNumber }));
+    },
+    onError: (err, { quotationId, orderId }) => {
+      if (receiptErrorOf(err).refetch) {
+        refreshQuotePlan(queryClient, quotationId, orderId);
+      }
+    },
+  });
+}
+
 /** The receipt-picker meaning of a failed upload or withdrawal. */
 export function receiptErrorOf(error: unknown): ReceiptErrorView {
   const { status, errorCode, kind } = classifyApiError(error);

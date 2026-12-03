@@ -45,7 +45,12 @@ import { QuotationService } from '../../quotations/services/quotation.service';
 import { unlockStepBatch } from '../../production/batch-unlock';
 import { isAdmin, type Caller } from '../../common/access/caller';
 import { lookupActorName } from '../../common/access/actor-snapshot';
-import { ORDER_AUDIT_ACTION } from '../../common/audit/order-audit-actions';
+import {
+  ADMIN_RECORDED_SOURCE,
+  type AdminRecordedTransferMetadata,
+  ORDER_AUDIT_ACTION,
+  type PaymentTransferAuditMetadata,
+} from '../../common/audit/order-audit-actions';
 import { writeOrderAudit } from '../../common/audit/order-audit-entry';
 import {
   assertInvoiceNumberFree,
@@ -70,9 +75,11 @@ import {
   assertDeclarationReceipt,
   canReadReceipt,
   HIDDEN_FROM_DENTISTS,
+  latestInstant,
   parseTransferIdempotencyKey,
   paymentTransferAuditMetadata,
   proofNotFound,
+  recordedTransferDate,
   rejectionReasonOrThrow,
   transferAlreadyProcessed,
   transferNotWithdrawable,
@@ -163,6 +170,11 @@ interface SettleArgs {
   expectStatus?: PaymentRecordStatus;
   /** An installment already paid is a 409, not a silently cancelled payment. */
   conflictIfPaid?: boolean;
+  /**
+   * When the money was paid, if not now: a transfer an admin records after
+   * reading it on the statement (Payment.paidAt and the installment's).
+   */
+  paidAt?: Date;
 }
 
 /** What a settlement hands its post-commit notifications. */
@@ -318,7 +330,21 @@ export class PaymentsService {
     installmentId: string,
     opts: { declaration?: boolean } = {},
   ) {
-    await tx.$queryRaw`SELECT id FROM "QuoteInstallment" WHERE id = ${installmentId} FOR UPDATE`;
+    await lockInstallmentRow(tx, installmentId);
+    return this.readPayableInstallment(tx, installmentId, opts);
+  }
+
+  /**
+   * The installment as the locked transaction sees it, still payable (or
+   * declarable): the second half of lockPayableInstallment, for a caller
+   * that took the lock itself and had something to check first (the
+   * Idempotency-Key replay of a recorded transfer).
+   */
+  private async readPayableInstallment(
+    tx: Prisma.TransactionClient,
+    installmentId: string,
+    opts: { declaration?: boolean } = {},
+  ) {
     const installment = await tx.quoteInstallment.findUnique({
       where: { id: installmentId },
       select: {
@@ -1075,6 +1101,229 @@ export class PaymentsService {
     return this.notifySettlement(settled);
   }
 
+  // ─── BANK_TRANSFER recorded by an admin ────────────────────────
+
+  /**
+   * « Saisir un virement »: an admin records, for the doctor, a transfer
+   * he has already checked on the bank statement. Declaration and
+   * confirmation in ONE transaction under the installment lock: the
+   * bank_transfer row is created and settled through the single success
+   * transition (settleWithin: installment paid, batch unlocked for the
+   * technician, quote and order moved on), confirmedBy = the admin, paidAt
+   * = the transfer date (recordedTransferDate). Post-commit exactly as a
+   * confirmed transfer: PaymentConfirmed (the doctor's in-app notice, the
+   * automatic facture), BatchUnlocked.
+   *
+   * Receipt: the declaration rule of an admin (assertDeclarationReceipt):
+   * attached (checked, written only once authorised, unlinked when the
+   * transaction fails), or an override note (400
+   * PROOF_OVERRIDE_NOTE_REQUIRED). The file stays private (GET
+   * payments/:id/proof).
+   *
+   * Refusals: a dentist, designer or technician 403; an installment
+   * already paid 409 INSTALLMENT_ALREADY_PAID (a second record, or a
+   * payment that landed meanwhile); a card attempt still live 409
+   * PAYMENT_ATTEMPT_IN_PROGRESS; a date after today 400
+   * TRANSFER_DATE_IN_FUTURE, before the order or its quote was created 400
+   * TRANSFER_DATE_TOO_EARLY; the retenue rule as for every payment.
+   *
+   * A doctor's declaration still awaiting on the installment is superseded
+   * (cancelled + stamped by this admin, its receipt kept, PaymentSuperseded
+   * so its pending-desk notices resolve and the admin badge drops): the
+   * admin's record is the transfer, the doctor's receipt stays on file.
+   * The audit row is payment_confirmed with source admin_recorded (« saisi
+   * par <admin> pour Dr <doctor> »), `replacedPaymentId` naming the
+   * superseded declaration, `hasProof`, never the path.
+   *
+   * The bank reference is the transfer's own reference, as on a doctor's
+   * declaration: Payment.transactionId, which the practitioner reads on the
+   * payment and on his facture (« réf. … »), and the audit's
+   * `bankReference`, which he reads in the history too.
+   *
+   * Idempotency-Key as for a declaration: the same admin and key answer
+   * the row already made (200), another installment with it is a 409. In
+   * the transaction the replay is looked up right after the lock, BEFORE
+   * the installment is re-checked: a concurrent repeat that waited on the
+   * lock finds it paid by the first request and still gets that row.
+   */
+  async recordBankTransfer(args: {
+    installmentId: string;
+    caller: Caller;
+    bankReference?: string;
+    /** YYYY-MM-DD (Africa/Tunis), today when absent; never in the future. */
+    transferDate?: string;
+    receipt?: ReceiptUpload | null;
+    applyWithholding?: boolean;
+    overrideNote?: string;
+    idempotencyKey?: string;
+  }): Promise<Payment> {
+    if (!isAdmin(args.caller)) {
+      throw new ForbiddenException('Only admins can record a bank transfer.');
+    }
+    const key = parseTransferIdempotencyKey(args.idempotencyKey);
+    const row = await this.loadInstallmentForCaller(
+      args.installmentId,
+      args.caller,
+      { adminOnly: true },
+    );
+    const orderId = row.quotation.orderId;
+    if (key) {
+      const replay = await findDeclarationReplay(this.prisma, {
+        callerId: args.caller.userId,
+        key,
+        installmentId: row.id,
+      });
+      if (replay) return replay;
+    }
+    // Never before the order and its quote existed (400 TRANSFER_DATE_TOO_EARLY).
+    const date = recordedTransferDate(
+      args.transferDate,
+      new Date(),
+      latestInstant(row.quotation.order.createdAt, row.quotation.createdAt),
+    );
+    const overrideNote = assertDeclarationReceipt({
+      caller: args.caller,
+      hasReceipt: Boolean(args.receipt),
+      overrideNote: args.overrideNote,
+    });
+    this.assertDeclarable(row);
+    const kind = args.receipt ? await assertReceiptFile(args.receipt) : null;
+    await this.assertPaymentAcceptable(
+      row,
+      PaymentMethod.bank_transfer,
+      args.applyWithholding,
+    );
+    await this.quotations.approveOnFirstPayment(row.quotationId, args.caller);
+    const actorName = await lookupActorName(this.prisma, args.caller.userId);
+    const bankReference = args.bankReference?.trim() || null;
+
+    const proofUrl =
+      kind && args.receipt
+        ? await writeReceiptFile(orderId, args.receipt.buffer, kind)
+        : null;
+    let outcome:
+      | { replay: Payment }
+      | { settlement: Settlement; superseded: string[] };
+    try {
+      outcome = await this.prisma.$transaction(async (tx) => {
+        // The lock, then the replay, THEN the payable check: a record pays
+        // the installment, so a concurrent repeat of the same key that
+        // waited on this lock finds it paid; it must answer the row the
+        // first request made (200), never 409 INSTALLMENT_ALREADY_PAID.
+        await lockInstallmentRow(tx, row.id);
+        if (key) {
+          const replay = await findDeclarationReplay(tx, {
+            callerId: args.caller.userId,
+            key,
+            installmentId: row.id,
+          });
+          if (replay) return { replay };
+        }
+        const installment = await this.readPayableInstallment(tx, row.id, {
+          declaration: true,
+        });
+        // A card attempt still live may yet take the money (409).
+        await assertNoOtherPaymentInFlight(
+          tx,
+          installment.id,
+          PaymentMethod.bank_transfer,
+        );
+        const charge = resolvePaymentCharge(
+          args.applyWithholding,
+          installment.amount,
+          await readChargeSettings(tx),
+        );
+        const now = new Date();
+        const superseded = await supersedeAwaitingDeclarations(tx, {
+          installmentId: installment.id,
+          actor: args.caller,
+          actorName,
+          at: now,
+        });
+        // Created and settled in this transaction, like cash: never seen
+        // in flight by anyone else.
+        const payment = await tx.payment.create({
+          data: {
+            orderId,
+            quotationId: row.quotationId,
+            installmentId: installment.id,
+            ...paymentChargeData(charge),
+            status: PaymentRecordStatus.pending,
+            paymentMethod: PaymentMethod.bank_transfer,
+            transactionId: bankReference,
+            proofUrl,
+            notes: overrideNote,
+            declaredAt: now,
+            initiatedById: args.caller.userId,
+            declarationKey: key,
+          },
+        });
+        const settlement = await this.settleWithin(tx, {
+          paymentId: payment.id,
+          transactionId: bankReference ?? `bank_${randomUUID()}`,
+          actor: args.caller,
+          conflictIfPaid: true,
+          paidAt: date.paidAt,
+        });
+        // Last, after the order locks of the settlement.
+        await writeOrderAudit(tx, orderId, args.caller, {
+          action: ORDER_AUDIT_ACTION.PAYMENT_CONFIRMED,
+          paymentId: payment.id,
+          actorName,
+          metadata: {
+            ...paymentTransferAuditMetadata(
+              settlement.payment,
+              settlement.installmentNumber,
+              { overrideNote, replacedPaymentId: superseded[0] },
+            ),
+            source: ADMIN_RECORDED_SOURCE,
+            doctorName: row.quotation.order.doctor?.fullName ?? null,
+            transferDate: date.day,
+            ...(bankReference ? { bankReference } : {}),
+          } satisfies PaymentTransferAuditMetadata &
+            AdminRecordedTransferMetadata,
+        });
+        return { settlement, superseded };
+      });
+    } catch (error) {
+      await removeReceiptFile(proofUrl);
+      if (key && isUniqueViolation(error)) {
+        const replay = await findDeclarationReplay(this.prisma, {
+          callerId: args.caller.userId,
+          key,
+          installmentId: row.id,
+        });
+        if (replay) return replay;
+      }
+      throw error;
+    }
+    if ('replay' in outcome) {
+      await removeReceiptFile(proofUrl);
+      return outcome.replay;
+    }
+
+    const { settlement, superseded } = outcome;
+    const order = row.quotation.order;
+    // The superseded declarations first: their pending-desk notices
+    // resolve before the doctor hears of the payment.
+    for (const paymentId of superseded) {
+      this.emit(NotificationEvents.PaymentSuperseded, {
+        kind: 'installment',
+        subjectKey: installmentSubjectKey(paymentId),
+        reason: 'superseded',
+        orderId,
+        orderCode: order.orderCode,
+        doctorId: order.doctorId,
+        paymentId,
+        quotationId: row.quotationId,
+        installmentNumber: row.installmentNumber,
+        actorId: args.caller.userId,
+        replacedBySubjectKey: installmentSubjectKey(settlement.payment.id),
+      } satisfies TransferClosedEvent);
+    }
+    return this.notifySettlement(settlement);
+  }
+
   // ─── Dev helpers (mock callback) ───────────────────────────────
 
   async devSimulateCallback(args: {
@@ -1231,6 +1480,7 @@ export class PaymentsService {
     }
 
     const now = new Date();
+    const paidAt = args.paidAt ?? now;
 
     // Update payment.
     const updatedPayment = await tx.payment.update({
@@ -1238,7 +1488,7 @@ export class PaymentsService {
       data: {
         status: PaymentRecordStatus.success,
         transactionId: args.transactionId,
-        paidAt: now,
+        paidAt,
         confirmedAt: payment.paymentMethod === PaymentMethod.card ? null : now,
         confirmedById:
           payment.paymentMethod === PaymentMethod.card
@@ -1255,7 +1505,7 @@ export class PaymentsService {
       where: { id: installment.id },
       data: {
         status: InstallmentStatus.paid,
-        paidAt: now,
+        paidAt,
       },
     });
 

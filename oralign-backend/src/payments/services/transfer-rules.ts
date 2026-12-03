@@ -16,6 +16,11 @@ import {
   TRANSFER_ERROR,
   validReason,
 } from '../../common/exceptions/domain-error-codes';
+import {
+  businessInstant,
+  businessToday,
+  isCalendarDate,
+} from '../../common/time/business-day';
 import { paymentSettled, toRate } from './payment-rules';
 
 /**
@@ -134,6 +139,81 @@ export function proofNotFound(): NotFoundException {
     'Aucun reçu disponible.',
     TRANSFER_ERROR.PROOF_NOT_FOUND,
   );
+}
+
+// ─── A transfer recorded by an admin ────────────────────────────────
+
+/** The settlement instant of a transfer an admin recorded, and its day. */
+export interface RecordedTransferDate {
+  /** YYYY-MM-DD on the business calendar (Africa/Tunis). */
+  day: string;
+  /** Payment.paidAt / treatmentFeePaidAt: now for today, 12:00 Tunis for an earlier day. */
+  paidAt: Date;
+}
+
+/**
+ * When the recorded transfer was paid (POST …/record-bank-transfer): the
+ * day the money left the doctor's account, which the admin read on the
+ * statement. Absent or blank: today. A day after today (Africa/Tunis) is a
+ * 400 TRANSFER_DATE_IN_FUTURE, a malformed one a 400 INVALID_DATE. Today
+ * settles at the very instant (paidAt = now, as a confirmation would); an
+ * earlier day at noon Tunis, safely inside that day for the takings, the
+ * history and the facture's « Réglée le ».
+ *
+ * `earliest`: when the money could first have been owed (the order's
+ * creation for the fee; the later of the order's and the quote's for an
+ * installment). A day before that instant's Tunis day is a 400
+ * TRANSFER_DATE_TOO_EARLY (`details.earliest`): a slipped year or a wrong
+ * day must not settle a payment before the quote existed and rewrite the
+ * takings of a period already reported. Nothing else bounds the past: a
+ * transfer found late on an old statement is recorded at its real date.
+ */
+export function recordedTransferDate(
+  raw: unknown,
+  now: Date = new Date(),
+  earliest: Date | null = null,
+): RecordedTransferDate {
+  const today = businessToday(now);
+  const value = typeof raw === 'string' ? raw.trim() : raw;
+  if (value === undefined || value === null || value === '') {
+    return { day: today, paidAt: now };
+  }
+  if (!isCalendarDate(value)) {
+    throw new BadRequestException(
+      'The transfer date must be an existing day written YYYY-MM-DD.',
+      'INVALID_DATE',
+    );
+  }
+  if (value > today) {
+    throw new BadRequestException(
+      'La date du virement ne peut pas être dans le futur.',
+      TRANSFER_ERROR.TRANSFER_DATE_IN_FUTURE,
+      { today },
+    );
+  }
+  const earliestDay = earliest ? businessToday(earliest) : null;
+  if (earliestDay && value < earliestDay) {
+    throw new BadRequestException(
+      'La date du virement ne peut pas précéder la création de la commande (ou de son devis).',
+      TRANSFER_ERROR.TRANSFER_DATE_TOO_EARLY,
+      { earliest: earliestDay },
+    );
+  }
+  if (value === today) return { day: today, paidAt: now };
+  return { day: value, paidAt: businessInstant(value, '12:00') };
+}
+
+/** The latest of some instants (absent ones ignored); null when none. */
+export function latestInstant(
+  ...instants: Array<Date | null | undefined>
+): Date | null {
+  let latest: Date | null = null;
+  for (const at of instants) {
+    if (at instanceof Date && !Number.isNaN(at.getTime())) {
+      if (!latest || at.getTime() > latest.getTime()) latest = at;
+    }
+  }
+  return latest;
 }
 
 // ─── Review transitions ─────────────────────────────────────────────

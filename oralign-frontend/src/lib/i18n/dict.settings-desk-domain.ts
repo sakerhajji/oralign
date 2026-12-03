@@ -101,6 +101,29 @@ export const settingsDeskDomainDict = {
       } as T,
     },
 
+    // draft-reminder-card.tsx — draft reminders to practitioners, saved with the form
+    draftReminders: {
+      title: { en: 'Draft reminders', fr: 'Rappels de brouillons' } as T,
+      statusOn: { en: 'On', fr: 'Activés' } as T,
+      statusOff: { en: 'Off', fr: 'Désactivés' } as T,
+      description: {
+        en: 'A practitioner whose draft order has not changed for 3 days gets a reminder by e-mail and in the app, with a link to pick it up. A second and last one follows after 7 days: never more than 2 per draft.',
+        fr: 'Un praticien dont un brouillon de commande n’a pas été modifié depuis 3 jours reçoit un rappel par e-mail et dans l’application, avec un lien pour le reprendre. Un second et dernier rappel suit après 7 jours : jamais plus de 2 par brouillon.',
+      } as T,
+      effects: {
+        en: 'Reminders stop as soon as the draft is submitted or deleted, and never reach a deactivated, blocked or unapproved practitioner. An edit restarts the count of days, not the number of reminders. A draft untouched for more than 30 days is no longer reminded.',
+        fr: 'Les rappels s’arrêtent dès que le brouillon est soumis ou supprimé, et ne visent jamais un praticien désactivé, bloqué ou non approuvé. Une modification relance le décompte des jours, pas le nombre de rappels. Un brouillon intact depuis plus de 30 jours n’est plus rappelé.',
+      } as T,
+      switchLabel: {
+        en: 'Send draft reminders',
+        fr: 'Envoyer les rappels de brouillons',
+      } as T,
+      help: {
+        en: 'Checked every hour. Turning it off stops the reminders not sent yet.',
+        fr: 'Vérifié toutes les heures. La désactivation arrête les rappels pas encore envoyés.',
+      } as T,
+    },
+
     // welcome-gift-settings-card.tsx — the instant on/off at the top of the billing form
     gift: {
       title: { en: 'Oralign gift', fr: 'Cadeau Oralign' } as T,

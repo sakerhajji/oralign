@@ -633,6 +633,10 @@ export const TRANSFER_ERROR = {
   PROOF_NOT_FOUND: 'PROOF_NOT_FOUND',
   /** 400: malformed notification subject key. */
   SUBJECT_KEY_INVALID: 'NOTIFICATION_SUBJECT_INVALID',
+  /** 400: an admin recorded a transfer dated after today (Africa/Tunis). */
+  TRANSFER_DATE_IN_FUTURE: 'TRANSFER_DATE_IN_FUTURE',
+  /** 400: an admin recorded a transfer dated before the order (or its quote) was created; details.earliest. */
+  TRANSFER_DATE_TOO_EARLY: 'TRANSFER_DATE_TOO_EARLY',
 } as const;
 export type TransferErrorCode = (typeof TRANSFER_ERROR)[keyof typeof TRANSFER_ERROR];
 

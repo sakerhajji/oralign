@@ -22,6 +22,9 @@ export type ReceiptErrorKind =
   | 'already_processed'
   | 'withholding'
   | 'nothing_due'
+  | 'date_future'
+  | 'date_too_early'
+  | 'override_note_required'
   | 'network'
   | 'timeout'
   | 'throttled'
@@ -82,6 +85,12 @@ const BY_CODE: Readonly<Record<string, () => ReceiptErrorView>> = {
   WITHHOLDING_CHOICE_CONFLICT: () => view('withholding', { refetch: true }),
   PAYMENT_CHARGE_CHANGED: () => view('withholding', { refetch: true }),
   WELCOME_GIFT_NOTHING_DUE: () => view('nothing_due', { refetch: true }),
+  // An admin recording a transfer (record-bank-transfer): a date after
+  // today (Africa/Tunis) or before the order / quote existed, or no
+  // receipt and no 3-500 character note.
+  TRANSFER_DATE_IN_FUTURE: () => view('date_future'),
+  TRANSFER_DATE_TOO_EARLY: () => view('date_too_early'),
+  PROOF_OVERRIDE_NOTE_REQUIRED: () => view('override_note_required'),
 };
 
 /** The doctor-facing meaning of a failed upload. */

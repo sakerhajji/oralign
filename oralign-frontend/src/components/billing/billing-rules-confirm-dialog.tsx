@@ -16,8 +16,9 @@ import { useT } from '@/lib/i18n/lang-context';
 
 /**
  * Asked before a save that moves a fiscal or rollout setting (retenue,
- * stamp, TVA, inactivity rule): each change from → to, a warning when the
- * retenue or the inactivity sweep is switched on, then the save. Nothing
+ * stamp, TVA, inactivity rule, draft reminders): each change from → to, a
+ * warning when the retenue, the inactivity sweep or the draft reminders are
+ * switched on, then the save. Nothing
  * is sent until the admin confirms.
  */
 export function BillingRulesConfirmDialog({
@@ -81,6 +82,9 @@ export function BillingRulesConfirmDialog({
           ) : null}
           {turnsOn('inactivityRuleEnabled') ? (
             <Warning>{t('withholdingRules.confirm.inactivityOn')}</Warning>
+          ) : null}
+          {turnsOn('draftReminderEnabled') ? (
+            <Warning>{t('withholdingRules.confirm.draftRemindersOn')}</Warning>
           ) : null}
         </div>
 

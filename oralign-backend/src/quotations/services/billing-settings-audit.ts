@@ -22,6 +22,7 @@ export const AUDITED_BILLING_SETTINGS_FIELDS = [
   'defaultTvaRate',
   'inactivityRuleEnabled',
   'inactivityMonths',
+  'draftReminderEnabled',
 ] as const;
 
 export type AuditedBillingSettingsField =
@@ -38,6 +39,7 @@ export type AuditedBillingSettings = {
   defaultTvaRate: number;
   inactivityRuleEnabled: boolean;
   inactivityMonths: number;
+  draftReminderEnabled: boolean;
 };
 
 export interface BillingSettingsChange {

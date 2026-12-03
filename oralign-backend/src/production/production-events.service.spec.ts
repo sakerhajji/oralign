@@ -1,3 +1,4 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   BatchStatus,
   DeliveryRecipient,
@@ -14,6 +15,7 @@ import {
   UserRole,
 } from '@prisma/client';
 import type { Caller } from '../common/access/caller';
+import { env } from '../common/config/env';
 import { OrderAccessPolicy } from '../common/access/order-access.policy';
 import { businessInstant } from '../common/time/business-day';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -189,6 +191,8 @@ function world(options: WorldOptions = {}) {
     );
 
   const tx = {
+    // The admins' digest upsert (appendAdminDigest): technician declares only.
+    $executeRaw: jest.fn(counted('$executeRaw', () => Promise.resolve(1))),
     $queryRaw: jest.fn(
       counted('$queryRaw', (strings: TemplateStringsArray) =>
         Promise.resolve(
@@ -323,11 +327,14 @@ function world(options: WorldOptions = {}) {
     dentalOrder: { findUnique: jest.fn() },
     $transaction: jest.fn((run: (client: typeof tx) => unknown) => run(tx)),
   };
+  // The global bus: the admins' bell rows, emitted after the commit.
+  const bus = { emit: jest.fn((_name: string, _payload?: unknown) => true) };
   const service = new ProductionEventsService(
     prisma as unknown as PrismaService,
     new OrderAccessPolicy(prisma as unknown as PrismaService),
+    bus as unknown as EventEmitter2,
   );
-  return { service, tx, prisma, calls, events, order };
+  return { service, tx, prisma, bus, calls, events, order };
 }
 
 function declareDto(
@@ -351,7 +358,7 @@ const cutBoth = () => [
 ];
 
 describe('ProductionEventsService.declare', () => {
-  it('a technician delivery on both arches: rows upper first, batch flipped, outbox, ≤ 12 calls', async () => {
+  it('a technician delivery on both arches: rows upper first, batch flipped, outbox, admin digest, ≤ 13 calls', async () => {
     const { service, tx, calls } = world({ events: cutBoth() });
 
     const result = await service.declare(declareDto(), KEY, technician, NOW);
@@ -405,15 +412,20 @@ describe('ProductionEventsService.declare', () => {
       notBefore: new Date(NOW.getTime() + 10 * 60_000),
     });
 
-    expect(calls).toHaveLength(12);
+    // Delivered notices unchanged; the admins' digest upsert comes last.
+    expect(calls).toHaveLength(13);
     expect(calls.slice(0, 2)).toEqual([
       'fast.productionEvent.findMany',
       'user.findUnique',
     ]);
     expect(calls[2]).toBe('$queryRaw'); // the order lock comes first in the transaction
+    expect(calls.slice(-2)).toEqual([
+      'productionNotice.createMany',
+      '$executeRaw',
+    ]);
   });
 
-  it('a non-delivery act costs ≤ 9 calls and writes no notice', async () => {
+  it('a non-delivery act costs ≤ 10 calls (≤ 9 + the admin digest) and writes no notice', async () => {
     const { service, tx, calls } = world();
 
     await service.declare(
@@ -427,7 +439,7 @@ describe('ProductionEventsService.declare', () => {
       NOW,
     );
 
-    expect(calls.length).toBeLessThanOrEqual(9);
+    expect(calls.length).toBeLessThanOrEqual(10);
     expect(tx.productionNotice.createMany).not.toHaveBeenCalled();
     expect(tx.quoteStepBatch.updateMany).not.toHaveBeenCalled();
     const row = tx.productionEvent.createManyAndReturn.mock.calls[0][0].data[0];
@@ -1322,5 +1334,303 @@ describe('ProductionEventsService.cancel', () => {
     ).rejects.toMatchObject({ statusCode: 404 });
     expect(archived.tx.$queryRaw).not.toHaveBeenCalled();
     expect(archived.tx.productionEvent.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProductionEventsService: the admins' notices of a technician's acts", () => {
+  const reason: CancelProductionEventDto = { reason: 'Mauvais lot' };
+  const printUpper = () =>
+    declareDto({
+      type: printed,
+      arch: ProductionArchChoiceParam.upper,
+      deliveredTo: undefined,
+    });
+  const digestCall = (tx: ReturnType<typeof world>['tx']) =>
+    tx.$executeRaw.mock.calls[0] as unknown as [
+      TemplateStringsArray,
+      ...unknown[],
+    ];
+
+  it('a technician act: the digest upsert is the LAST statement of the transaction, then ONE actDeclared after the commit', async () => {
+    const { service, tx, prisma, bus, calls } = world();
+    const timeline: string[] = [];
+    prisma.$transaction.mockImplementation(
+      async (run: (client: typeof tx) => unknown) => {
+        const result = await run(tx);
+        timeline.push('commit');
+        return result;
+      },
+    );
+    bus.emit.mockImplementation((name: string) => {
+      timeline.push(name);
+      return true;
+    });
+
+    const result = await service.declare(printUpper(), KEY, technician, NOW);
+
+    expect(calls.length).toBeLessThanOrEqual(10);
+    expect(calls[calls.length - 1]).toBe('$executeRaw');
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    const [strings, ...values] = digestCall(tx);
+    const sql = strings.join('?');
+    expect(sql).toContain('INSERT INTO "ProductionAdminDigest"');
+    expect(sql).toContain(`ON CONFLICT ("orderId") WHERE "status" = 'pending'`);
+    expect(sql).toContain(
+      '"eventIds" = "ProductionAdminDigest"."eventIds" || EXCLUDED."eventIds"',
+    );
+    // notBefore is written on INSERT only: an append never moves the window.
+    expect(sql).not.toMatch(/DO UPDATE SET[\s\S]*"notBefore"/);
+    expect(values).toEqual([
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
+      'o1',
+      ['n-1'],
+      new Date(NOW.getTime() + 10 * 60_000),
+      NOW,
+      NOW,
+    ]);
+
+    expect(timeline).toEqual(['commit', 'production.actDeclared']);
+    expect(bus.emit).toHaveBeenCalledTimes(1);
+    expect(bus.emit).toHaveBeenCalledWith('production.actDeclared', {
+      orderId: 'o1',
+      declarationId: result.events[0].declarationId,
+      eventIds: ['n-1'],
+      act: printed,
+      arches: [upper],
+      stepFrom: 1,
+      stepTo: 5,
+      performedAt: NOW.toISOString(),
+      technicianId: technician.userId,
+      technicianName: 'Tech',
+    });
+  });
+
+  it('both arches: one digest call and one event carrying both ids, upper first', async () => {
+    const { service, tx, bus } = world({ events: cutBoth() });
+
+    await service.declare(declareDto(), KEY, technician, NOW);
+
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(digestCall(tx)[3]).toEqual(['n-1', 'n-2']);
+    expect(bus.emit).toHaveBeenCalledTimes(1);
+    expect(bus.emit).toHaveBeenCalledWith(
+      'production.actDeclared',
+      expect.objectContaining({
+        act: delivered,
+        eventIds: ['n-1', 'n-2'],
+        arches: [upper, lower],
+      }),
+    );
+  });
+
+  it('PRODUCTION_ADMIN_DIGEST_MINUTES = 0: the window is due at once (notBefore = now)', async () => {
+    const before = env.production.adminDigestMinutes;
+    env.production.adminDigestMinutes = 0;
+    try {
+      const { service, tx } = world();
+      await service.declare(printUpper(), KEY, technician, NOW);
+      expect(digestCall(tx)[4]).toEqual(NOW);
+    } finally {
+      env.production.adminDigestMinutes = before;
+    }
+  });
+
+  it('an admin act: no digest, no event', async () => {
+    const { service, tx, bus } = world({ events: cutBoth() });
+    await service.declare(declareDto(), KEY, admin, NOW);
+    expect(tx.productionEvent.createManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(bus.emit).not.toHaveBeenCalled();
+  });
+
+  it('the legacy "Marquer livré" (admin-only): no digest, no event', async () => {
+    const { service, tx, bus } = world({
+      status: OrderStatus.fabrication,
+      events: cutBoth(),
+    });
+    await service.declareBatchDelivery(
+      tx as unknown as Prisma.TransactionClient,
+      {
+        orderId: 'o1',
+        batch: { id: 'b1', batchNumber: 1, fromStep: 1, toStep: 5 },
+      },
+      admin,
+      { actorName: 'Admin', now: NOW },
+    );
+    expect(tx.productionEvent.createManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(bus.emit).not.toHaveBeenCalled();
+  });
+
+  it('a replay never emits: fast path, under the lock, and the P2002 race', async () => {
+    const mine = () => [
+      eventRow({ type: delivered, arch: upper, idempotencyKey: KEY }),
+      eventRow({ type: delivered, arch: lower, idempotencyKey: KEY }),
+    ];
+
+    const fast = world({ prior: mine() });
+    const fastResult = await fast.service.declare(
+      declareDto(),
+      KEY,
+      technician,
+      NOW,
+    );
+    expect(fastResult.replayed).toBe(true);
+    expect(fast.bus.emit).not.toHaveBeenCalled();
+
+    const underLock = world({ events: [...cutBoth(), ...mine()] });
+    const lockedResult = await underLock.service.declare(
+      declareDto(),
+      KEY,
+      technician,
+      NOW,
+    );
+    expect(lockedResult.replayed).toBe(true);
+    expect(underLock.tx.$executeRaw).not.toHaveBeenCalled();
+    expect(underLock.bus.emit).not.toHaveBeenCalled();
+
+    const p2002 = new Prisma.PrismaClientKnownRequestError('unique', {
+      code: 'P2002',
+      clientVersion: 'test',
+    });
+    const raced = world({ events: cutBoth(), insertError: p2002 });
+    raced.prisma.productionEvent.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(mine());
+    const racedResult = await raced.service.declare(
+      declareDto(),
+      KEY,
+      technician,
+      NOW,
+    );
+    expect(racedResult.replayed).toBe(true);
+    expect(raced.tx.$executeRaw).not.toHaveBeenCalled();
+    expect(raced.bus.emit).not.toHaveBeenCalled();
+  });
+
+  it('a refused declaration (409) writes no digest and emits nothing', async () => {
+    const { service, tx, bus } = world({
+      events: cutBoth(),
+      batches: [
+        {
+          id: 'b1',
+          fromStep: 1,
+          toStep: 5,
+          status: BatchStatus.locked,
+          deliveredByProduction: false,
+        },
+      ],
+    });
+    await expect(
+      service.declare(printUpper(), KEY, technician, NOW),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(bus.emit).not.toHaveBeenCalled();
+  });
+
+  it('a throwing bus never breaks the committed declaration', async () => {
+    const { service, bus } = world();
+    bus.emit.mockImplementation(() => {
+      throw new Error('listener exploded');
+    });
+    await expect(
+      service.declare(printUpper(), KEY, technician, NOW),
+    ).resolves.toMatchObject({ replayed: false });
+    expect(bus.emit).toHaveBeenCalledTimes(1);
+  });
+
+  /** Her delivery on both arches, 1 h ago (ids: e-b upper, e-a lower). */
+  function hers() {
+    const up = eventRow({
+      type: delivered,
+      arch: upper,
+      declarationId: 'd-x',
+      id: 'e-b',
+    });
+    const low = eventRow({
+      type: delivered,
+      arch: lower,
+      declarationId: 'd-x',
+      id: 'e-a',
+    });
+    return world({
+      events: [...cutBoth(), up, low],
+      batches: [
+        {
+          id: 'b1',
+          fromStep: 1,
+          toStep: 5,
+          status: BatchStatus.delivered,
+          deliveredByProduction: true,
+        },
+      ],
+    });
+  }
+
+  it('her cancel (alsoSibling): ONE actCancelled with both rows and cancelledAt, after the commit; the cancel writes no digest', async () => {
+    const { service, tx, prisma, bus, calls } = hers();
+    const timeline: string[] = [];
+    prisma.$transaction.mockImplementation(
+      async (run: (client: typeof tx) => unknown) => {
+        const result = await run(tx);
+        timeline.push('commit');
+        return result;
+      },
+    );
+    bus.emit.mockImplementation((name: string) => {
+      timeline.push(name);
+      return true;
+    });
+
+    await service.cancel(
+      'e-b',
+      { ...reason, alsoSibling: true },
+      technician,
+      NOW,
+    );
+
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(calls.length).toBeLessThanOrEqual(11);
+    expect(timeline).toEqual(['commit', 'production.actCancelled']);
+    expect(bus.emit).toHaveBeenCalledWith('production.actCancelled', {
+      orderId: 'o1',
+      declarationId: 'd-x',
+      eventIds: ['e-b', 'e-a'],
+      act: delivered,
+      arches: [upper, lower],
+      stepFrom: 1,
+      stepTo: 5,
+      performedAt: new Date(NOW.getTime() - 3_600_000).toISOString(),
+      technicianId: technician.userId,
+      technicianName: 'Tech',
+      cancelledAt: NOW.toISOString(),
+    });
+  });
+
+  it('her cancel of one arch names only that row', async () => {
+    const { service, bus } = hers();
+    await service.cancel('e-a', reason, technician, NOW);
+    expect(bus.emit).toHaveBeenCalledWith(
+      'production.actCancelled',
+      expect.objectContaining({ eventIds: ['e-a'], arches: [lower] }),
+    );
+  });
+
+  it('an idempotent re-cancel and an admin cancel emit nothing', async () => {
+    const done = eventRow({
+      type: printed,
+      createdById: technician.userId,
+      cancelledAt: new Date(NOW.getTime() - 60_000),
+      cancelReason: 'first reason',
+    });
+    const again = world({ events: [done] });
+    await again.service.cancel(done.id, reason, technician, NOW);
+    expect(again.tx.productionEvent.updateMany).not.toHaveBeenCalled();
+    expect(again.bus.emit).not.toHaveBeenCalled();
+
+    const byAdmin = hers();
+    await byAdmin.service.cancel('e-b', reason, admin, NOW);
+    expect(byAdmin.tx.productionEvent.updateMany).toHaveBeenCalledTimes(1);
+    expect(byAdmin.bus.emit).not.toHaveBeenCalled();
   });
 });

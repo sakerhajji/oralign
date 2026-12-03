@@ -38,6 +38,10 @@ export const TRANSFER_ERROR = {
   PROOF_NOT_FOUND: 'PROOF_NOT_FOUND',
   /** 400. POST notifications/subject/:subjectKey/read with a key notification-subject.ts cannot parse. */
   SUBJECT_KEY_INVALID: 'NOTIFICATION_SUBJECT_INVALID',
+  /** 400. An admin recorded a transfer (record-bank-transfer) dated after today (Africa/Tunis). */
+  TRANSFER_DATE_IN_FUTURE: 'TRANSFER_DATE_IN_FUTURE',
+  /** 400. An admin recorded a transfer dated before the order (fee) or before the order / quote (installment) was created; details.earliest = the first allowed day (YYYY-MM-DD, Africa/Tunis). */
+  TRANSFER_DATE_TOO_EARLY: 'TRANSFER_DATE_TOO_EARLY',
 } as const;
 export type TransferErrorCode =
   (typeof TRANSFER_ERROR)[keyof typeof TRANSFER_ERROR];

@@ -12,7 +12,10 @@ import {
   type CallerAuditEntry,
   orderAuditEntry,
 } from '../../common/audit/order-audit-entry';
-import { ORDER_AUDIT_ACTION } from '../../common/audit/order-audit-actions';
+import {
+  ADMIN_RECORDED_SOURCE,
+  ORDER_AUDIT_ACTION,
+} from '../../common/audit/order-audit-actions';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** What the history reads of a persisted OrderAuditLog row. */
@@ -47,10 +50,13 @@ const PERSISTED_PAYMENT_END: Readonly<Record<string, string>> = {
  * transition writes its own OrderAuditLog row with `paymentId`, so the
  * entries OrderAuditService.list() derives from the Payment columns would
  * show each transition twice. Pure:
- *   • started   ← payment_transfer_declared / payment_proof_replaced;
+ *   • started   ← payment_transfer_declared / payment_proof_replaced, or
+ *     a payment_confirmed with source admin_recorded (a transfer an admin
+ *     recorded: declared and confirmed by that one row);
  *   • succeeded ← payment_confirmed; rejected ← payment_rejected;
  *   • cancelled ← payment_transfer_withdrawn, or the payment_proof_replaced
- *     row whose metadata.replacedPaymentId names it (a superseded one).
+ *     (or admin_recorded payment_confirmed) row whose
+ *     metadata.replacedPaymentId names it (a superseded one).
  * payment_failed (card) has no persisted counterpart and always shows.
  */
 export function paymentHistoryCoverage(
@@ -71,16 +77,30 @@ export function paymentHistoryCoverage(
     ended.set(paymentId, set);
   };
   for (const log of logs) {
-    if (log.paymentId && PERSISTED_PAYMENT_START.has(log.action)) {
+    const meta =
+      log.metadata &&
+      typeof log.metadata === 'object' &&
+      !Array.isArray(log.metadata)
+        ? log.metadata
+        : null;
+    // A transfer an admin recorded is declared and confirmed by its one
+    // payment_confirmed row: no derived "started" beside it.
+    const adminRecorded =
+      log.action === ORDER_AUDIT_ACTION.PAYMENT_CONFIRMED &&
+      meta?.source === ADMIN_RECORDED_SOURCE;
+    if (
+      log.paymentId &&
+      (PERSISTED_PAYMENT_START.has(log.action) || adminRecorded)
+    ) {
       started.add(log.paymentId);
     }
     if (log.paymentId) end(log.paymentId, log.action);
-    if (log.action === ORDER_AUDIT_ACTION.PAYMENT_PROOF_REPLACED) {
-      const meta = log.metadata;
-      const replaced =
-        meta && typeof meta === 'object' && !Array.isArray(meta)
-          ? meta.replacedPaymentId
-          : undefined;
+    // The declaration a replacement (or an admin's record) superseded.
+    if (
+      log.action === ORDER_AUDIT_ACTION.PAYMENT_PROOF_REPLACED ||
+      adminRecorded
+    ) {
+      const replaced = meta?.replacedPaymentId;
       if (typeof replaced === 'string') {
         end(replaced, ORDER_AUDIT_ACTION.PAYMENT_TRANSFER_WITHDRAWN);
       }
@@ -125,9 +145,13 @@ export function historySourceOf(action: string): OrderHistoryEntry['source'] {
 }
 
 /**
- * Metadata keys only staff read: an admin's override note, and the reason
+ * Metadata keys only staff read: an admin's override note and the reason
  * of a MANUAL batch unlock (an internal note; DECISIONS §3 keeps the
- * doctor out of it). A refusal reason is NOT one: the doctor must read it.
+ * doctor out of it). A refusal reason is NOT one: the doctor must read
+ * it. Nor is the bank reference of a transfer an admin recorded: it is
+ * the doctor's own transfer's reference, which he already reads on the
+ * payment and on his facture (Payment.transactionId), as for the
+ * transfers he declares himself.
  */
 export function metadataForReader(
   action: string,

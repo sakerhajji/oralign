@@ -151,6 +151,19 @@ export const transfersDomainDict = {
         en: 'The receipt could not be sent. Try again in a moment.',
         fr: 'Le reçu n’a pas pu être envoyé. Réessayez dans un instant.',
       } as T,
+      // An admin recording a transfer (« Saisir un virement »).
+      date_future: {
+        en: 'The transfer date cannot be later than today.',
+        fr: 'La date du virement ne peut pas être postérieure à aujourd’hui.',
+      } as T,
+      date_too_early: {
+        en: 'The transfer date cannot be earlier than the order (or its quote).',
+        fr: 'La date du virement ne peut pas précéder la création de la commande (ou de son devis).',
+      } as T,
+      override_note_required: {
+        en: 'Without a receipt, write a note (3 to 500 characters) that explains why.',
+        fr: 'Sans reçu, écrivez une note (3 à 500 caractères) qui justifie l’exception.',
+      } as T,
     },
 
     // 409 PAYMENT_ATTEMPT_IN_PROGRESS on a card start or on cash / cheque
@@ -315,6 +328,103 @@ export const transfersDomainDict = {
     history: {
       sentOn: { en: 'Sent {date}', fr: 'Envoyé le {date}' } as T,
       reasonInline: { en: 'Reason: {reason}', fr: 'Motif : {reason}' } as T,
+    },
+
+    // « Saisir un virement »: an admin records a transfer the doctor made,
+    // already seen on the bank statement (lib/payments/record-transfer.ts).
+    // The installment or fee is paid at once.
+    record: {
+      action: { en: 'Record a transfer', fr: 'Saisir un virement' } as T,
+      title: { en: 'Record a bank transfer', fr: 'Saisir un virement' } as T,
+      descInstallment: {
+        en: 'Installment no. {n} · {amount}. Record a transfer already received on the account: the installment is paid at once, its aligner batch released and the invoice issued.',
+        fr: 'Échéance n° {n} · {amount}. Saisissez un virement déjà reçu sur le compte : l’échéance est payée aussitôt, son lot d’aligneurs débloqué et la facture émise.',
+      } as T,
+      descFee: {
+        en: 'Record a transfer already received on the account: the treatment fee is paid at once and the invoice issued.',
+        fr: 'Saisissez un virement déjà reçu sur le compte : les honoraires sont payés aussitôt et la facture émise.',
+      } as T,
+      supersedes: {
+        en: 'The practitioner has declared a transfer for this payment. Recording one here replaces that declaration (its receipt stays archived).',
+        fr: 'Le praticien a déclaré un virement pour ce paiement. Le saisir ici remplace sa déclaration (son reçu reste archivé).',
+      } as T,
+      receiptTitle: { en: 'Transfer receipt', fr: 'Reçu du virement' } as T,
+      receiptHint: {
+        en: 'The bank’s transfer notice or a statement extract. Kept private: only the Oralign team and the practitioner can open it.',
+        fr: 'L’avis de virement de la banque ou un extrait de relevé. Il reste privé : seuls l’équipe Oralign et le praticien peuvent l’ouvrir.',
+      } as T,
+      referenceLabel: { en: 'Bank reference', fr: 'Référence bancaire' } as T,
+      // The practitioner sees the reference of his own transfer, as on the
+      // transfers he declares (installment: Payment.transactionId, on the
+      // facture; fee: the order history).
+      referenceHint: {
+        installment: {
+          en: 'Optional. As it appears on the statement. The practitioner sees it too: it is printed on the invoice.',
+          fr: 'Facultative. Telle qu’elle figure sur le relevé. Le praticien la voit aussi : elle est reprise sur la facture.',
+        } as T,
+        fee: {
+          en: 'Optional. As it appears on the statement. The practitioner sees it too, in the order history.',
+          fr: 'Facultative. Telle qu’elle figure sur le relevé. Le praticien la voit aussi, dans l’historique de la commande.',
+        } as T,
+      },
+      dateLabel: { en: 'Transfer date', fr: 'Date du virement' } as T,
+      dateHint: {
+        en: 'The day the money reached the account (Tunis time). Never later than today.',
+        fr: 'Le jour où l’argent est arrivé sur le compte (heure de Tunis). Jamais après aujourd’hui.',
+      } as T,
+      noteLabel: { en: 'Why there is no receipt', fr: 'Pourquoi il n’y a pas de reçu' } as T,
+      noteHint: {
+        en: 'Required without a receipt, 3 to 500 characters. Only the Oralign team reads it.',
+        fr: 'Obligatoire sans reçu, de 3 à 500 caractères. Seule l’équipe Oralign la lit.',
+      } as T,
+      problems: {
+        date_missing: { en: 'Choose the transfer date.', fr: 'Choisissez la date du virement.' } as T,
+        date_invalid: { en: 'This date does not exist.', fr: 'Cette date n’existe pas.' } as T,
+        date_future: {
+          en: 'The transfer date cannot be later than today.',
+          fr: 'La date du virement ne peut pas être postérieure à aujourd’hui.',
+        } as T,
+        date_too_early: {
+          en: 'Not before {date}: the order (or its quote) did not exist yet.',
+          fr: 'Pas avant le {date} : la commande (ou son devis) n’existait pas encore.',
+        } as T,
+        note_required: {
+          en: 'Attach the receipt, or explain in a few words (3 characters minimum) why there is none.',
+          fr: 'Joignez le reçu, ou expliquez en quelques mots (3 caractères minimum) pourquoi il n’y en a pas.',
+        } as T,
+        note_too_long: { en: '500 characters at most.', fr: '500 caractères au maximum.' } as T,
+        reference_too_long: { en: '120 characters at most.', fr: '120 caractères au maximum.' } as T,
+      },
+      received: { en: 'Amount received', fr: 'Montant reçu' } as T,
+      submit: { en: 'Record the transfer · {amount}', fr: 'Enregistrer le virement · {amount}' } as T,
+      submitShort: { en: 'Record the transfer', fr: 'Enregistrer le virement' } as T,
+      method: {
+        label: { en: 'Record a transfer received', fr: 'Saisir un virement reçu' } as T,
+        description: {
+          en: 'The transfer is already on the account statement: the fee is paid at once.',
+          fr: 'Le virement figure déjà sur le relevé : les honoraires sont payés aussitôt.',
+        } as T,
+      },
+      errors: {
+        alreadyPaid: {
+          en: 'This payment has just been settled. The plan is being updated.',
+          fr: 'Ce paiement vient d’être réglé. Le plan se met à jour.',
+        } as T,
+        server: {
+          en: 'The transfer could not be recorded. Try again in a moment.',
+          fr: 'Le virement n’a pas pu être enregistré. Réessayez dans un instant.',
+        } as T,
+      },
+      toasts: {
+        installment: {
+          en: 'Transfer recorded: installment no. {n} is paid.',
+          fr: 'Virement enregistré : l’échéance n° {n} est payée.',
+        } as T,
+        fee: {
+          en: 'Transfer recorded: the treatment fee is paid.',
+          fr: 'Virement enregistré : les honoraires sont payés.',
+        } as T,
+      },
     },
 
     toasts: {

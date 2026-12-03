@@ -78,6 +78,9 @@ export interface CompanyBillingSettings {
   // period in calendar months (1-24, default 6).
   inactivityRuleEnabled?: boolean;
   inactivityMonths?: number;
+  // Draft reminders to practitioners (3 days, then 7; 2 at most per
+  // draft). Default on; absent (older API) reads as on, like the backend.
+  draftReminderEnabled?: boolean;
   // CBCT paid supplement — when enabled with a fee > 0, requesting CBCT
   // on a NEW order snapshots this amount onto the order. Currency
   // follows defaultCurrency.
@@ -141,6 +144,8 @@ export interface UpsertCompanyBillingSettingsDto {
   /** Doctor inactivity rule switch and period, whole months 1-24 (spec §5). */
   inactivityRuleEnabled?: boolean;
   inactivityMonths?: number;
+  /** Draft reminder switch (e-mail + in-app, 3 then 7 days idle). */
+  draftReminderEnabled?: boolean;
   /** CBCT paid supplement toggle + fee (currency = defaultCurrency). */
   cbctSupplementEnabled?: boolean;
   cbctSupplementFee?: number;
@@ -176,7 +181,8 @@ export type BillingSettingsAuditField =
   | 'stampDuty'
   | 'defaultTvaRate'
   | 'inactivityRuleEnabled'
-  | 'inactivityMonths';
+  | 'inactivityMonths'
+  | 'draftReminderEnabled';
 
 /**
  * One change of a fiscal or rollout setting, from

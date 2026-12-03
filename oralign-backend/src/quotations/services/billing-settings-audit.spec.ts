@@ -20,6 +20,7 @@ const row = (
   defaultTvaRate: 19,
   inactivityRuleEnabled: false,
   inactivityMonths: 6,
+  draftReminderEnabled: true,
   ...overrides,
 });
 
@@ -60,6 +61,19 @@ describe('diffBillingSettings', () => {
       },
       { field: 'inactivityMonths', before: 6, after: 12 },
     ]);
+  });
+
+  it('journals the draft reminders switch like the other switches (last in display order)', () => {
+    expect(
+      diffBillingSettings(
+        row(),
+        row({ draftReminderEnabled: false, inactivityRuleEnabled: true }),
+      ),
+    ).toEqual([
+      { field: 'inactivityRuleEnabled', before: false, after: true },
+      { field: 'draftReminderEnabled', before: true, after: false },
+    ]);
+    expect(auditValueOf('draftReminderEnabled', true)).toBe(true);
   });
 
   it('a Decimal re-saved at another scale is not a change', () => {

@@ -1,3 +1,4 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   BatchStatus,
   DeliveryRecipient,
@@ -391,6 +392,8 @@ function fullEvent(over: Record<string, unknown> = {}) {
 function prismaMock() {
   const tx = {
     $queryRaw: jest.fn().mockResolvedValue([]),
+    // The admins' digest upsert of a technician's act (appendAdminDigest).
+    $executeRaw: jest.fn().mockResolvedValue(1),
     dentalOrder: {
       findUnique: jest.fn().mockResolvedValue(fullOrder),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -525,7 +528,9 @@ describe('production responses never carry money, contact or path keys', () => {
 
   it('declare and cancel', async () => {
     const { prisma, policy } = prismaMock();
-    const events = new ProductionEventsService(prisma, policy);
+    const events = new ProductionEventsService(prisma, policy, {
+      emit: jest.fn(() => true),
+    } as unknown as EventEmitter2);
     const declared = await events.declare(
       {
         orderId: 'o1',

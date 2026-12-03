@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   DeliveryRecipient,
   Prisma,
@@ -8,12 +9,17 @@ import {
 } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { lookupActorName } from '../common/access/actor-snapshot';
-import type { Caller } from '../common/access/caller';
+import { isTechnician, type Caller } from '../common/access/caller';
 import { OrderAccessPolicy } from '../common/access/order-access.policy';
 import {
   ConflictException,
   NotFoundException,
 } from '../common/exceptions/app.exception';
+import {
+  NotificationEvents,
+  type NotificationEventName,
+  type ProductionActEvent,
+} from '../notifications/events/notification-events';
 import { PrismaService } from '../prisma/prisma.service';
 import { batchCoverageNeeds, coverageDeclarations } from './batch-coverage';
 import {
@@ -31,6 +37,7 @@ import {
   projectBatches,
 } from './production-batch-projection';
 import {
+  appendAdminDigest,
   lockDeliveredNotices,
   reviseNoticesOnCancel,
   writeDeliveredNotices,
@@ -46,6 +53,7 @@ import {
   type ProductionArchChoice,
   type ProductionCancelResult,
   type ProductionDeclareResult,
+  type ProductionEventView,
   type ProductionWarningCode,
 } from './production.contract';
 import { toEventView } from './production.mapper';
@@ -133,10 +141,19 @@ export interface LegacyBatchRef {
  * batch projection (D2) and the notice outbox are written in the same
  * transaction. The rules themselves are pure (production.rules.ts).
  *
- * Query budget (asserted in the spec): a delivery declaration ≤ 12 calls
- * (2 before the transaction, run together: replay fast path, actor name),
- * a cancel ≤ 11. The replay lookups select flat columns: a nested
- * relation would still cost its statements on a miss, the usual case.
+ * A TECHNICIAN's act also tells the admins: the declare transaction
+ * appends it to the order's ProductionAdminDigest (their grouped e-mail,
+ * its LAST statement), and once committed, a declaration or a cancel she
+ * made emits production.actDeclared / production.actCancelled (their bell
+ * rows, NotificationsListener). Acts an admin declares or cancels notify
+ * nobody; a replay never emits.
+ *
+ * Query budget (asserted in the spec): a delivery declaration ≤ 12 calls,
+ * ≤ 13 for a technician (the admin digest upsert); a non-delivery ≤ 9,
+ * ≤ 10 for a technician (2 before the transaction, run together: replay
+ * fast path, actor name); a cancel ≤ 11. The replay lookups select flat
+ * columns: a nested relation would still cost its statements on a miss,
+ * the usual case.
  */
 @Injectable()
 export class ProductionEventsService {
@@ -145,6 +162,8 @@ export class ProductionEventsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: OrderAccessPolicy,
+    // The global bus (EventEmitterModule): the admins' bell rows, after commit.
+    private readonly bus: EventEmitter2,
   ) {}
 
   /** POST production/events */
@@ -190,6 +209,14 @@ export class ProductionEventsService {
       this.logger.log(
         `${command.type} steps ${command.stepFrom}-${command.stepTo} declared on order ${command.orderId} by ${caller.userId}`,
       );
+      // Committed and new (every replay returned above or is flagged):
+      // exactly one event per declaration.
+      if (isTechnician(caller)) {
+        this.emit(
+          NotificationEvents.ProductionActDeclared,
+          actEventOf(result.events, caller, actorName),
+        );
+      }
     }
     return result;
   }
@@ -317,6 +344,15 @@ export class ProductionEventsService {
       await writeDeliveredNotices(tx, {
         orderId,
         declarationId,
+        eventIds: created.map((row) => row.id),
+        now,
+      });
+    }
+    // Last, so the digest row lock is held as briefly as possible. The
+    // legacy "Marquer livré" is admin-only: it never gets here.
+    if (isTechnician(caller)) {
+      await appendAdminDigest(tx, {
+        orderId,
         eventIds: created.map((row) => row.id),
         now,
       });
@@ -484,6 +520,8 @@ export class ProductionEventsService {
           events: declaration,
           counters: countersFromProgress(order.productionProgress),
           sheetVersion: sheetVersionOf(order.productionProgress),
+          // Nothing cancelled by THIS request: no admin notice.
+          fresh: false,
         };
       }
 
@@ -543,14 +581,58 @@ export class ProductionEventsService {
         events: after.filter((event) => ids.has(event.id)).sort(byArchThenId),
         counters: countersFromProgress(progress),
         sheetVersion: sheetVersionOf(progress),
+        // Every id in `ids` was live under the lock: this request cancelled them.
+        fresh: true,
       };
     });
+    const views = result.events.map((event) => toEventView(event, caller, now));
+    // Committed. The admins' digest needs nothing: it drops the cancelled
+    // rows at send time.
+    if (result.fresh && isTechnician(caller)) {
+      this.emit(NotificationEvents.ProductionActCancelled, {
+        ...actEventOf(views, caller, actorName),
+        cancelledAt: now.toISOString(),
+      } satisfies ProductionActEvent);
+    }
     return {
-      events: result.events.map((event) => toEventView(event, caller, now)),
+      events: views,
       counters: result.counters,
       sheetVersion: result.sheetVersion,
     };
   }
+
+  /** The bus never breaks a committed write: a failed emit is logged only. */
+  private emit(name: NotificationEventName, payload: object): void {
+    try {
+      this.bus.emit(name, payload);
+    } catch (error) {
+      this.logger.warn(`Failed to emit ${name}: ${(error as Error).message}`);
+    }
+  }
+}
+
+/**
+ * The bus payload of one declaration (or of the rows one cancel request
+ * cancelled), upper arch first (the rows come sorted by byArchThenId).
+ */
+function actEventOf(
+  rows: readonly ProductionEventView[],
+  caller: Caller,
+  actorName: string | null,
+): ProductionActEvent {
+  const first = rows[0];
+  return {
+    orderId: first.orderId,
+    declarationId: first.declarationId,
+    eventIds: rows.map((row) => row.id),
+    act: first.type,
+    arches: rows.map((row) => row.arch),
+    stepFrom: first.stepFrom,
+    stepTo: first.stepTo,
+    performedAt: first.performedAt,
+    technicianId: caller.userId,
+    technicianName: actorName,
+  };
 }
 
 function commandOf(dto: DeclareProductionEventDto): DeclareCommand {

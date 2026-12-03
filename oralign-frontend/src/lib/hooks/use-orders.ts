@@ -464,6 +464,52 @@ export function useUploadTreatmentFeeProof(): UseMutationResult<
   });
 }
 
+/**
+ * Admin: record the treatment-fee transfer the doctor made, already seen
+ * on the statement (« Saisir un virement »): the fee is paid at once, the
+ * invoice issued, a declaration still awaiting superseded. The order, its
+ * history and every payment view (desk, pending desk, badge) refresh.
+ * Failures are explained inline by the dialog (not toasted), except the
+ * welcome gift's "nothing due"; one that means the fee moved reloads it.
+ */
+export function useRecordTreatmentFeeTransfer(): UseMutationResult<
+  DentalOrder,
+  Error,
+  {
+    id: string;
+    proofFile?: File | Blob | null;
+    bankReference?: string;
+    transferDate?: string;
+    applyWithholding?: boolean;
+    overrideNote?: string;
+    /** One key per record intent, reused by its retries. */
+    idempotencyKey?: string;
+    onUploadProgress?: (fraction: number) => void;
+  }
+> {
+  const queryClient = useQueryClient();
+  const { t } = useT();
+  return useMutation({
+    mutationFn: ({ id, ...args }) => ordersService.recordTreatmentFeeTransfer(id, args),
+    onSuccess: (order, { id }) => {
+      syncOrderCaches(queryClient, order);
+      queryClient.invalidateQueries({ queryKey: orderKeys.lists() });
+      refreshOrderFee(queryClient, id);
+      toast.success(t('transfers.record.toasts.fee'));
+    },
+    onError: (error, { id }) => {
+      if (isWelcomeGiftNothingDue(error)) {
+        onTreatmentFeeError(queryClient, t, error, id);
+        return;
+      }
+      const { status, errorCode, kind } = classifyApiError(error);
+      if (receiptUploadError({ status, errorCode, kind }).refetch) {
+        refreshOrderFee(queryClient, id);
+      }
+    },
+  });
+}
+
 /** Reload an order and everything that shows its fee. */
 function refreshOrderFee(queryClient: ReturnType<typeof useQueryClient>, id: string) {
   void queryClient.invalidateQueries({ queryKey: orderKeys.detail(id) });

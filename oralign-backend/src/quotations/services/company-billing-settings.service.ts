@@ -264,6 +264,8 @@ export class CompanyBillingSettingsService {
           inactivityRuleEnabledAt:
             dto.inactivityRuleEnabled === true ? new Date() : null,
           inactivityMonths: dto.inactivityMonths ?? DEFAULT_INACTIVITY_MONTHS,
+          // On by default (owner's request, orders/draft-reminders).
+          draftReminderEnabled: dto.draftReminderEnabled ?? true,
           cbctSupplementEnabled: dto.cbctSupplementEnabled ?? false,
           cbctSupplementFee: dto.cbctSupplementFee ?? 0,
           refinementTwoArchesFee: dto.refinementTwoArchesFee ?? 0,
@@ -358,6 +360,8 @@ export class CompanyBillingSettingsService {
           ? { inactivityRuleEnabledAt: new Date() }
           : {}),
         inactivityMonths: dto.inactivityMonths ?? current.inactivityMonths,
+        draftReminderEnabled:
+          dto.draftReminderEnabled ?? current.draftReminderEnabled,
         cbctSupplementEnabled:
           dto.cbctSupplementEnabled ?? current.cbctSupplementEnabled,
         cbctSupplementFee: dto.cbctSupplementFee ?? current.cbctSupplementFee,
@@ -632,6 +636,7 @@ export class CompanyBillingSettingsService {
       withholdingThreshold: toAmount(settings.withholdingThreshold),
       inactivityRuleEnabled: settings.inactivityRuleEnabled,
       inactivityMonths: settings.inactivityMonths,
+      draftReminderEnabled: settings.draftReminderEnabled,
       cbctSupplementEnabled: settings.cbctSupplementEnabled,
       // Decimal → Number at the API boundary, same as defaultTreatmentFee.
       cbctSupplementFee: Number(settings.cbctSupplementFee),

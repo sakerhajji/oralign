@@ -23,6 +23,7 @@ import {
   BillingSettingsHistory,
 } from '@/components/billing/billing-settings-history';
 import { CompanyBillingSettingsSkeleton } from '@/components/billing/company-billing-settings-skeleton';
+import { DraftReminderCard } from '@/components/billing/draft-reminder-card';
 import { InactivityRuleCard } from '@/components/billing/inactivity-rule-card';
 import { SettingsField as Field } from '@/components/billing/settings-field';
 import { WelcomeGiftSettingsCard } from '@/components/billing/welcome-gift-settings-card';
@@ -102,7 +103,8 @@ type ToggleKey =
   | 'cbctSupplementEnabled'
   | 'loyaltyEnabled'
   | 'withholdingEnabled'
-  | 'inactivityRuleEnabled';
+  | 'inactivityRuleEnabled'
+  | 'draftReminderEnabled';
 
 type FormFields = Record<TextKey | NumberKey, string> & Record<ToggleKey, boolean>;
 
@@ -168,6 +170,8 @@ function draftFromSettings(settings: CompanyBillingSettings | null): Draft {
       // Doctor inactivity rule (spec §5): rollout switch, period in months.
       inactivityRuleEnabled: s?.inactivityRuleEnabled ?? false,
       inactivityMonths: String(s?.inactivityMonths ?? 6),
+      // Draft reminders to practitioners: on by default (backend default).
+      draftReminderEnabled: s?.draftReminderEnabled ?? true,
       // CBCT paid supplement — off by default; enabling it prices CBCT
       // requests on NEW orders only (existing orders keep their snapshot).
       cbctSupplementEnabled: s?.cbctSupplementEnabled ?? false,
@@ -261,6 +265,7 @@ function savedRuleValues(
     defaultTvaRate: settings.defaultTvaRate,
     inactivityRuleEnabled: settings.inactivityRuleEnabled ?? null,
     inactivityMonths: settings.inactivityMonths ?? null,
+    draftReminderEnabled: settings.draftReminderEnabled ?? null,
   };
 }
 
@@ -281,7 +286,7 @@ interface PendingSave {
  *   • Oralign gift (its own instant switch — WelcomeGiftSettingsCard)
  *   • Company info (name + address + contact + tax id + logo)
  *   • Legal identity, quote defaults, the rules (retenue à la source,
- *     practitioner inactivity), translations, bank details — saved
+ *     practitioner inactivity, draft reminders), translations, bank details — saved
  *     together by the Save bar; a save that moves a fiscal or rollout
  *     setting is confirmed first, change by change
  *   • The journal of those rules (read only)
@@ -457,6 +462,7 @@ function BillingSettingsEditor({
       withholdingThreshold: n.withholdingThreshold,
       inactivityRuleEnabled: form.inactivityRuleEnabled,
       inactivityMonths: n.inactivityMonths,
+      draftReminderEnabled: form.draftReminderEnabled,
       cbctSupplementEnabled: form.cbctSupplementEnabled,
       // Undefined (= unchanged) only when the supplement is off and its
       // draft is not a number.
@@ -486,6 +492,7 @@ function BillingSettingsEditor({
       defaultTvaRate: n.defaultTvaRate ?? 0,
       inactivityRuleEnabled: form.inactivityRuleEnabled,
       inactivityMonths: n.inactivityMonths ?? 0,
+      draftReminderEnabled: form.draftReminderEnabled,
     };
     const changes = billingRuleChanges(savedRuleValues(settings), next);
     if (changes.length > 0) setPendingSave({ changes, dto, submitted });
@@ -918,6 +925,12 @@ function BillingSettingsEditor({
         months={form.inactivityMonths}
         onMonthsChange={setText}
         monthsError={numberError('inactivityMonths')}
+      />
+
+      <DraftReminderCard
+        savedEnabled={settings?.draftReminderEnabled !== false}
+        enabled={form.draftReminderEnabled}
+        onEnabledChange={(checked) => setToggle('draftReminderEnabled', checked)}
       />
 
       {/* ─── Translations ────────────────────────────────────────────────── */}

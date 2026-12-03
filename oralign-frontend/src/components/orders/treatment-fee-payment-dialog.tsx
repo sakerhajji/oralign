@@ -3,11 +3,13 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BadgeCheck,
   Banknote,
   CheckCircle2,
   CreditCard,
   FilePen,
   Landmark,
+  Info,
   Loader2,
   ShieldCheck,
   XCircle,
@@ -38,19 +40,28 @@ import {
 } from '@/components/payments/bank-transfer-instructions';
 import { ReceiptPicker, type PreparedReceipt } from '@/components/payments/receipt-picker';
 import {
+  RecordTransferFields,
+  useRecordTransferDraft,
+} from '@/components/payments/record-transfer-fields';
+import {
   receiptErrorOf,
   useBillingPublicDefaults,
   useCreateTreatmentFeeCardSession,
   usePayTreatmentFee,
+  useRecordTreatmentFeeTransfer,
   useUploadTreatmentFeeProof,
 } from '@/lib/hooks';
 import { newIdempotencyKey } from '@/lib/payments/idempotency';
 import type { ReceiptErrorView } from '@/lib/payments/receipt-errors';
-import { refusalReasonOf } from '@/lib/payments/transfer-state';
+import {
+  isTransferInFlight,
+  refusalReasonOf,
+  treatmentFeeTransferState,
+} from '@/lib/payments/transfer-state';
 import { formatBusinessDay } from '@/lib/utils/business-day';
 import type { DentalOrder } from '@/lib/types';
 
-export type MethodKey = 'card' | 'bank_transfer' | 'cash' | 'cheque';
+export type MethodKey = 'card' | 'bank_transfer' | 'record_transfer' | 'cash' | 'cheque';
 
 /**
  * Why the dialog opens: a first payment; a new receipt for a transfer
@@ -64,7 +75,16 @@ interface MethodConfig {
   key: MethodKey;
   icon: typeof CreditCard;
   adminOnly?: boolean;
+  /** Its copy, when not under `feeUi.methods.<key>`. */
+  copy?: { label: string; description: string };
 }
+
+/** The dictionary keys of a method's label and description. */
+const methodCopy = (method: MethodConfig) =>
+  method.copy ?? {
+    label: `feeUi.methods.${method.key}.label`,
+    description: `feeUi.methods.${method.key}.description`,
+  };
 
 /**
  * The options visible inside the dialog. Order matches the user
@@ -78,6 +98,16 @@ interface MethodConfig {
  */
 const METHODS: MethodConfig[] = [
   { key: 'bank_transfer', icon: Landmark },
+  // An admin records a transfer already on the statement: paid at once.
+  {
+    key: 'record_transfer',
+    icon: BadgeCheck,
+    adminOnly: true,
+    copy: {
+      label: 'transfers.record.method.label',
+      description: 'transfers.record.method.description',
+    },
+  },
   { key: 'card', icon: CreditCard },
   { key: 'cash', icon: Banknote, adminOnly: true },
   { key: 'cheque', icon: FilePen, adminOnly: true },
@@ -146,6 +176,10 @@ export function TreatmentFeePaymentDialog({
     audience: isAdmin ? 'admin' : 'doctor',
   });
   const uploadProof = useUploadTreatmentFeeProof();
+  // « Saisir un virement » (admins): the draft and the record. Never
+  // dated before the order existed.
+  const recordForm = useRecordTransferDraft({ subject: 'fee', notBefore: order.createdAt });
+  const recordFee = useRecordTreatmentFeeTransfer();
 
   // Settings-driven amount + currency so the doctor sees what the
   // admin set under /account/billing-settings, not a stale hard-coded
@@ -233,11 +267,18 @@ export function TreatmentFeePaymentDialog({
     ? METHODS.find((m) => m.key === selectedMethod)
     : null;
 
-  const busy = pay.isPending || cardSession.isPending || uploadProof.isPending;
+  const busy =
+    pay.isPending || cardSession.isPending || uploadProof.isPending || recordFee.isPending;
 
   // Card / Cash → single backend call, stamps paidAt and closes.
   const handleInstantPay = () => {
-    if (!selectedMethod || selectedMethod === 'bank_transfer') return;
+    if (
+      !selectedMethod ||
+      selectedMethod === 'bank_transfer' ||
+      selectedMethod === 'record_transfer'
+    ) {
+      return;
+    }
     if (selectedMethod === 'card') {
       const idempotencyKey =
           typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -314,6 +355,26 @@ export function TreatmentFeePaymentDialog({
     );
   };
 
+  // « Saisir un virement » → ONE call: the fee is paid at once, dated; a
+  // doctor's declaration still awaiting is superseded.
+  const handleRecordTransfer = () => {
+    if (busy) return;
+    const request = recordForm.begin();
+    if (!request) return;
+    recordFee.mutate(
+      { id: order.id, applyWithholding: wantsWithholding, ...request },
+      {
+        onSuccess: () => {
+          recordForm.succeed();
+          onPaid?.();
+          onOpenChange(false);
+        },
+        onError: recordForm.fail,
+        onSettled: recordForm.settle,
+      },
+    );
+  };
+
   const changeReceipt = (next: PreparedReceipt | null) => {
     setReceipt(next);
     setUploadError(null);
@@ -331,6 +392,8 @@ export function TreatmentFeePaymentDialog({
   };
 
   const isBankTransferSelected = selectedMethod === 'bank_transfer';
+  const isRecordSelected = selectedMethod === 'record_transfer';
+  const supersedesDeclaration = isTransferInFlight(treatmentFeeTransferState(order));
   const declaredOn = order.treatmentFeeDeclaredAt
     ? formatBusinessDay(order.treatmentFeeDeclaredAt, lang)
     : null;
@@ -415,9 +478,11 @@ export function TreatmentFeePaymentDialog({
                 netLabel={
                   isBankTransferSelected
                     ? t('withholdingUi.toTransfer')
-                    : selectedMethod === 'cash' || selectedMethod === 'cheque'
-                      ? t('withholdingUi.toCollect')
-                      : undefined
+                    : isRecordSelected
+                      ? t('transfers.record.received')
+                      : selectedMethod === 'cash' || selectedMethod === 'cheque'
+                        ? t('withholdingUi.toCollect')
+                        : undefined
                 }
               />
             )}
@@ -525,10 +590,10 @@ export function TreatmentFeePaymentDialog({
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-semibold">
-                              {t(`feeUi.methods.${m.key}.label`)}
+                              {t(methodCopy(m).label)}
                             </p>
                             <p className="mt-0.5 text-xs text-muted-foreground">
-                              {t(`feeUi.methods.${m.key}.description`)}
+                              {t(methodCopy(m).description)}
                             </p>
                           </div>
                         </button>
@@ -601,6 +666,42 @@ export function TreatmentFeePaymentDialog({
                   </CardContent>
                 </Card>
               )}
+
+              {/* « Saisir un virement »: a transfer already on the statement. */}
+              {isRecordSelected && (
+                <>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {t('transfers.record.descFee')}
+                  </p>
+                  {supersedesDeclaration ? (
+                    <p
+                      role="note"
+                      className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs leading-relaxed text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200"
+                    >
+                      <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{t('transfers.record.supersedes')}</span>
+                    </p>
+                  ) : null}
+                  <Card>
+                    <CardContent className="pt-4">
+                      <form
+                        noValidate
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          handleRecordTransfer();
+                        }}
+                      >
+                        <RecordTransferFields
+                          {...recordForm.fields}
+                          disabled={busy}
+                          uploading={recordFee.isPending}
+                          onRetry={handleRecordTransfer}
+                        />
+                      </form>
+                    </CardContent>
+                  </Card>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -616,7 +717,18 @@ export function TreatmentFeePaymentDialog({
           >
             {methods.length === 0 ? t('common.close') : t('common.cancel')}
           </Button>
-          {methods.length > 0 && isBankTransferSelected ? (
+          {methods.length > 0 && isRecordSelected ? (
+            <Button
+              type="button"
+              disabled={busy || !rates.ready}
+              aria-busy={recordFee.isPending || undefined}
+              onClick={handleRecordTransfer}
+              className="gap-2 pointer-coarse:h-12"
+            >
+              {recordFee.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              {t('transfers.record.submit', { amount: formatPrice(toPay, currency) })}
+            </Button>
+          ) : methods.length > 0 && isBankTransferSelected ? (
             <Button
               type="button"
               disabled={busy}
@@ -746,11 +858,11 @@ function SelectedMethodStrip({
       </span>
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 text-sm font-semibold">
-          {t(`feeUi.methods.${method.key}.label`)}
+          {t(methodCopy(method).label)}
           <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
         </p>
         <p className="truncate text-[11px] text-muted-foreground">
-          {t(`feeUi.methods.${method.key}.description`)}
+          {t(methodCopy(method).description)}
         </p>
       </div>
       {canChange ? (

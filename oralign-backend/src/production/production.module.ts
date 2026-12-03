@@ -27,6 +27,11 @@ import { ProductionSheetService } from './production-sheet.service';
  *     (production-batch-projection.ts), owner decision D2;
  *   • the notice outbox is written here, in the declare / cancel
  *     transaction, with plain Prisma: no dependency on the dispatcher.
+ *     So is the admins' digest outbox of a technician's acts
+ *     (ProductionAdminDigest, appendAdminDigest);
+ *   • ProductionEventsService emits production.actDeclared /
+ *     production.actCancelled after commit through the global EventEmitter2
+ *     (EventEmitterModule is global): no NotificationsModule import.
  */
 @Module({
   imports: [PrismaModule],

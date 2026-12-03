@@ -3,6 +3,7 @@ import { asBlob } from './blob-download';
 import {
   RECEIPT_UPLOAD_TIMEOUT_MS,
   proofError,
+  recordTransferForm,
   serialisePaymentFilters,
   uploadProgress,
 } from './payments.service';
@@ -241,6 +242,42 @@ export const ordersService = {
           : undefined,
         timeout: RECEIPT_UPLOAD_TIMEOUT_MS,
         onUploadProgress: uploadProgress(options.onUploadProgress),
+      },
+    );
+    return response.data;
+  },
+
+  /**
+   * Admin records the treatment-fee transfer the doctor made (already seen
+   * on the statement): the fee is paid at once, dated `transferDate`
+   * (YYYY-MM-DD, Africa/Tunis, today by default, never after today). A
+   * receipt, or an overrideNote when there is none. 409
+   * TRANSFER_ALREADY_PROCESSED / PAYMENT_ATTEMPT_IN_PROGRESS, 400
+   * TRANSFER_DATE_IN_FUTURE / TRANSFER_DATE_TOO_EARLY (before the order or quote existed).
+   */
+  recordTreatmentFeeTransfer: async (
+    id: string,
+    args: {
+      bankReference?: string;
+      transferDate?: string;
+      proofFile?: File | Blob | null;
+      applyWithholding?: boolean;
+      overrideNote?: string;
+      /** One key per record intent, reused by its retries. */
+      idempotencyKey?: string;
+      /** Upload progress, 0..1. */
+      onUploadProgress?: (fraction: number) => void;
+    },
+  ): Promise<DentalOrder> => {
+    const response = await apiClient.post<DentalOrder>(
+      `/orders/${id}/treatment-fee/record-bank-transfer`,
+      recordTransferForm(args, 'proof'),
+      {
+        headers: args.idempotencyKey
+          ? { 'Idempotency-Key': args.idempotencyKey }
+          : undefined,
+        timeout: RECEIPT_UPLOAD_TIMEOUT_MS,
+        onUploadProgress: uploadProgress(args.onUploadProgress),
       },
     );
     return response.data;

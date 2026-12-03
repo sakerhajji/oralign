@@ -134,6 +134,57 @@ export class DeclareBankTransferDto {
 }
 
 /**
+ * « Saisir un virement »: an admin records, for the doctor, a transfer he
+ * already checked on the bank statement (installment: POST
+ * admin/quotations/:qid/installments/:iid/record-bank-transfer, field
+ * `proofFile`; treatment fee: POST orders/:id/treatment-fee/record-bank-transfer,
+ * field `proof`). Multipart; the receipt rides beside these fields
+ * (JPEG / PNG / WebP / PDF, 10 MB) and is NOT modelled here.
+ */
+export class RecordBankTransferDto {
+  @ApiPropertyOptional({
+    example: 'TRF-2026-11-28-0042',
+    description:
+      "The bank's reference of the transfer, as on the statement; the practitioner sees it, as on his own declarations. Installment: Payment.transactionId (printed on the facture); fee: the audit row (shown in the order history).",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  bankReference?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-11-28',
+    description:
+      'The day the transfer was made, YYYY-MM-DD on the Africa/Tunis calendar; today when absent. 400 TRANSFER_DATE_IN_FUTURE after today, 400 TRANSFER_DATE_TOO_EARLY before the order (or, for an installment, its quote) was created. Becomes paidAt (now for today, 12:00 Tunis for an earlier day).',
+  })
+  @IsOptional()
+  @Transform(({ value }) => toOptionalTrimmed(value))
+  @IsCalendarDate()
+  transferDate?: string;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    default: false,
+    description:
+      'The practitioner kept the retenue à la source back: the transfer is due + droit de timbre - retenue (computed server-side on the due, stamp excluded); without it, due + stamp. Multipart string "true" / "false". 400 WITHHOLDING_DISABLED / WITHHOLDING_BELOW_THRESHOLD when the rule refuses it.',
+  })
+  @IsOptional()
+  @Transform(rawBoolean)
+  @IsBoolean()
+  applyWithholding?: boolean;
+
+  @ApiPropertyOptional({
+    maxLength: OVERRIDE_NOTE_MAX_INPUT,
+    description:
+      'Without a receipt only: why (trimmed, 3-500 characters, else 400 PROOF_OVERRIDE_NOTE_REQUIRED), journaled. Ignored when a receipt is attached.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(OVERRIDE_NOTE_MAX_INPUT)
+  overrideNote?: string;
+}
+
+/**
  * Admin confirms a bank transfer (transitions awaiting_confirmation
  * → success). The optional `notes` is appended to Payment.notes for
  * the audit trail.

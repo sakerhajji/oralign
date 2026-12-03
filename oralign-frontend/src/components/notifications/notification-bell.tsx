@@ -10,9 +10,12 @@ import {
   CheckCheck,
   CheckCircle2,
   ChevronRight,
+  Factory,
+  FilePen,
   Inbox,
   Landmark,
   LockOpen,
+  Undo2,
   UserCheck,
   UserX,
   XCircle,
@@ -40,8 +43,11 @@ import { NotificationType, type Notification } from '@/lib/types';
 
 /**
  * What a row is about, at a glance: a bank transfer to check, a payment
- * confirmed or refused, steps released, an account change. The title
- * says it in words; the icon only helps the eye sweep the list.
+ * confirmed or refused, steps released, an account change, a lab act a
+ * technician declared (the production nav icon) or cancelled (the cancel
+ * action's icon in the case sheet journal), a draft waiting to be
+ * finished. The title says it in words;
+ * the icon only helps the eye sweep the list.
  */
 const TYPE_ICON: Partial<Record<NotificationType, LucideIcon>> = {
   [NotificationType.PAYMENT_DECLARED]: Landmark,
@@ -54,12 +60,21 @@ const TYPE_ICON: Partial<Record<NotificationType, LucideIcon>> = {
   [NotificationType.ACCOUNT_DEACTIVATED]: UserX,
   [NotificationType.DOCTOR_DEACTIVATED_INACTIVITY]: UserX,
   [NotificationType.ACCOUNT_REACTIVATED]: UserCheck,
+  [NotificationType.PRODUCTION_ACT_DECLARED]: Factory,
+  [NotificationType.PRODUCTION_ACT_CANCELLED]: Undo2,
+  [NotificationType.ORDER_DRAFT_REMINDER]: FilePen,
 };
 
-/** Refusals carry « Motif : … » at the end: give them room to show it. */
-const REFUSAL_TYPES: ReadonlySet<string> = new Set([
+/**
+ * Messages whose END matters get room to show it: refusals end with
+ * « Motif : … », a technician's act ends with « · patient … » (about
+ * 105 characters, so 3 lines in the bell of a 375 px phone).
+ */
+const ROOMY_TYPES: ReadonlySet<string> = new Set([
   NotificationType.PAYMENT_REJECTED,
   NotificationType.TREATMENT_FEE_REJECTED,
+  NotificationType.PRODUCTION_ACT_DECLARED,
+  NotificationType.PRODUCTION_ACT_CANCELLED,
 ]);
 
 /**
@@ -276,7 +291,7 @@ function NotificationRow({
   const isUnread = !notification.readAt;
   const createdAt = new Date(notification.createdAt);
   const Icon = TYPE_ICON[notification.type] ?? Bell;
-  const refusal = REFUSAL_TYPES.has(notification.type);
+  const roomy = ROOMY_TYPES.has(notification.type);
   // When the backend provided a deep link we render the whole row as a
   // Next.js <Link>; otherwise it's just a clickable mark-read button.
   // Either way `onActivate` fires.
@@ -319,7 +334,7 @@ function NotificationRow({
         <p
           className={cn(
             'mt-1 text-xs leading-relaxed text-muted-foreground',
-            refusal ? 'line-clamp-4' : 'line-clamp-2',
+            roomy ? 'line-clamp-4' : 'line-clamp-2',
           )}
         >
           {notification.message}

@@ -1088,6 +1088,11 @@ export const dict = {
           en: "Treatment fee confirmed",
           fr: "Honoraires confirmés",
         } as T,
+        // A transfer an admin recorded himself (metadata.source admin_recorded).
+        treatment_fee_confirmed_admin_recorded: {
+          en: "Fee transfer recorded by the Oralign team",
+          fr: "Virement des honoraires saisi par l’équipe Oralign",
+        } as T,
         treatment_fee_rejected: {
           en: "Fee transfer refused",
           fr: "Virement des honoraires refusé",
@@ -1166,6 +1171,10 @@ export const dict = {
         payment_confirmed: {
           en: "Bank transfer confirmed",
           fr: "Virement validé",
+        } as T,
+        payment_confirmed_admin_recorded: {
+          en: "Bank transfer recorded by the Oralign team",
+          fr: "Virement saisi par l’équipe Oralign",
         } as T,
         batch_unlocked: {
           en: "Aligner batch unlocked",
@@ -1358,6 +1367,10 @@ export const dict = {
         cashAmount: { en: "Amount paid", fr: "Montant versé" } as T,
         paymentMethod: { en: "Method", fr: "Mode" } as T,
         receiptAttached: { en: "Receipt attached", fr: "Reçu joint" } as T,
+        recordedFor: { en: "Recorded for", fr: "Saisi pour" } as T,
+        transferDate: { en: "Transfer date", fr: "Date du virement" } as T,
+        bankReference: { en: "Bank reference", fr: "Référence bancaire" } as T,
+        replacedDeclaration: { en: "Replaces the declared transfer", fr: "Remplace le virement déclaré" } as T,
         installment: { en: "Installment", fr: "Échéance" } as T,
         batch: { en: "Batch", fr: "Lot" } as T,
         steps: { en: "Steps", fr: "Étapes" } as T,

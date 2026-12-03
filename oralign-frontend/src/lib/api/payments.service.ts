@@ -300,7 +300,68 @@ export const paymentsService = {
     );
     return res.data;
   },
+
+  /**
+   * Admin records a transfer the doctor made (already seen on the
+   * statement): the installment is paid at once, dated `transferDate`
+   * (YYYY-MM-DD, Africa/Tunis, today by default, never after today). A
+   * receipt, or an overrideNote when there is none. 409
+   * INSTALLMENT_ALREADY_PAID / PAYMENT_ATTEMPT_IN_PROGRESS, 400
+   * TRANSFER_DATE_IN_FUTURE / TRANSFER_DATE_TOO_EARLY (before the order or quote existed).
+   */
+  recordBankTransfer: async (args: {
+    quotationId: string;
+    installmentId: string;
+    bankReference?: string;
+    transferDate?: string;
+    proofFile?: File | Blob | null;
+    applyWithholding?: boolean;
+    overrideNote?: string;
+    /** One key per record intent, reused by its retries. */
+    idempotencyKey?: string;
+    /** Upload progress, 0..1 (absent when the browser cannot tell). */
+    onUploadProgress?: (fraction: number) => void;
+  }): Promise<Payment> => {
+    const form = recordTransferForm(args, 'proofFile');
+    const res = await apiClient.post<Payment>(
+      `/admin/quotations/${args.quotationId}/installments/${args.installmentId}/record-bank-transfer`,
+      form,
+      {
+        headers: args.idempotencyKey ? { 'Idempotency-Key': args.idempotencyKey } : undefined,
+        timeout: RECEIPT_UPLOAD_TIMEOUT_MS,
+        onUploadProgress: uploadProgress(args.onUploadProgress),
+      },
+    );
+    return res.data;
+  },
 };
+
+/**
+ * The multipart body of an admin-recorded transfer (installment or
+ * treatment fee): strings only, empty fields left out so the server's
+ * defaults apply (today, no reference, no note). `fileField` is the
+ * receipt's field name on that route.
+ */
+export function recordTransferForm(
+  args: {
+    bankReference?: string;
+    transferDate?: string;
+    proofFile?: File | Blob | null;
+    applyWithholding?: boolean;
+    overrideNote?: string;
+  },
+  fileField: 'proofFile' | 'proof',
+): FormData {
+  const form = new FormData();
+  const reference = args.bankReference?.trim();
+  if (reference) form.append('bankReference', reference);
+  if (args.transferDate) form.append('transferDate', args.transferDate);
+  const note = args.overrideNote?.trim();
+  if (note) form.append('overrideNote', note);
+  if (args.proofFile) form.append(fileField, args.proofFile);
+  form.append('applyWithholding', args.applyWithholding ? 'true' : 'false');
+  return form;
+}
 
 /**
  * Normalise a payment or treatment-fee filter to the wire shape: the

@@ -4,6 +4,7 @@ import {
   ProductionNoticeKind,
   ProductionNoticeStatus,
 } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { env } from '../common/config/env';
 import {
   correctionNoticeKey,
@@ -20,6 +21,10 @@ import {
  * decided at send time by the dispatcher (production/notifications).
  * Every row passes `eventIds` explicitly: Prisma would store NULL, which
  * ProductionNotice_eventIds_check refuses.
+ *
+ * The admins' grouped e-mail of a TECHNICIAN's acts has an outbox of its
+ * own (ProductionAdminDigest, appendAdminDigest below): it is not a
+ * practitioner notice and never shows on the notices desk.
  */
 
 /** One `delivered` row per channel, due after the grace delay (D7). */
@@ -147,4 +152,38 @@ export async function reviseNoticesOnCancel(
       notBefore: input.now,
     })),
   });
+}
+
+/**
+ * The admins' grouped e-mail of a TECHNICIAN's acts (ProductionAdminDigest),
+ * ONE statement in the declare transaction: the declaration's rows join the
+ * order's open (pending) digest, or open one due adminDigestMinutes after
+ * this act. Raw SQL: Prisma cannot target the partial unique index
+ * "ProductionAdminDigest_open_order_key". The id and both timestamps are
+ * bound explicitly: a raw INSERT gets no Prisma default, and the columns
+ * are timestamp(3) on the APP clock (see production-notice.store.ts).
+ * notBefore is written on INSERT only: an append never moves the window.
+ *
+ * No extra lock: two declarations of one order already serialise on the
+ * order lock; a claim that took the row first moved it out of the partial
+ * index (`sending`), so the ON CONFLICT re-check inserts a new window, and
+ * a claim that comes second skips the row this transaction holds (SKIP
+ * LOCKED) until the next sweep.
+ */
+export async function appendAdminDigest(
+  tx: Prisma.TransactionClient,
+  input: { orderId: string; eventIds: readonly string[]; now: Date },
+): Promise<void> {
+  const notBefore = new Date(
+    input.now.getTime() + env.production.adminDigestMinutes * 60_000,
+  );
+  await tx.$executeRaw`
+    INSERT INTO "ProductionAdminDigest"
+      ("id", "orderId", "eventIds", "notBefore", "createdAt", "updatedAt")
+    VALUES (${randomUUID()}, ${input.orderId}, ${[...input.eventIds]}::text[],
+            ${notBefore}, ${input.now}, ${input.now})
+    ON CONFLICT ("orderId") WHERE "status" = 'pending'
+    DO UPDATE SET
+      "eventIds" = "ProductionAdminDigest"."eventIds" || EXCLUDED."eventIds",
+      "updatedAt" = EXCLUDED."updatedAt"`;
 }

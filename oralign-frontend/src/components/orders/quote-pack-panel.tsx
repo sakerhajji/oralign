@@ -58,6 +58,7 @@ import { ReceiptPicker, type PreparedReceipt } from '@/components/payments/recei
 import { ReceiptSummary, ReceiptViewerDialog } from '@/components/payments/receipt-viewer';
 import { TransferStateBadge } from '@/components/payments/transfer-state-badge';
 import { WithdrawTransferDialog } from '@/components/payments/withdraw-transfer-dialog';
+import { RecordTransferDialog } from '@/components/orders/record-transfer-dialog';
 import { installmentIdempotencyKey, newIdempotencyKey } from '@/lib/payments/idempotency';
 import type { ReceiptErrorView } from '@/lib/payments/receipt-errors';
 import {
@@ -109,6 +110,24 @@ import {
   type QuoteTaxRates,
 } from '@/components/payments/withholding';
 import { estimateQuoteRetenue, quotePaymentBases } from '@/components/orders/quote-retenue-estimate';
+import {
+  editAmount,
+  editSteps,
+  evenRows,
+  formatStepRanges,
+  freeSegments,
+  isPinned,
+  parseStepRange,
+  pinnedAmountsOverflow,
+  pinnedMillimes,
+  resizeRows,
+  splitSteps,
+  stepOrderBreak,
+  togglePin,
+  uncoveredSteps,
+  type RebalanceRow,
+  type StepRange,
+} from '@/components/orders/plan-rebalance';
 import { previewInstallmentCharges, previewPlanStamps } from '@/lib/billing/tax-split';
 import { formatTimestampDay } from '@/lib/utils/calendar-date';
 import { formatAmount, formatPrice } from '@/lib/utils/currency';
@@ -128,6 +147,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   AlertTriangle,
   Calendar,
@@ -476,32 +496,27 @@ function PackSummary({
 // Admin — Plan builder (full_payment OR installments with N tranches)
 // ═══════════════════════════════════════════════════════════════════════
 
-interface DraftRow {
-  amount: string;        // string while editing — parsed at submit
-  fromStep: string;
-  toStep: string;
+/**
+ * An editor row. `amount` and the steps stay strings while editing (parsed
+ * at submit); a row the admin edits by hand is pinned for what was typed
+ * (amountPinned / stepsPinned) and the other rows rebalance around it:
+ * see plan-rebalance.ts. The pins never reach the server.
+ */
+interface DraftRow extends RebalanceRow {
   availableFrom: string; // YYYY-MM-DD
   dueDate: string;       // YYYY-MM-DD or ''
 }
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
-
-/**
- * Split `total` into `n` parts that sum EXACTLY to it at TND's 3-decimal
- * precision: every part is the floored even share and the last absorbs
- * the rounding remainder, so Σ === total with no drift.
- */
-function splitAmounts(total: number, n: number): number[] {
-  if (n <= 1) return [round3(total)];
-  const base = Math.floor((total / n) * 1000) / 1000;
-  const parts = Array<number>(n).fill(base);
-  parts[n - 1] = round3(total - base * (n - 1));
-  return parts;
-}
-
-type StepRange = { from: number; to: number };
+/** A new, empty, unpinned row (its amount and steps come from the split). */
+const blankRow = (): DraftRow => ({
+  amount: '',
+  fromStep: '',
+  toStep: '',
+  availableFrom: todayISO(),
+  dueDate: '',
+});
 
 /**
  * The installments a re-plan keeps. Paid rows are frozen, and so are
@@ -554,80 +569,78 @@ function keptPlanOf(
   };
 }
 
-/** Steps 1..maxSteps that no kept range covers, as contiguous segments. */
-function freeSegments(kept: StepRange[], maxSteps: number): StepRange[] {
-  const out: StepRange[] = [];
-  let cursor = 1;
-  for (const r of kept) {
-    if (r.from > cursor) out.push({ from: cursor, to: Math.min(r.from - 1, maxSteps) });
-    cursor = Math.max(cursor, r.to + 1);
-  }
-  if (cursor <= maxSteps) out.push({ from: cursor, to: maxSteps });
-  return out.filter((s) => s.from <= s.to);
-}
-
 /**
- * Split the free steps into `n` contiguous, non-overlapping ranges, one
- * per tranche, none crossing a kept batch. A limited pack spreads its
- * free segments evenly (a new plan has one segment, 1..maxSteps; the
- * last tranche of a segment runs to its end); packs without a step
- * ceiling give each tranche the next free step, so the batches stay
- * distinct. Callers cap `n` at the free steps of a limited pack.
+ * A fresh plan of `n` tranches: the target (`total`, in millimes) and the
+ * free steps split evenly, nothing pinned (plan-rebalance.ts: the free
+ * steps shared in contiguous ranges, none crossing a kept batch; a pack
+ * without a step ceiling gives each tranche the next free step). A
+ * tranche left without a step gets empty bounds: the validation says so.
  */
-function splitSteps(
-  plan: Pick<ReturnType<typeof keptPlanOf>, 'ranges' | 'free' | 'stepless'>,
-  n: number,
-): StepRange[] {
-  if (plan.stepless) {
-    const out: StepRange[] = [];
-    for (let step = 1; out.length < n; step++) {
-      if (!plan.ranges.some((r) => step >= r.from && step <= r.to)) {
-        out.push({ from: step, to: step });
-      }
-    }
-    return out;
-  }
-  const ranges: StepRange[] = [];
-  const segments = plan.free;
-  let seg = 0;
-  let start = segments[0]?.from ?? 1;
-  for (let i = 0; i < n && seg < segments.length; i++) {
-    const segEnd = segments[seg]!.to;
-    const remainingSteps =
-      segEnd -
-      start +
-      1 +
-      segments.slice(seg + 1).reduce((acc, s) => acc + s.to - s.from + 1, 0);
-    const remainingTranches = n - i;
-    const size = Math.max(1, Math.round(remainingSteps / remainingTranches));
-    const end = i === n - 1 ? segEnd : Math.min(segEnd, start + size - 1);
-    ranges.push({ from: start, to: end });
-    start = end + 1;
-    if (start > segEnd) {
-      seg += 1;
-      start = segments[seg]?.from ?? start;
-    }
-  }
-  return ranges;
-}
-
-/** Auto-distribute the total + step ranges across `n` tranches. */
 function buildRows(
   total: number,
   n: number,
   plan: Pick<ReturnType<typeof keptPlanOf>, 'ranges' | 'free' | 'stepless'>,
 ): DraftRow[] {
-  const amounts = splitAmounts(total, n);
-  const steps = splitSteps(plan, n);
-  return amounts.map((amt, i) => ({
-    amount: amt.toFixed(3),
-    // No step left for this tranche: empty, and the validation says so.
-    fromStep: steps[i] ? String(steps[i].from) : '',
-    toStep: steps[i] ? String(steps[i].to) : '',
-    availableFrom: todayISO(),
-    dueDate: '',
-  }));
+  return resizeRows<DraftRow>([], n, total, plan, blankRow);
 }
+
+/**
+ * The lock of a plan row (a toggle): pressed while the row is pinned (the
+ * admin typed into it, or pinned it) and the other rows adjust around it.
+ * A click frees a pinned row (it rejoins the split) or pins a free one as
+ * it stands. The tooltip says which; `describedBy` points at the visible
+ * explanation, for touch screens and screen readers.
+ */
+function PlanPinButton({
+  pinned,
+  n,
+  describedBy,
+  disabled,
+  onToggle,
+  className,
+}: {
+  pinned: boolean;
+  /** The row's display number. */
+  n: number;
+  describedBy?: string;
+  disabled?: boolean;
+  onToggle: () => void;
+  className?: string;
+}) {
+  const { t } = useT();
+  const Icon = pinned ? Lock : Unlock;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-pressed={pinned}
+          aria-label={t('quoteUi.plan.pinAria', { n })}
+          aria-describedby={describedBy}
+          disabled={disabled}
+          onClick={onToggle}
+          className={cn(
+            'shrink-0',
+            pinned
+              ? 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
+              : 'text-muted-foreground',
+            className,
+          )}
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {pinned ? t('quoteUi.plan.pinnedHint') : t('quoteUi.plan.unpinnedHint')}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A pinned field, told apart from the ones the rebalance fills. */
+const PINNED_FIELD = 'border-primary/50 bg-primary/5';
 
 /**
  * The plan editor. Without `installments` it builds the first plan over
@@ -667,11 +680,12 @@ function PlanBuilderCard({
   const keptRows = kept.rows;
   const keptRanges = kept.ranges;
   const hasKept = keptRows.length > 0;
-  // What the new rows must add up to.
-  const total = Math.max(
+  // What the new rows must add up to, in millimes (the rebalance) and TND.
+  const totalMillimes = Math.max(
     0,
-    (Math.round(toDec(quote.totalPrice) * 1000) - Math.round(kept.sum * 1000)) / 1000,
+    Math.round(toDec(quote.totalPrice) * 1000) - Math.round(kept.sum * 1000),
   );
+  const total = totalMillimes / 1000;
 
   // A tranche maps to a distinct step batch, so a limited pack can't have
   // more tranches than (free) steps. Unlimited packs get a sane upper bound
@@ -687,7 +701,7 @@ function PlanBuilderCard({
   const [rows, setRows] = useState<DraftRow[]>(() => {
     const open = installments.filter((i) => !isKeptInstallment(i));
     if (open.length === 0) {
-      return buildRows(total, 1, kept);
+      return buildRows(totalMillimes, 1, kept);
     }
     // The extra installment a total raise adds on a settled plan carries
     // no batch (it is then the only open row); the server wants one per
@@ -714,28 +728,45 @@ function PlanBuilderCard({
     rows.length > 1 ? PaymentMode.INSTALLMENTS : PaymentMode.FULL_PAYMENT,
   );
 
+  // A mode switch starts over: a fresh even split, no pin.
   const applyMode = (next: PaymentMode) => {
     setMode(next);
     setRows(
       buildRows(
-        total,
+        totalMillimes,
         next === PaymentMode.FULL_PAYMENT ? 1 : Math.min(2, maxTranches),
         kept,
       ),
     );
   };
 
+  // A new count keeps the rows that stay (pins and dates included) and
+  // rebalances the unpinned ones around the pins.
   const setCount = (n: number) => {
     const clamped = Math.min(maxTranches, Math.max(2, n));
-    setRows(buildRows(total, clamped, kept));
+    setRows((rs) => resizeRows(rs, clamped, totalMillimes, kept, blankRow));
   };
 
-  const splitEvenly = () => setRows((rs) => buildRows(total, rs.length, kept));
+  // « Répartir équitablement » / « Rééquilibrer »: every pin goes.
+  const splitEvenly = () => setRows((rs) => evenRows(rs, totalMillimes, kept, blankRow));
 
-  const updateRow = (i: number, patch: Partial<DraftRow>) =>
+  // Dates are not part of the rebalance.
+  const updateRow = (i: number, patch: Pick<Partial<DraftRow>, 'availableFrom' | 'dueDate'>) =>
     setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
 
+  // A typed amount or step bound pins its row; the unpinned rows adjust.
+  const setAmount = (i: number, value: string) =>
+    setRows((rs) => editAmount(rs, i, value, totalMillimes));
+  const setStepBound = (i: number, patch: { fromStep?: string; toStep?: string }) =>
+    setRows((rs) => editSteps(rs, i, patch, kept));
+  const togglePinned = (i: number) =>
+    setRows((rs) => togglePin(rs, i, totalMillimes, kept));
+
   const count = rows.length;
+  // Pins only mean something with other rows to adjust.
+  const showPins = count >= 2;
+  const anyPinned = rows.some(isPinned);
+  const pinHintId = `plan-pin-hint-${quote.id}`;
   // Display number of a new row: after the highest kept installment, as
   // the server numbers it (a cancelled row keeps its number).
   const rowNumber = (i: number) => kept.lastNumber + i + 1;
@@ -749,6 +780,8 @@ function PlanBuilderCard({
       amount: Number(r.amount),
       from: Number(r.fromStep),
       to: Number(r.toStep),
+      // No step range at all: none left for it, or a cleared field.
+      noSteps: r.fromStep.trim() === '' || r.toStep.trim() === '',
     }));
     const sum = sumAmounts(numeric.map((r) => (isFinite(r.amount) ? r.amount : 0)));
     if (Math.abs(sum - total) > 0.001) {
@@ -759,11 +792,24 @@ function PlanBuilderCard({
         }),
       );
     }
+    // The pinned amounts alone pass the target: no rebalance can fix it.
+    if (pinnedAmountsOverflow(rows, totalMillimes)) {
+      errors.push(
+        t('quoteUi.plan.errPinnedOver', {
+          sum: (pinnedMillimes(rows) / 1000).toFixed(3),
+          total: total.toFixed(3),
+        }),
+      );
+    }
     for (let i = 0; i < numeric.length; i++) {
       const r = numeric[i]!;
       const n = kept.lastNumber + i + 1;
       if (!isFinite(r.amount) || r.amount <= 0) {
         errors.push(t('quoteUi.plan.errPositive', { n }));
+      }
+      if (r.noSteps) {
+        errors.push(t('quoteUi.plan.errNoSteps', { n }));
+        continue;
       }
       if (!isFinite(r.from) || !isFinite(r.to) || r.from < 1 || r.from > r.to) {
         errors.push(t('quoteUi.plan.errRange', { n }));
@@ -775,18 +821,35 @@ function PlanBuilderCard({
         errors.push(t('quoteUi.plan.errPaidOverlap', { n }));
       }
     }
-    const sorted = [...numeric].sort((a, b) => a.from - b.from);
+    // Rows without a usable range are already flagged above.
+    const sorted = rows
+      .map((r) => parseStepRange(r))
+      .filter((r): r is StepRange => r !== null)
+      .sort((a, b) => a.from - b.from);
     for (let i = 1; i < sorted.length; i++) {
       if (sorted[i]!.from <= sorted[i - 1]!.to) {
         errors.push(t('quoteUi.plan.errOverlap'));
         break;
       }
     }
+    // Packs with a step ceiling: every free step in a tranche (or its
+    // aligners are never released), and the tranches in step order (or
+    // the batches unlock out of clinical order). Unlimited packs: amounts only.
+    if (!kept.stepless) {
+      const uncovered = uncoveredSteps(kept, rows);
+      if (uncovered.length > 0) {
+        errors.push(t('quoteUi.plan.errUncovered', { steps: formatStepRanges(uncovered) }));
+      }
+      const outOfOrder = stepOrderBreak(rows);
+      if (outOfOrder !== null) {
+        errors.push(t('quoteUi.plan.errOrder', { n: kept.lastNumber + outOfOrder + 1 }));
+      }
+    }
     if (mode === PaymentMode.INSTALLMENTS && rows.length < 2) {
       errors.push(t('quoteUi.plan.errMinTwo'));
     }
     return { errors, sum };
-  }, [rows, total, mode, maxSteps, isUnlimited, kept.lastNumber, keptRanges, t]);
+  }, [rows, total, totalMillimes, mode, maxSteps, isUnlimited, kept, keptRanges, t]);
 
   const balanced = Math.abs(validation.sum - total) <= 0.001;
 
@@ -962,11 +1025,27 @@ function PlanBuilderCard({
           </div>
         ) : null}
 
+        {/* How the rows adjust — the locks' description, visible on touch too. */}
+        {showPins ? (
+          <p
+            id={pinHintId}
+            className="flex items-start gap-2 text-xs text-muted-foreground"
+          >
+            <Lock
+              className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', anyPinned && 'text-primary')}
+              aria-hidden="true"
+            />
+            <span>
+              {kept.stepless ? t('quoteUi.plan.pinHintAmounts') : t('quoteUi.plan.pinHint')}
+            </span>
+          </p>
+        ) : null}
+
         <div className="hidden overflow-hidden rounded-lg border md:block">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-10">#</TableHead>
+                <TableHead className={showPins ? 'w-20' : 'w-10'}>#</TableHead>
                 <TableHead>
                   {t('quoteUi.plan.colAmount', { currency: quote.currency })}
                 </TableHead>
@@ -979,7 +1058,18 @@ function PlanBuilderCard({
               {rows.map((row, i) => (
                 <TableRow key={i}>
                   <TableCell className="font-medium text-muted-foreground">
-                    {rowNumber(i)}
+                    <div className="flex items-center gap-1">
+                      <span className="min-w-5">{rowNumber(i)}</span>
+                      {showPins ? (
+                        <PlanPinButton
+                          pinned={isPinned(row)}
+                          n={rowNumber(i)}
+                          describedBy={pinHintId}
+                          disabled={configure.isPending}
+                          onToggle={() => togglePinned(i)}
+                        />
+                      ) : null}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <Input
@@ -987,8 +1077,12 @@ function PlanBuilderCard({
                       step="0.001"
                       min={0.001}
                       value={row.amount}
-                      onChange={(e) => updateRow(i, { amount: e.target.value })}
-                      className="w-32 font-medium tabular-nums"
+                      onChange={(e) => setAmount(i, e.target.value)}
+                      className={cn(
+                        'w-32 font-medium tabular-nums',
+                        row.amountPinned && showPins && PINNED_FIELD,
+                      )}
+                      aria-label={t('quoteUi.plan.amountAria', { n: rowNumber(i) })}
                     />
                   </TableCell>
                   <TableCell>
@@ -998,9 +1092,9 @@ function PlanBuilderCard({
                         min={1}
                         value={row.fromStep}
                         onChange={(e) =>
-                          updateRow(i, { fromStep: e.target.value })
+                          setStepBound(i, { fromStep: e.target.value })
                         }
-                        className="w-16"
+                        className={cn('w-16', row.stepsPinned && showPins && PINNED_FIELD)}
                         aria-label={t('quoteUi.plan.firstStepAria', { n: rowNumber(i) })}
                       />
                       <span className="text-muted-foreground">→</span>
@@ -1009,9 +1103,9 @@ function PlanBuilderCard({
                         min={1}
                         value={row.toStep}
                         onChange={(e) =>
-                          updateRow(i, { toStep: e.target.value })
+                          setStepBound(i, { toStep: e.target.value })
                         }
-                        className="w-16"
+                        className={cn('w-16', row.stepsPinned && showPins && PINNED_FIELD)}
                         aria-label={t('quoteUi.plan.lastStepAria', { n: rowNumber(i) })}
                       />
                     </div>
@@ -1052,9 +1146,21 @@ function PlanBuilderCard({
                     {t('quoteUi.plan.colAmount', { currency: quote.currency })}
                   </p>
                 </div>
-                <Badge variant="outline" className="shrink-0">
-                  #{rowNumber(i)}
-                </Badge>
+                <div className="flex shrink-0 items-center gap-2">
+                  {showPins ? (
+                    <PlanPinButton
+                      pinned={isPinned(row)}
+                      n={rowNumber(i)}
+                      describedBy={pinHintId}
+                      disabled={configure.isPending}
+                      onToggle={() => togglePinned(i)}
+                      className="size-11"
+                    />
+                  ) : null}
+                  <Badge variant="outline" className="shrink-0">
+                    #{rowNumber(i)}
+                  </Badge>
+                </div>
               </div>
 
               <div className="grid gap-4">
@@ -1068,8 +1174,11 @@ function PlanBuilderCard({
                     step="0.001"
                     min={0.001}
                     value={row.amount}
-                    onChange={(e) => updateRow(i, { amount: e.target.value })}
-                    className="h-11 font-medium tabular-nums"
+                    onChange={(e) => setAmount(i, e.target.value)}
+                    className={cn(
+                      'h-11 font-medium tabular-nums',
+                      row.amountPinned && showPins && PINNED_FIELD,
+                    )}
                   />
                 </div>
 
@@ -1081,9 +1190,9 @@ function PlanBuilderCard({
                       min={1}
                       value={row.fromStep}
                       onChange={(e) =>
-                        updateRow(i, { fromStep: e.target.value })
+                        setStepBound(i, { fromStep: e.target.value })
                       }
-                      className="h-11"
+                      className={cn('h-11', row.stepsPinned && showPins && PINNED_FIELD)}
                       aria-label={t('quoteUi.plan.firstStepAria', { n: rowNumber(i) })}
                     />
                     <span className="text-muted-foreground">→</span>
@@ -1091,8 +1200,8 @@ function PlanBuilderCard({
                       type="number"
                       min={1}
                       value={row.toStep}
-                      onChange={(e) => updateRow(i, { toStep: e.target.value })}
-                      className="h-11"
+                      onChange={(e) => setStepBound(i, { toStep: e.target.value })}
+                      className={cn('h-11', row.stepsPinned && showPins && PINNED_FIELD)}
                       aria-label={t('quoteUi.plan.lastStepAria', { n: rowNumber(i) })}
                     />
                   </div>
@@ -1316,6 +1425,9 @@ function AdminPlanView({
   const { t, lang } = useT();
   const [cashTarget, setCashTarget] = useState<QuoteInstallment | null>(null);
   const [cardTarget, setCardTarget] = useState<QuoteInstallment | null>(null);
+  // « Saisir un virement », and the receipt of a transfer already paid.
+  const [transferTarget, setTransferTarget] = useState<QuoteInstallment | null>(null);
+  const [receiptTarget, setReceiptTarget] = useState<TransferTarget | null>(null);
   const [editingPlan, setEditingPlan] = useState(false);
   const [now] = useState(() => Date.now());
   // Loaded with the plan so the payment dialogs open with the retenue
@@ -1468,6 +1580,12 @@ function AdminPlanView({
                           <AdminInstallmentActions
                             onRecordCash={() => setCashTarget(inst)}
                             onPayByCard={() => setCardTarget(inst)}
+                            onRecordTransfer={() => setTransferTarget(inst)}
+                          />
+                        ) : null}
+                        {paidTransferOf(inst) ? (
+                          <PaidReceiptButton
+                            onClick={() => setReceiptTarget(paidTransferOf(inst))}
                           />
                         ) : null}
                         {batch?.status === BatchStatus.UNLOCKED ? (
@@ -1541,13 +1659,23 @@ function AdminPlanView({
                       }
                     />
                   </div>
-                  {(isPayable || batch?.status === BatchStatus.UNLOCKED || unlockable) && (
+                  {(isPayable ||
+                    batch?.status === BatchStatus.UNLOCKED ||
+                    unlockable ||
+                    !!paidTransferOf(inst)) && (
                     <div className="mt-4 grid gap-2">
                       {isPayable ? (
                         <AdminInstallmentActions
                           onRecordCash={() => setCashTarget(inst)}
                           onPayByCard={() => setCardTarget(inst)}
+                          onRecordTransfer={() => setTransferTarget(inst)}
                           fullWidth
+                        />
+                      ) : null}
+                      {paidTransferOf(inst) ? (
+                        <PaidReceiptButton
+                          fullWidth
+                          onClick={() => setReceiptTarget(paidTransferOf(inst))}
                         />
                       ) : null}
                       {batch?.status === BatchStatus.UNLOCKED ? (
@@ -1587,17 +1715,67 @@ function AdminPlanView({
         rates={rates}
         onClose={() => setCardTarget(null)}
       />
+      <RecordTransferDialog
+        key={transferTarget ? `transfer-${transferTarget.id}` : 'transfer-closed'}
+        target={transferTarget}
+        quote={quote}
+        rates={rates}
+        onClose={() => setTransferTarget(null)}
+      />
+      {receiptTarget ? (
+        <InstallmentReceiptViewer
+          quote={quote}
+          target={receiptTarget}
+          onClose={() => setReceiptTarget(null)}
+        />
+      ) : null}
     </>
+  );
+}
+
+/**
+ * A paid installment's bank transfer that came with a receipt (a
+ * confirmed declaration, or one an admin recorded): the plan offers its
+ * receipt (private: staff and the owning doctor, GET payments/:id/proof).
+ */
+function paidTransferOf(inst: QuoteInstallment): TransferTarget | null {
+  const transfer = inst.latestTransfer;
+  if (inst.status !== InstallmentStatus.PAID || !transfer) return null;
+  return transfer.state === 'paid' && transfer.hasProof ? { installment: inst, transfer } : null;
+}
+
+function PaidReceiptButton({
+  onClick,
+  fullWidth = false,
+}: {
+  onClick: () => void;
+  fullWidth?: boolean;
+}) {
+  const { t } = useT();
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className={cn('min-h-11 gap-1.5 sm:min-h-10', fullWidth && 'w-full justify-center')}
+      onClick={onClick}
+    >
+      <Eye aria-hidden="true" className="size-4 shrink-0" />
+      {t('transfers.actions.viewReceipt')}
+    </Button>
   );
 }
 
 function AdminInstallmentActions({
   onRecordCash,
   onPayByCard,
+  onRecordTransfer,
   fullWidth = false,
 }: {
   onRecordCash: () => void;
   onPayByCard: () => void;
+  /** « Saisir un virement »: a transfer already seen on the statement. */
+  onRecordTransfer: () => void;
   fullWidth?: boolean;
 }) {
   const { t } = useT();
@@ -1605,7 +1783,7 @@ function AdminInstallmentActions({
     <div
       className={cn(
         'flex flex-wrap justify-end gap-2',
-        fullWidth && 'grid w-full grid-cols-1 sm:grid-cols-2',
+        fullWidth && 'grid w-full grid-cols-1 sm:grid-cols-3',
       )}
     >
       <Button
@@ -1624,6 +1802,15 @@ function AdminInstallmentActions({
       >
         <Wallet className="mr-2 h-4 w-4 shrink-0" />
         {t('quoteUi.adminPlan.recordCash')}
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        className={cn('min-h-11 sm:min-h-10', fullWidth && 'w-full justify-center')}
+        onClick={onRecordTransfer}
+      >
+        <Landmark className="mr-2 h-4 w-4 shrink-0" />
+        {t('transfers.record.action')}
       </Button>
     </div>
   );

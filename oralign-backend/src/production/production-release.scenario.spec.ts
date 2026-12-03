@@ -1,3 +1,4 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   BatchStatus,
   BatchUnlockSource,
@@ -118,6 +119,8 @@ function caseWorld() {
 
   const client = {
     $queryRaw: jest.fn().mockResolvedValue([]),
+    // The admins' digest upsert of a technician's act (appendAdminDigest).
+    $executeRaw: jest.fn().mockResolvedValue(1),
     dentalOrder: { findUnique: jest.fn(() => Promise.resolve(order())) },
     productionEvent: {
       findMany: jest.fn(({ where }: { where: { idempotencyKey?: string } }) =>
@@ -199,7 +202,9 @@ function caseWorld() {
   return {
     client,
     audits,
-    production: new ProductionEventsService(prisma, policy),
+    production: new ProductionEventsService(prisma, policy, {
+      emit: jest.fn(() => true),
+    } as unknown as EventEmitter2),
     sheets: new ProductionSheetService(prisma, policy),
   };
 }

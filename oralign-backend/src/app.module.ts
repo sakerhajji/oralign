@@ -21,6 +21,7 @@ import { StorageModule } from './storage/storage.module';
 import { MailModule } from './mail/mail.module';
 import { PatientModule } from './patients/patient.module';
 import { OrderModule } from './orders/order.module';
+import { DraftRemindersModule } from './orders/draft-reminders/draft-reminders.module';
 import { AlignerDeliveryModule } from './aligner-deliveries/aligner-delivery.module';
 import { TreatmentPlanModule } from './treatment-plans/treatment-plan.module';
 import { PackModule } from './packs/pack.module';
@@ -125,6 +126,8 @@ function buildRedisUrl(): string {
     AppointmentsModule,
     PatientModule,
     OrderModule,
+    // Hourly "continue your draft" reminders (3 and 7 days, 2 per draft).
+    DraftRemindersModule,
     AlignerDeliveryModule,
     TreatmentPlanModule,
     QuotationModule,

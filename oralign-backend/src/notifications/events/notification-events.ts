@@ -20,7 +20,12 @@
  * bus. An in-process event dies with its process, and those must survive
  * a crash, wait out a grace delay and be retried: they go through the
  * ProductionNotice outbox (src/production/notifications), whose
- * dispatcher calls NotificationsService directly.
+ * dispatcher calls NotificationsService directly. The ADMINS' bell rows
+ * about a technician's acts (production.actDeclared / actCancelled) DO
+ * ride this bus: a row lost on a crash between the commit and the
+ * listener is acceptable, the journal stays the source of truth and the
+ * admins' grouped e-mail is a durable outbox of its own
+ * (ProductionAdminDigest).
  */
 
 import type {
@@ -28,6 +33,8 @@ import type {
   BatchUnlockSource,
   OrderType,
   PaymentMethod,
+  ProductionArch,
+  ProductionEventType,
   SupplementalCoverageStatus,
   UserRole,
 } from '@prisma/client';
@@ -129,6 +136,20 @@ export const NotificationEvents = {
   BatchUnlocked: 'batch.unlocked',
   BatchDelivered: 'batch.delivered',
   /**
+   * A TECHNICIAN declared a production act (one declaration = 1-2 rows),
+   * emitted after the commit by ProductionEventsService. Admins: in-app
+   * production_act_declared. Their e-mail is NOT this event: it is the
+   * grouped ProductionAdminDigest outbox (durable, 10-minute window).
+   * Admin-declared acts emit nothing. Payload: ProductionActEvent.
+   */
+  ProductionActDeclared: 'production.actDeclared',
+  /**
+   * A TECHNICIAN cancelled rows of one of her declarations (after commit).
+   * Admins: in-app production_act_cancelled; no e-mail. An admin's cancel
+   * emits nothing. Payload: ProductionActEvent (+ cancelledAt).
+   */
+  ProductionActCancelled: 'production.actCancelled',
+  /**
    * The inactivity sweep warned a doctor (30 or 7 days before his account
    * turns dormant). E-mail + in-app account_inactivity_warning, FR/EN.
    * Payload: AccountActivityNoticeEvent (kind warning_30d | warning_7d).
@@ -147,6 +168,14 @@ export const NotificationEvents = {
    * reactivated).
    */
   AccountReactivated: 'account.reactivated',
+  /**
+   * The draft-reminders sweep counted a reminder on a draft left untouched
+   * (3 days, then 7 days; at most 2 per draft), after its guarded UPDATE
+   * committed. Doctor: e-mail + in-app order_draft_reminder, FR/EN, with
+   * the link that reopens the draft. Its own listener
+   * (orders/draft-reminders). Payload: OrderDraftReminderEvent.
+   */
+  OrderDraftReminder: 'order.draftReminder',
   /**
    * A user's identity or clinic changed (UserService.update, the avatar
    * upload, the clinic profile writes). DentistProfileService drops its
@@ -401,6 +430,25 @@ export interface BatchUnlockedEvent extends BatchEvent {
   actorId?: string | null;
 }
 
+/** ProductionActDeclared / ProductionActCancelled (src/production). */
+export interface ProductionActEvent {
+  orderId: string;
+  declarationId: string;
+  /** The rows the declaration wrote, or the rows THIS cancel request cancelled; upper arch first. */
+  eventIds: string[];
+  act: ProductionEventType;
+  arches: ProductionArch[];
+  stepFrom: number;
+  stepTo: number;
+  /** When the act happened (ISO 8601; printed on the Tunis clock). */
+  performedAt: string;
+  technicianId: string;
+  /** createdByName snapshot; null when the account name could not be read. */
+  technicianName: string | null;
+  /** Cancel only (ISO 8601). */
+  cancelledAt?: string;
+}
+
 /**
  * AccountInactivityWarning / AccountDeactivated / AccountReactivated
  * (users/activity). Emitted after the AccountActivityEvent row commits.
@@ -425,6 +473,34 @@ export interface AccountActivityNoticeEvent {
   actorId?: string | null;
   actorName?: string | null;
   reason?: string | null;
+}
+
+/**
+ * OrderDraftReminder (orders/draft-reminders). (orderId, reminderNumber)
+ * is the reminder's identity: the sweep's guarded UPDATE emits it once.
+ */
+export interface OrderDraftReminderEvent {
+  orderId: string;
+  orderCode: string;
+  /** initial, or the supplemental request kind. */
+  orderType: OrderType;
+  /** 1 (3 days untouched) or 2 (7 days untouched, the last one). */
+  reminderNumber: number;
+  /** No reminder follows this one. */
+  isLast: boolean;
+  doctorId: string;
+  fullName: string;
+  /** Delivery address of the e-mail (User.email); may be blank. */
+  email: string;
+  /** 'fr' | 'en': language of the e-mail and the in-app row. */
+  preferredLanguage: string;
+  patientName: string;
+  /** The draft's last change (ISO 8601; printed as a Tunis calendar day). */
+  lastActivityAt: string;
+  /** Dashboard path that reopens the draft (no origin). */
+  continuePath: string;
+  /** When the sweep counted it (ISO 8601). */
+  remindedAt: string;
 }
 
 /** UserProfileChanged: drop the cached identity of this user. */

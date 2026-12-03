@@ -35,15 +35,27 @@ export function displaySource(entry: EntryLike): OrderHistoryEntry['source'] {
   return entry.source;
 }
 
+/** The confirmations an admin may have recorded himself (« Saisir un virement »). */
+const ADMIN_RECORDABLE_ACTIONS: ReadonlySet<string> = new Set([
+  'payment_confirmed',
+  'treatment_fee_confirmed',
+]);
+
 /**
  * The dictionary key of an entry's action: a journaled batch unlock says
  * what released it (`batch_unlocked_payment`, `_installment_cancelled`,
  * `_manual`); an older derived one has no source and keeps the plain key.
+ * A transfer an admin recorded (source admin_recorded) reads as recorded,
+ * not as a declaration confirmed (`payment_confirmed_admin_recorded`,
+ * `treatment_fee_confirmed_admin_recorded`).
  */
 export function actionKeyOf(entry: EntryLike): string {
   const source = entry.metadata?.source;
   if (entry.action === 'batch_unlocked' && typeof source === 'string' && /^[a-z_]+$/.test(source)) {
     return `batch_unlocked_${source}`;
+  }
+  if (ADMIN_RECORDABLE_ACTIONS.has(entry.action) && source === 'admin_recorded') {
+    return `${entry.action}_admin_recorded`;
   }
   return entry.action;
 }

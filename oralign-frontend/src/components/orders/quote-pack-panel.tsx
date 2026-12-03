@@ -1085,7 +1085,6 @@ function PlanBuilderCard({
                   <TableCell className="text-right">
                     <Input
                       type="number"
-                      inputMode="decimal"
                       step="0.001"
                       min={0.001}
                       value={row.amount}
@@ -1193,7 +1192,6 @@ function PlanBuilderCard({
                   <Input
                     id={`plan-amount-${i}`}
                     type="number"
-                    inputMode="decimal"
                     step="0.001"
                     min={0.001}
                     value={row.amount}
@@ -1351,7 +1349,9 @@ function PlanBuilderCard({
               </Button>
             ) : null}
             {/* With unsaved quote edits the quote's own save leads: this
-                one steps back, and waits for it when the total changed. */}
+                one steps back, and waits for it when the total changed.
+                Saving the plan reloads the quote, which would silently drop
+                an unsaved delivery fee or discount: the quote goes first. */}
             <Button
               variant={quoteDirty ? 'outline' : 'default'}
               onClick={submit}

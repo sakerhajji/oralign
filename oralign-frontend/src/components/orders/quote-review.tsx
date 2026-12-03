@@ -636,7 +636,17 @@ function AdminLayout({
 
   return (
     <div>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+      <div
+        className={cn(
+          'grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start',
+          // The phone SummaryBar (sticky, next sibling) covers the bottom
+          // ~65 px of the screen (~91 px with the iPhone safe area): keep a
+          // Tab-focused control above it. The bar is outside this grid, so
+          // focusing its own button does not make the page jump.
+          barAction &&
+            'max-md:[&_:is(a,button,input,select,summary,textarea,[tabindex])]:scroll-mb-24',
+        )}
+      >
         <div className="min-w-0 space-y-4">
           <QuotePackPanel
             quote={quote}

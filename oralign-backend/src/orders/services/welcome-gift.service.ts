@@ -16,6 +16,12 @@ import {
 } from '../dto/welcome-gift.dto';
 import { OrderAuditService } from './order-audit.service';
 import { isInitialOrder } from '../order-kind';
+import {
+  addTax,
+  addTaxPerComponent,
+  toAmount,
+  tvaRate3,
+} from '../../common/billing/tax-split';
 
 /** OrderAuditLog action written when the gift lands on an order. */
 export const WELCOME_GIFT_AUDIT_ACTION = 'welcome_gift_applied';
@@ -37,7 +43,12 @@ const SUBMITTED_ONCE: Prisma.DentalOrderWhereInput[] = [
   { status: { not: OrderStatus.draft } },
 ];
 
-/** What the gift waives on one order, frozen at the moment it is applied. */
+/**
+ * What the gift waives on one order, frozen at the moment it is applied:
+ * TTC, i.e. what the doctor would have paid (the HT fee and CBCT, each
+ * with the TVA of the day on top; gifts applied while prices were TTC
+ * stored the TTC too, so the columns keep one meaning).
+ */
 type Waiver = {
   treatmentFee: Prisma.Decimal;
   cbctFee: Prisma.Decimal;
@@ -48,6 +59,7 @@ type Waiver = {
 /** The settings columns a waiver is priced from. */
 type WaiverSettings = {
   defaultTreatmentFee: Prisma.Decimal;
+  defaultTvaRate: number | null;
   defaultCurrency: string | null;
 };
 
@@ -96,6 +108,7 @@ export class WelcomeGiftService {
         select: {
           welcomeGiftEnabled: true,
           defaultTreatmentFee: true,
+          defaultTvaRate: true,
           defaultCurrency: true,
           cbctSupplementEnabled: true,
           cbctSupplementFee: true,
@@ -124,6 +137,10 @@ export class WelcomeGiftService {
       Boolean(settings?.cbctSupplementEnabled) && supplement.gt(0);
     const cbctFee = cbctOffered ? supplement : new Prisma.Decimal(0);
     const total = treatmentFee.add(cbctFee);
+    // The settings prices are HT: what the doctor would pay is each one
+    // with the TVA added on top (per component, as the fee is charged).
+    const tvaRate = tvaRate3(settings?.defaultTvaRate ?? 19);
+    const taxed = addTaxPerComponent([treatmentFee, cbctFee], tvaRate);
     // A missing user row never qualifies (applyOnSubmit refuses it too).
     const unmarked = doctor !== null && doctor.welcomeGiftUsedAt === null;
 
@@ -136,6 +153,10 @@ export class WelcomeGiftService {
       cbctFee: cbctFee.toNumber(),
       cbctOffered,
       total: total.toNumber(),
+      tvaRate: tvaRate.toNumber(),
+      treatmentFeeTtc: toAmount(taxed.lines[0].ttc),
+      cbctFeeTtc: toAmount(taxed.lines[1].ttc),
+      totalTtc: toAmount(taxed.ttc),
       giftOrderId: giftOrder?.id ?? null,
     };
   }
@@ -313,6 +334,7 @@ export class WelcomeGiftService {
       select: {
         welcomeGiftEnabled: true,
         defaultTreatmentFee: true,
+        defaultTvaRate: true,
         defaultCurrency: true,
       },
     });
@@ -337,14 +359,17 @@ export class WelcomeGiftService {
 
   /**
    * What the gift waives: the LIVE treatment fee plus the given CBCT
-   * snapshot (null = no CBCT charge), in the settings currency.
+   * snapshot (null = no CBCT charge), both HT, each with the company TVA
+   * added on top (the fee's due, treatmentFeeDue), in the settings
+   * currency.
    */
   private static priceWaiver(
     settings: WaiverSettings,
     cbctSnapshot: Prisma.Decimal | null,
   ): Waiver {
-    const treatmentFee = new Prisma.Decimal(settings.defaultTreatmentFee);
-    const cbctFee = new Prisma.Decimal(cbctSnapshot ?? 0);
+    const tvaRate = tvaRate3(settings.defaultTvaRate ?? 19);
+    const treatmentFee = addTax(settings.defaultTreatmentFee, tvaRate).ttc;
+    const cbctFee = addTax(cbctSnapshot ?? 0, tvaRate).ttc;
     return {
       treatmentFee,
       cbctFee,

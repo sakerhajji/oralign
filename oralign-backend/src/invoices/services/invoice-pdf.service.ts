@@ -14,6 +14,10 @@ import { CompanyBillingSettingsService } from '../../quotations/services/company
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotFoundException } from '../../common/exceptions/app.exception';
 import {
+  cbctTtcOfFee,
+  readHtPricingSince,
+} from '../../payments/services/payment-rules';
+import {
   resolveTvaRate,
   splitInclusive,
   toAmount,
@@ -796,6 +800,7 @@ export class InvoicePdfService implements OnModuleDestroy {
         treatmentFeePaymentMethod: true,
         treatmentFeePaymentStatus: true,
         treatmentFeePaidAt: true,
+        treatmentFeeDeclaredAt: true,
         treatmentFeeInvoiceNumber: true,
         cbctFeeAmount: true,
         cbctFeeCurrency: true,
@@ -837,6 +842,7 @@ export class InvoicePdfService implements OnModuleDestroy {
 
     const settings = await this.settingsService.requireActive();
     const finalLanguage: InvoiceLanguage = language ?? 'fr';
+    const tvaRate = resolveTvaRate(null, settings.defaultTvaRate);
 
     const payment: InvoicePaymentView = {
       id: order.id,
@@ -864,9 +870,9 @@ export class InvoicePdfService implements OnModuleDestroy {
         // time (follows defaultCurrency); fall back to TND for orders
         // without one — same value the fee has always been billed in.
         currency: order.cbctFeeCurrency ?? 'TND',
-        // The fee is priced TTC like everything else (owner decision,
-        // 2026-11-19): the company rate, split backwards.
-        tvaRate: resolveTvaRate(null, settings.defaultTvaRate),
+        // The settled fee is TTC (HT + TVA since 2026-12-04): the company
+        // rate, split backwards.
+        tvaRate,
         totalTtc: this.toNumber(order.treatmentFeeAmount),
         packName: null,
         companySnapshot: null,
@@ -881,11 +887,19 @@ export class InvoicePdfService implements OnModuleDestroy {
       settings,
       language: finalLanguage,
       numberFallbackPrefix: 'TF',
-      // Decimal → Number at the payload boundary, same treatment as
-      // `totalTtc` above; null when the order never carried a CBCT fee.
+      // The CBCT share of the settled fee, TTC (its HT snapshot plus TVA
+      // on a fee priced since 2026-12-04), Decimal → Number at the payload
+      // boundary; null when the order never carried a CBCT fee.
       cbctFeeAmount:
         order.cbctFeeAmount !== null
-          ? this.toNumber(order.cbctFeeAmount)
+          ? this.toNumber(
+              cbctTtcOfFee(
+                order.cbctFeeAmount,
+                tvaRate,
+                order.treatmentFeeDeclaredAt ?? order.treatmentFeePaidAt,
+                await readHtPricingSince(this.prisma),
+              ),
+            )
           : null,
     };
   }

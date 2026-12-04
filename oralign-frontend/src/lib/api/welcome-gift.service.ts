@@ -40,8 +40,14 @@ export interface WelcomeGiftStatus {
   treatmentFee: number;
   cbctFee: number;
   cbctOffered: boolean;
-  /** treatmentFee + cbctFee — the "value" the banner shows. */
+  /** treatmentFee + cbctFee, HT (prices are HT since 2026-12-04). */
   total: number;
+  /** The company TVA rate the TTC figures below use. */
+  tvaRate?: number;
+  /** Each HT amount with its TVA (per component, half-up), and their sum. */
+  treatmentFeeTtc?: number;
+  cbctFeeTtc?: number;
+  totalTtc?: number;
   /** The order that consumed the gift, if any. */
   giftOrderId: string | null;
 }

@@ -152,3 +152,51 @@ describe('QuotationPdfService.renderHtml — TTC devis', () => {
     expect(page).not.toContain('Prix TTC.');
   });
 });
+
+describe('QuotationPdfService.renderHtml — HT devis (pricesIncludeTax false)', () => {
+  /** 1 690 HT + 19 % = 2 011.100 TTC, priced since 2026-12-04. */
+  const htQuote = (overrides: Partial<Quotation> = {}) =>
+    quote({
+      treatmentFees: 1690,
+      subTotalHt: 1690,
+      tvaRate: 19,
+      tvaAmount: 321.1,
+      totalTtc: 2011.1,
+      totalPrice: new Prisma.Decimal('2011.100'),
+      pricesIncludeTax: false,
+      ...overrides,
+    });
+
+  it('prints HT line amounts, Sous-total HT / TVA / Total TTC and the HT note', () => {
+    const page = text(service.renderHtml(htQuote(), { stampDuty: 1 }));
+
+    expect(page).toContain('Montant HT');
+    expect(page).not.toContain('Montant TTC');
+    expect(page).toContain('Total HT 1 690,000 TND');
+    expect(page).toContain('TVA (19 %) 321,100 TND');
+    expect(page).toContain('Total TTC 2 011,100 TND');
+    expect(page).toContain(
+      'Prix HT : TVA 19 % ajoutée. Droit de timbre (1,000 TND) ajouté à chaque paiement : une facture par paiement.',
+    );
+    expect(page).not.toContain('Prix TTC (TVA incluse)');
+  });
+
+  it('says it in English and Arabic, with a 3-decimal rate', () => {
+    const en = text(
+      service.renderHtml(
+        htQuote({ language: DevisLanguage.en, tvaRate: 7.5 }),
+        { stampDuty: null },
+      ),
+    );
+    expect(en).toContain('Amount excl. TVA');
+    expect(en).toContain('Prices excl. TVA: 7,5 % TVA added.');
+
+    const ar = text(
+      service.renderHtml(htQuote({ language: DevisLanguage.ar }), {
+        stampDuty: 1,
+      }),
+    );
+    expect(ar).toContain('المبلغ دون الضريبة');
+    expect(ar).toContain('الأسعار دون احتساب الضريبة');
+  });
+});

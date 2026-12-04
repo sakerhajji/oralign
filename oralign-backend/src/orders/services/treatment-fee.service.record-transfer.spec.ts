@@ -169,7 +169,9 @@ function setup(
     user: tx.user,
     companyBillingSettings: {
       findFirst: jest.fn().mockResolvedValue({
+        // HT, like the CBCT snapshot: each gets this TVA on top.
         defaultTreatmentFee: d('300.000'),
+        defaultTvaRate: 19,
         withholdingRate: d('1'),
         stampDuty: d('1'),
         withholdingEnabled: true,
@@ -268,8 +270,9 @@ describe('TreatmentFeeService.recordTreatmentFeeTransfer', () => {
       treatmentFeeDeclarationKey: KEY,
       treatmentFeeWithholdingAmount: null,
     });
+    // (300 + 50 HT) + 19 % TVA = 416.5 due; + 1 stamp = 417.5.
     expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
-      '351.000',
+      '417.500',
     );
     expect(audits).toHaveLength(1);
     const entry = audits[0];
@@ -520,10 +523,11 @@ describe('TreatmentFeeService.recordTreatmentFeeTransfer', () => {
     });
     const withheld = order.treatmentFeeWithholdingAmount as Prisma.Decimal;
     expect(withheld).not.toBeNull();
-    expect(withheld.greaterThan(0)).toBe(true);
-    expect(
-      (order.treatmentFeeAmount as Prisma.Decimal).lessThan(d('351.000')),
-    ).toBe(true);
+    // 1 % of the 416.5 TTC due: 4.165; 417.5 - 4.165 = 413.335 cash.
+    expect(withheld.toFixed(3)).toBe('4.165');
+    expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
+      '413.335',
+    );
   });
 
   it('a repeat with the same Idempotency-Key answers the order: nothing written twice, nothing emitted', async () => {

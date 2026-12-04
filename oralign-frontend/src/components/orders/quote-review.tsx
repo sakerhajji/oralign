@@ -42,9 +42,12 @@ import { cn } from '@/lib/utils';
 import { formatTimestampDay } from '@/lib/utils/calendar-date';
 import { formatAmount, formatPrice } from '@/lib/utils/currency';
 import {
+  isHtPricedQuote,
+  previewExclusiveSplit,
   previewInclusiveSplit,
   previewPercentOf,
   previewPlanStamps,
+  quoteNewTtc,
 } from '@/lib/billing/tax-split';
 import { useT } from '@/lib/i18n/lang-context';
 import { quotationsService } from '@/lib/api/quotations.service';
@@ -452,9 +455,18 @@ interface QuoteFigures {
   rate: number;
 }
 
+/** The TVA rate an edit of the quote's money is priced at. */
+const editRate = (quote: Quotation, defaultTvaRate: number): number => {
+  const savedRate = toAmount(quote.tvaRate);
+  return savedRate > 0 ? savedRate : defaultTvaRate;
+};
+
 /**
  * The split the summary shows: the stored one, or, while the total is
- * being edited, the same split previewed on the new total.
+ * being edited, the same split previewed on the new total. `newTotal` is
+ * the net in the quote's own basis: HT on an HT-priced quote (TVA added
+ * on top, as the server prices it since 2026-12-04), TTC on a legacy one
+ * (HT and TVA split back out of it).
  */
 function quoteFigures(
   quote: Quotation,
@@ -470,7 +482,11 @@ function quoteFigures(
   if (!totalDirty) {
     return { ht: savedHt, tva: savedTva, stamp: savedStamp, ttc: savedTtc, rate: savedRate };
   }
-  const rate = savedRate > 0 ? savedRate : defaultTvaRate;
+  const rate = editRate(quote, defaultTvaRate);
+  if (isHtPricedQuote(quote)) {
+    const forward = previewExclusiveSplit(newTotal, rate);
+    return { ht: forward.ht, tva: forward.tva, stamp: 0, ttc: forward.ttc, rate };
+  }
   const split = previewInclusiveSplit(newTotal, rate, savedStamp);
   return { ht: split.ht, tva: split.tva, stamp: split.stamp, ttc: split.total, rate };
 }
@@ -562,20 +578,26 @@ function AdminLayout({
         form.notes !== (quote.notes ?? '') ||
         form.adminMessage !== (quote.adminMessage ?? '')));
 
-  // Settled so far (cash + retenue). The new total may not go below it.
+  // Settled so far (cash + retenue, i.e. TTC). The new total may not go
+  // below it: compared TTC with TTC (an HT quote's net gets its TVA).
   const received = toAmount(quote.receivedAmount ?? quote.paidAmount);
   const newTotal = Math.max(
     0,
     quote.treatmentFees + form.deliveryFees - form.discountAmount,
   );
-  const belowPaid = hasPack && received > 0 && minusMoney(newTotal, received) < 0;
+  const newTtc = quoteNewTtc(
+    { pricesIncludeTax: quote.pricesIncludeTax, tvaRate: editRate(quote, defaultTvaRate) },
+    newTotal,
+  );
+  const belowPaid = hasPack && received > 0 && minusMoney(newTtc, received) < 0;
 
   const saveDraft = async () => {
     if (!dirty) return;
     // The inline warning explains it; the server would refuse it anyway.
     if (belowPaid) throw new Error('QUOTE_TOTAL_BELOW_PAID');
     // Only what the admin changed travels. Money above all: the server
-    // recomputes the totals (fees read TTC) from the money fields it
+    // recomputes the totals (fees read HT on an HT-priced quote, TTC on a
+    // legacy one) from the money fields it
     // receives, so a quote priced the older way (HT + TVA, fabrication
     // fees) keeps its figures when only its notes or language change.
     // When money does travel, every fee but the two edited here is the
@@ -816,7 +838,13 @@ function AdjustmentsStep({
       step={2}
       title={t('quoteEditor.adjustStep')}
       optionalLabel={t('quoteEditor.optional')}
-      description={hasPack ? t('quoteEditor.adjustStepDesc') : t('quoteEditor.needsPack')}
+      description={
+        !hasPack
+          ? t('quoteEditor.needsPack')
+          : isHtPricedQuote(quote)
+            ? t('taxBasis.quote.adjustStepDesc')
+            : t('quoteEditor.adjustStepDesc')
+      }
       done={
         hasPack && !totalDirty && (quote.deliveryFees > 0 || quote.discountAmount > 0)
       }
@@ -1048,8 +1076,13 @@ function QuoteSummary({
 
   const money = (amount: number) => formatPrice(amount, quote.currency);
   const arch = quote.archType ?? ArchType.TWO_ARCHES;
+  // An HT-priced quote says so on its HT lines (pack, delivery, remise).
+  const htQuote = isHtPricedQuote(quote);
+  const htLabel = (label: string) => (htQuote ? t('taxBasis.htLabel', { label }) : label);
   const packLine = hasPack
-    ? `${quote.pack ? packName(quote.pack, lang) : (quote.packName ?? '')} · ${archLabel(arch, t)}`
+    ? htLabel(
+        `${quote.pack ? packName(quote.pack, lang) : (quote.packName ?? '')} · ${archLabel(arch, t)}`,
+      )
     : t('quoteEditor.noPack');
 
   // Every payment of the plan gets its own facture, so one droit de timbre
@@ -1144,12 +1177,15 @@ function QuoteSummary({
         <dl className="space-y-2 border-t p-5 text-sm">
           <SummaryRow label={packLine} value={hasPack ? money(quote.treatmentFees) : '—'} />
           {form.deliveryFees > 0 ? (
-            <SummaryRow label={t('quoteEditor.deliveryFees')} value={money(form.deliveryFees)} />
+            <SummaryRow
+              label={htLabel(t('quoteEditor.deliveryFees'))}
+              value={money(form.deliveryFees)}
+            />
           ) : null}
           {form.discountAmount > 0 ? (
             <SummaryRow
               label={discountLabel(
-                t('quoteEditor.discount'),
+                htLabel(t('quoteEditor.discount')),
                 form.discountMode,
                 form.discountPercent,
                 lang,
@@ -1196,6 +1232,7 @@ function QuoteSummary({
                 ) : null}
                 <PriceIncludesTaxNote
                   className="mt-1"
+                  basis={htQuote ? 'ht' : 'ttc'}
                   tvaRate={figures.rate > 0 ? figures.rate : defaultTvaRate}
                   stamp={stampDuty}
                   currency={quote.currency}

@@ -19,6 +19,11 @@ import type { InvoiceMailService } from './invoice-mail.service';
 const D = (v: string | number) => new Prisma.Decimal(v);
 // Settled weeks before the facture is generated: the two dates must differ.
 const PAID_AT = new Date('2026-09-10T10:00:00.000Z');
+/**
+ * When prices became HT (the 'priceBasis' settings-history row). The legacy
+ * fixtures below were priced before it: their CBCT snapshot is TTC.
+ */
+const HT_SINCE = new Date('2026-12-04T08:00:00.000Z');
 
 const SETTINGS = {
   defaultTvaRate: 19,
@@ -115,9 +120,16 @@ function makeService(
     payment?: Record<string, unknown> | null;
     order?: Record<string, unknown> | null;
     cardPayment?: Record<string, unknown> | null;
+    htSince?: Date | null;
   } = {},
 ) {
+  const htSince = rows.htSince === undefined ? HT_SINCE : rows.htSince;
   const prisma = {
+    billingSettingsAuditLog: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(htSince ? { createdAt: htSince } : null),
+    },
     invoice: {
       findUnique: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
@@ -620,6 +632,53 @@ describe('InvoiceAutoService — treatment fee (+ CBCT)', () => {
       netPayable: 351,
     });
     expect(data.lines.create).toEqual([
+      expect.objectContaining({ unitPriceTtc: 300, lineHt: 252.101 }),
+      expect.objectContaining({ unitPriceTtc: 50, lineHt: 42.017 }),
+    ]);
+  });
+
+  it('an HT fee (priced since the switch): 300 + 50 HT @ 19 % -> lines 357 and 59.5 TTC, each back to its exact HT', async () => {
+    const { service, prisma } = makeService({
+      order: feeOrder({
+        // Due 357 + 59.5 = 416.5 TTC; + 1 stamp = 417.5 cash, no retenue.
+        treatmentFeeAmount: D('417.500'),
+        treatmentFeeWithholdingAmount: null,
+        treatmentFeeWithholdingRate: null,
+        treatmentFeeStampAmount: D('1.000'),
+        treatmentFeePaidAt: new Date('2026-12-05T09:00:00.000Z'),
+        cbctFeeAmount: D('50.000'),
+      }),
+    });
+    await service.generateForTreatmentFee('o-1');
+    const data = createdData(prisma);
+    expect(data).toMatchObject({
+      subTotalHt: 350,
+      tvaAmount: 66.5,
+      stampDuty: 1,
+      totalTtc: 417.5,
+      netPayable: 417.5,
+    });
+    expect(data.lines.create).toEqual([
+      expect.objectContaining({ unitPriceTtc: 357, lineHt: 300 }),
+      expect.objectContaining({ unitPriceTtc: 59.5, lineHt: 50 }),
+    ]);
+  });
+
+  it('a transfer declared before the switch and confirmed after keeps its TTC CBCT line', async () => {
+    const { service, prisma } = makeService({
+      order: feeOrder({
+        treatmentFeeAmount: D('351.000'),
+        treatmentFeeWithholdingAmount: null,
+        treatmentFeeWithholdingRate: null,
+        treatmentFeeStampAmount: D('1.000'),
+        treatmentFeePaymentMethod: PaymentMethod.bank_transfer,
+        treatmentFeeDeclaredAt: new Date('2026-12-02T09:00:00.000Z'),
+        treatmentFeePaidAt: new Date('2026-12-05T09:00:00.000Z'),
+        cbctFeeAmount: D('50.000'),
+      }),
+    });
+    await service.generateForTreatmentFee('o-1');
+    expect(createdData(prisma).lines.create).toEqual([
       expect.objectContaining({ unitPriceTtc: 300, lineHt: 252.101 }),
       expect.objectContaining({ unitPriceTtc: 50, lineHt: 42.017 }),
     ]);

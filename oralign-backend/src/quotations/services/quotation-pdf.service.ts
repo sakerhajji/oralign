@@ -522,10 +522,22 @@ export class QuotationPdfService implements OnModuleDestroy {
     const logo = this.resolveImageDataUrl(
       company.companyLogoPath as string | null | undefined,
     );
-    const ttcPriced = this.isTtcPriced(quote);
+    const basis = this.priceBasis(quote);
     const rows = this.buildLineItems(quote, labels);
-    const totals = this.buildTotals(quote, labels, ttcPriced, options);
-    const taxNote = ttcPriced ? this.taxNote(quote, labels, options) : '';
+    const totals = this.buildTotals(
+      quote,
+      labels,
+      basis !== 'legacy_ht',
+      options,
+    );
+    const taxNote =
+      basis === 'legacy_ht' ? '' : this.taxNote(quote, labels, options, basis);
+    const amountHeader =
+      basis === 'ttc'
+        ? labels.amountTtc
+        : basis === 'ht'
+          ? labels.amountHt
+          : labels.amount;
     const legal = this.resolveSnapshotTranslation(
       company,
       'legalTextTranslations',
@@ -843,7 +855,7 @@ export class QuotationPdfService implements OnModuleDestroy {
           <thead>
             <tr>
               <th class="desc">${this.html(labels.description)}</th>
-              <th class="amount">${this.html(ttcPriced ? labels.amountTtc : labels.amount)}</th>
+              <th class="amount">${this.html(amountHeader)}</th>
             </tr>
           </thead>
           <tbody>
@@ -952,17 +964,37 @@ export class QuotationPdfService implements OnModuleDestroy {
   }
 
   /**
-   * "Prix TTC (TVA incluse). Droit de timbre (1,000 TND) ajouté à chaque
-   * paiement : une facture par paiement." (owner decision 2026-11-20).
+   * How the devis lines were typed: 'ht' (pricesIncludeTax false, every
+   * devis since 2026-12-04: TVA added on top), 'ttc' (legacy, TVA inside)
+   * or 'legacy_ht' (an old packless devis computed forward from HT fees,
+   * printed in its original layout, without a tax note).
+   */
+  private priceBasis(quote: Quotation): 'ht' | 'ttc' | 'legacy_ht' {
+    if (quote.pricesIncludeTax === false) return 'ht';
+    return this.isTtcPriced(quote) ? 'ttc' : 'legacy_ht';
+  }
+
+  /**
+   * "Prix TTC (TVA incluse)." on a legacy TTC devis, "Prix HT : TVA 19 %
+   * ajoutée." on an HT one, then "Droit de timbre (1,000 TND) ajouté à
+   * chaque paiement : une facture par paiement." (owner decision
+   * 2026-11-20).
    */
   private taxNote(
     quote: Quotation,
     labels: ReturnType<typeof getQuotationLabels>,
     options: RenderOptions,
+    basis: 'ht' | 'ttc' = 'ttc',
   ): string {
+    const priceNote =
+      basis === 'ht'
+        ? labels.pricesExcludeTax(
+            this.formatRate(this.toNumber(quote.tvaRate), quote.language),
+          )
+        : labels.pricesIncludeTax;
     const stamp = options.stampDuty;
-    if (stamp === null || !(stamp > 0)) return labels.pricesIncludeTax;
-    return `${labels.pricesIncludeTax} ${labels.stampPerPayment(
+    if (stamp === null || !(stamp > 0)) return priceNote;
+    return `${priceNote} ${labels.stampPerPayment(
       this.formatMoney(stamp, quote.currency, quote.language),
     )}`;
   }
@@ -978,14 +1010,15 @@ export class QuotationPdfService implements OnModuleDestroy {
   private buildTotals(
     quote: Quotation,
     labels: ReturnType<typeof getQuotationLabels>,
-    ttcPriced: boolean,
+    alwaysShowTva: boolean,
     options: RenderOptions = { stampDuty: null },
   ): TotalLine[] {
     const tvaRate = this.toNumber(quote.tvaRate);
-    // A TTC-priced devis always states the TVA inside its total; the
-    // legacy HT layout only printed it when there was one.
+    // A TTC-priced devis always states the TVA inside its total, an HT one
+    // the TVA added on top; the legacy HT layout only printed it when
+    // there was one.
     const showTva =
-      ttcPriced || tvaRate > 0 || this.toNumber(quote.tvaAmount) > 0;
+      alwaysShowTva || tvaRate > 0 || this.toNumber(quote.tvaAmount) > 0;
     const lines: TotalLine[] = [
       {
         label: labels.subtotalHt,
@@ -1324,7 +1357,7 @@ export class QuotationPdfService implements OnModuleDestroy {
   /** 19 → "19", 7.5 → "7,5": a rate needs no trailing zeros. */
   private formatRate(rate: number, language: DevisLanguage): string {
     const locale = language === DevisLanguage.ar ? 'ar-TN' : 'fr-FR';
-    return rate.toLocaleString(locale, { maximumFractionDigits: 2 });
+    return rate.toLocaleString(locale, { maximumFractionDigits: 3 });
   }
 
   private formatDate(date: Date, language: DevisLanguage): string {

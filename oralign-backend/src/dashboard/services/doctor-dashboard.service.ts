@@ -657,13 +657,14 @@ export class DoctorDashboardService {
 
   /**
    * The practitioner's pack catalogue: the active packs, in the order set
-   * by the admin, with their TTC price per arch (null when not offered),
+   * by the admin, with their HT price per arch (null when not offered) and
+   * its TTC at the company TVA rate,
    * limits, validity and localized texts. Read-only: the pack of a case is
    * the one an admin attaches to its quote. `isCurrent` marks the pack of
    * the doctor's latest paid quote.
    */
   async listAvailablePacks(doctorId: string): Promise<AvailablePackDto[]> {
-    const [packs, current] = await Promise.all([
+    const [packs, current, settings] = await Promise.all([
       this.prisma.pack.findMany({
         where: { deletedAt: null, isActive: true },
         orderBy: PACK_DISPLAY_ORDER,
@@ -679,7 +680,16 @@ export class DoctorDashboardService {
         orderBy: { sentAt: 'desc' },
         select: { packId: true },
       }),
+      this.prisma.companyBillingSettings.findFirst({
+        where: { isActive: true },
+        orderBy: { updatedAt: 'desc' },
+        select: { defaultTvaRate: true },
+      }),
     ]);
-    return packs.map((pack) => toAvailablePack(pack, current?.packId ?? null));
+    // No settings row: the schema default rate (19 %).
+    const tvaRate = settings?.defaultTvaRate ?? 19;
+    return packs.map((pack) =>
+      toAvailablePack(pack, current?.packId ?? null, tvaRate),
+    );
   }
 }

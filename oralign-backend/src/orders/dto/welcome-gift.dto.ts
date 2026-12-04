@@ -43,9 +43,32 @@ export class WelcomeGiftStatusDto {
 
   @ApiProperty({
     example: 350,
-    description: 'treatmentFee + cbctFee — the value shown in the banner.',
+    description:
+      'treatmentFee + cbctFee, HT (settings prices are HT since 2026-12-04).',
   })
   total!: number;
+
+  @ApiProperty({ example: 19, description: 'Live company TVA rate (%).' })
+  tvaRate!: number;
+
+  @ApiProperty({
+    example: 357,
+    description: 'treatmentFee with the TVA added on top (TTC).',
+  })
+  treatmentFeeTtc!: number;
+
+  @ApiProperty({
+    example: 59.5,
+    description: 'cbctFee with the TVA added on top (TTC), 0 when none.',
+  })
+  cbctFeeTtc!: number;
+
+  @ApiProperty({
+    example: 416.5,
+    description:
+      'treatmentFeeTtc + cbctFeeTtc: what the gift saves the doctor (TTC).',
+  })
+  totalTtc!: number;
 
   @ApiProperty({
     type: String,

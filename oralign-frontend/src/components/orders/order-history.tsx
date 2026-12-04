@@ -411,6 +411,10 @@ function labelOf(prefix: string, value: unknown, t: Translate): string | null {
 }
 
 function fieldLabel(field: string, t: Translate) {
+  // The quote money fields: neutral labels (legacy TTC and HT quotes).
+  const neutralKey = `taxBasis.historyFields.${field}`;
+  const neutral = t(neutralKey);
+  if (neutral !== neutralKey) return neutral;
   const key = `orderDetail.history.fields.${field}`;
   const translated = t(key);
   if (translated !== key) return translated;

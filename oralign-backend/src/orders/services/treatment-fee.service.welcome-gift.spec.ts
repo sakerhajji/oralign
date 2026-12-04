@@ -77,6 +77,7 @@ function makeService(current: ReturnType<typeof order>) {
     companyBillingSettings: {
       findFirst: jest.fn().mockResolvedValue({
         defaultTreatmentFee: new Prisma.Decimal('300.000'),
+        defaultTvaRate: 19,
         bankDetails: { rib: '123', bankName: 'Bank' },
       }),
     },
@@ -146,7 +147,8 @@ describe('TreatmentFeeService — welcome-gift orders have nothing to pay', () =
       treatmentFeeWithholdingRate: null,
       treatmentFeeWithholdingAmount: null,
     });
-    expect(String(data.treatmentFeeAmount)).toBe('350');
+    // HT fee and CBCT, each with 19 % TVA on top: 357 + 59.5 (no stamp set).
+    expect(String(data.treatmentFeeAmount)).toBe('416.5');
   });
 });
 

@@ -24,12 +24,13 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import {
+  formatRate,
   isWithholdingChoiceConflict,
   PriceIncludesTaxNote,
   useQuoteTaxRates,
   WithholdingChoice,
 } from '@/components/payments/withholding';
-import { previewPaymentCharge } from '@/lib/billing/tax-split';
+import { previewExclusiveComponents, previewPaymentCharge } from '@/lib/billing/tax-split';
 import { cn } from '@/lib/utils';
 import { formatPrice } from '@/lib/utils/currency';
 import { useT } from '@/lib/i18n/lang-context';
@@ -187,33 +188,41 @@ export function TreatmentFeePaymentDialog({
 
   // Settings-driven amount + currency so the doctor sees what the
   // admin set under /account/billing-settings, not a stale hard-coded
-  // value. The CBCT supplement snapshotted on the ORDER (server-side,
-  // at request time) is added on top. An amount already recorded on the
-  // order (paid / awaiting confirmation) always wins — it's the
-  // authoritative total for that order. That figure is the CASH (fee due
+  // value. Prices are HT (owner decision 2026-12-03): the fee and the
+  // CBCT supplement snapshotted on the ORDER (server-side, at request
+  // time) each get their TVA at the company rate, then are summed — the
+  // server's due, to the millime (per component, half-up). Every payment,
+  // declaration or record (a new receipt over a waiting transfer or after
+  // a refusal included) is charged that live due by the server; only a
+  // PAID fee shows its recorded figures. That figure is the CASH (fee due
   // + droit de timbre - retenue à la source), so the amount due adds the
   // retenue back and takes the stamp off.
   const baseFee = defaults?.defaultTreatmentFee ?? 0;
   const cbctFee = order.cbctFeeAmount ?? 0;
+  const tvaRate = Number(defaults?.defaultTvaRate ?? 0) || 0;
   // Defensive: fees waived by the welcome gift leave nothing
   // due — the dialog falls into its existing "no amount" state (the
   // backend refuses any payment on such an order anyway).
   const waivedByGift = !!order.welcomeGift;
+  const recorded = !!order.treatmentFeePaidAt && order.treatmentFeeAmount != null;
+  const due = previewExclusiveComponents(
+    cbctFee > 0 ? [baseFee, cbctFee] : [baseFee],
+    tvaRate,
+  );
   const amount = waivedByGift
     ? 0
-    : order.treatmentFeeAmount != null
+    : recorded
       ? addMoney(
           Number(order.treatmentFeeAmount),
           Number(order.treatmentFeeWithholdingAmount ?? 0),
           Number(order.treatmentFeeStampAmount ?? 0),
         )
-      : addMoney(baseFee, cbctFee);
+      : due.ttc;
   const currency =
     order.cbctFeeCurrency ?? defaults?.defaultCurrency ?? 'TND';
   const bankDetails = defaults?.bankDetails ?? null;
   const { beneficiary, beneficiaryAddress } = transferBeneficiary(defaults);
-  const isResolvingAmount =
-    !waivedByGift && defaultsLoading && order.treatmentFeeAmount == null;
+  const isResolvingAmount = !waivedByGift && defaultsLoading && !recorded;
   const hasAmountDue = amount > 0;
   const hasBankTransfer = hasUsableBankTransferDetails(bankDetails);
 
@@ -469,26 +478,35 @@ export function TreatmentFeePaymentDialog({
             </p>
             {hasAmountDue && (
               <PriceIncludesTaxNote
-                tvaRate={defaults?.defaultTvaRate ?? 19}
+                tvaRate={tvaRate}
                 stamp={stampDuty}
                 currency={currency}
                 className="mt-1"
               />
             )}
-            {/* The breakdown: fee TTC (with its CBCT supplement on its own
-                line when the order carries one), the droit de timbre, the
-                retenue when ticked, and what to pay / wire / collect. The
-                retenue checkbox shows when the company rate is above 0. */}
+            {/* The breakdown: the fee HT (and its CBCT supplement HT on its
+                own line when the order carries one), their TVA, the total
+                TTC, then the droit de timbre, the retenue when ticked, and
+                what to pay / wire / collect. A paid fee shows its recorded
+                due alone. The retenue checkbox shows when the company rate
+                is above 0. */}
             {hasAmountDue && !isResolvingAmount && (
               <WithholdingChoice
                 className="mt-3"
                 charge={charge}
                 kind="fee"
                 dueLines={
-                  !waivedByGift && cbctFee > 0 && order.treatmentFeeAmount == null
+                  !waivedByGift && !recorded
                     ? [
-                        { label: t('feeUi.payDialog.breakdownBase'), amount: baseFee },
-                        { label: t('feeUi.payDialog.breakdownCbct'), amount: cbctFee },
+                        { label: t('taxBasis.fee.lineBase'), amount: baseFee },
+                        ...(cbctFee > 0
+                          ? [{ label: t('taxBasis.fee.lineCbct'), amount: cbctFee }]
+                          : []),
+                        {
+                          label: t('taxBasis.tvaLine', { rate: formatRate(tvaRate, lang) }),
+                          amount: due.tva,
+                        },
+                        { label: t('taxBasis.totalTtc'), amount: due.ttc },
                       ]
                     : undefined
                 }

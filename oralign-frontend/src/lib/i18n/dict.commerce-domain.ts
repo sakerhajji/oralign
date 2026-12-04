@@ -41,8 +41,8 @@ export const commerceDomainDict = {
     invoiceLine: { en: '{name} pack — {arch}', fr: 'Pack {name} — {arch}' } as T,
     packAdded: { en: 'Pack line added', fr: 'Ligne du pack ajoutée' } as T,
     packAddedHint: {
-      en: 'Unit price excl. VAT derived from the {price} pack price at {rate} % VAT.',
-      fr: 'Prix unitaire HT déduit du prix du pack ({price} TTC) à {rate} % de TVA.',
+      en: 'Unit price excl. VAT: the {price} pack price (excl. VAT), {rate} % VAT added on the invoice.',
+      fr: 'Prix unitaire HT : le prix du pack ({price} HT), TVA {rate} % ajoutée sur la facture.',
     } as T,
   },
 
@@ -53,9 +53,14 @@ export const commerceDomainDict = {
       en: 'The price sheet practitioners are billed from, and the quarterly loyalty program.',
       fr: 'La grille tarifaire facturée aux praticiens, et le programme de fidélité trimestriel.',
     } as T,
+    // Prices are HT (owner decision 2026-12-03): TVA and stamp come at payment.
     catalogueDesc: {
-      en: 'Prices include VAT. A pack attached to a quote keeps the price it had that day. The arrows set the order practitioners see.',
-      fr: 'Prix TTC. Un forfait associé à un devis garde le prix qu’il avait ce jour-là. Les flèches règlent l’ordre vu par les praticiens.',
+      en: 'Prices excl. VAT — VAT ({rate} %) and the stamp duty are added at payment. A pack attached to a quote keeps the price it had that day. The arrows set the order practitioners see.',
+      fr: 'Prix HT — la TVA ({rate} %) et le timbre s’ajoutent au paiement. Un forfait associé à un devis garde le prix qu’il avait ce jour-là. Les flèches règlent l’ordre vu par les praticiens.',
+    } as T,
+    catalogueDescNoRate: {
+      en: 'Prices excl. VAT — VAT and the stamp duty are added at payment. A pack attached to a quote keeps the price it had that day. The arrows set the order practitioners see.',
+      fr: 'Prix HT — la TVA et le timbre s’ajoutent au paiement. Un forfait associé à un devis garde le prix qu’il avait ce jour-là. Les flèches règlent l’ordre vu par les praticiens.',
     } as T,
     colOrder: { en: 'Order', fr: 'Ordre' } as T,
     moveUp: { en: 'Move {name} up', fr: 'Monter {name}' } as T,
@@ -1681,9 +1686,10 @@ export const commerceDomainDict = {
         en: 'For your first case, the treatment fee is entirely on us.',
         fr: 'Pour votre premier cas, profitez des frais de traitement entièrement offerts.',
       } as T,
+      // {total} is TTC: the fees the gift waives, TVA added (prices are HT).
       value: {
-        en: 'An exclusive benefit worth {total}!',
-        fr: "Un avantage exclusif d'une valeur de {total} !",
+        en: 'An exclusive benefit worth {total} incl. VAT!',
+        fr: "Un avantage exclusif d'une valeur de {total} TTC !",
       } as T,
       footnote: {
         en: 'The CBCT is included when you request it on this first case.',
@@ -1757,6 +1763,128 @@ export const commerceDomainDict = {
         en: "Nothing to pay: this case's fees are covered by the welcome gift.",
         fr: 'Rien à régler : les frais de ce cas sont offerts (cadeau de bienvenue).',
       } as T,
+    },
+  },
+
+  // ─── HT pricing (owner decision 2026-12-03) ─────────────────────
+  // Catalogue and settings prices are HT; TVA is added per component at
+  // payment (lib/billing/tax-split previewExclusiveSplit), then the stamp.
+  // Amounts DUE stay « TTC ». Keys of dict.ts that said « TTC » are
+  // superseded here (dict.ts is not edited).
+  taxBasis: {
+    /** "357,000 TND TTC" under an HT price. */
+    ttcLine: { en: '{amount} incl. VAT', fr: '{amount} TTC' } as T,
+    /** "300,000 TND HT". */
+    htAmount: { en: '{amount} excl. VAT', fr: '{amount} HT' } as T,
+    /** A label followed by its basis: "Supplément CBCT (HT)". */
+    htLabel: { en: '{label} (excl. VAT)', fr: '{label} (HT)' } as T,
+    ttcLabel: { en: '{label} (incl. VAT)', fr: '{label} (TTC)' } as T,
+    tvaLine: { en: 'VAT ({rate} %)', fr: 'TVA ({rate} %)' } as T,
+    totalTtc: { en: 'Total incl. VAT', fr: 'Total TTC' } as T,
+    // /account/billing-settings — the « TVA et tarifs » card
+    settings: {
+      cardTitle: { en: 'VAT and tariffs', fr: 'TVA et tarifs' } as T,
+      cardBody: {
+        en: 'Tariffs are entered excl. VAT. VAT is added to every payment, then the stamp duty.',
+        fr: 'Les tarifs sont saisis HT. La TVA s’ajoute à chaque paiement, puis le droit de timbre.',
+      } as T,
+      tvaRateLabel: { en: 'VAT rate (%)', fr: 'Taux de TVA (%)' } as T,
+      tvaRateHelp: {
+        en: 'Prices are excl. VAT: VAT is added to every payment (e.g. {ht} excl. VAT → {ttc} incl. VAT at {rate} %), then the stamp duty.',
+        fr: 'Les prix sont HT : la TVA s’ajoute à chaque paiement (ex. {ht} HT → {ttc} TTC à {rate} %), puis le droit de timbre.',
+      } as T,
+      tariffsTitle: { en: 'Tariffs (excl. VAT)', fr: 'Tarifs (HT)' } as T,
+      tariffsBody: {
+        en: 'The treatment fee, the CBCT supplement and the grille 2026 extras shown to practitioners. New values apply to future cases only.',
+        fr: 'Les honoraires, le supplément CBCT et les suppléments de la grille 2026 affichés aux praticiens. Les nouvelles valeurs ne concernent que les cas futurs.',
+      } as T,
+      treatmentFeeLabel: {
+        en: 'Treatment fee, excl. VAT ({currency})',
+        fr: 'Honoraires de traitement HT ({currency})',
+      } as T,
+      cbctFeeLabel: { en: 'CBCT supplement, excl. VAT ({currency})', fr: 'Supplément CBCT HT ({currency})' } as T,
+      refinementTwoLabel: {
+        en: 'Extra refinement — two arches, excl. VAT ({currency})',
+        fr: 'Finition supplémentaire — deux arcades, HT ({currency})',
+      } as T,
+      refinementOneLabel: {
+        en: 'Extra refinement — one arch, excl. VAT ({currency})',
+        fr: 'Finition supplémentaire — une arcade, HT ({currency})',
+      } as T,
+      replacementLabel: {
+        en: 'Replacement aligner — one arch, excl. VAT ({currency})',
+        fr: 'Gouttière de remplacement — une arcade, HT ({currency})',
+      } as T,
+      retainersLabel: {
+        en: 'Retainers — 2 sets, excl. VAT ({currency})',
+        fr: 'Contention — lot de 2 jeux, HT ({currency})',
+      } as T,
+      /** Under a tariff: its TTC at the rate typed above. */
+      ttcHint: { en: 'i.e. {ttc} incl. VAT', fr: 'soit {ttc} TTC' } as T,
+      stampDutyHelp: {
+        en: 'Fiscal stamp (“Droit de timbre”) added on top of each payment, after the VAT: every payment gets its own invoice, so a plan of 3 installments carries 3 stamps. Set to 0 to disable.',
+        fr: 'Droit de timbre fiscal ajouté à chaque paiement, après la TVA : chaque paiement a sa propre facture, un échéancier en 3 fois porte donc 3 timbres. Mettez 0 pour le désactiver.',
+      } as T,
+    },
+    // Packs pages (admin catalogue, pack form, beyond-pack card, doctor catalogue)
+    packs: {
+      colTwoArchesHt: { en: 'Two arches, excl. VAT', fr: 'Deux arcades HT' } as T,
+      colSingleArchHt: { en: 'Single arch, excl. VAT', fr: 'Arcade unique HT' } as T,
+      priceTwoArchesLabel: { en: 'Two-arch price, excl. VAT', fr: 'Prix deux arcades HT' } as T,
+      priceSingleArchLabel: { en: 'Single-arch price, excl. VAT', fr: 'Prix arcade unique HT' } as T,
+      /** Live under a pack price input. */
+      ttcPreview: { en: 'i.e. {ttc} incl. VAT ({rate} % VAT)', fr: 'soit {ttc} TTC (TVA {rate} %)' } as T,
+      beyondPackTitle: { en: 'Beyond the pack — prices excl. VAT', fr: 'Au-delà du forfait — tarifs HT' } as T,
+      beyondPackIntro: {
+        en: 'Tariffs excl. VAT applied outside the bundle; VAT ({rate} %) is added at payment. Edit them in Billing settings — new values apply to future cases only.',
+        fr: 'Tarifs HT appliqués hors forfait ; la TVA ({rate} %) s’ajoute au paiement. Modifiables dans les Réglages de facturation — les nouvelles valeurs ne concernent que les cas futurs.',
+      } as T,
+      beyondPackIntroNoRate: {
+        en: 'Tariffs excl. VAT applied outside the bundle; VAT is added at payment. Edit them in Billing settings — new values apply to future cases only.',
+        fr: 'Tarifs HT appliqués hors forfait ; la TVA s’ajoute au paiement. Modifiables dans les Réglages de facturation — les nouvelles valeurs ne concernent que les cas futurs.',
+      } as T,
+    },
+    // Doctor pack catalogue (components/dashboard/available-packs.tsx)
+    catalogue: {
+      pricesHt: { en: 'Prices excl. VAT · {rate} % VAT on top', fr: 'Prix HT · TVA {rate} % en sus' } as T,
+      pricesHtNoRate: { en: 'Prices excl. VAT · VAT on top', fr: 'Prix HT · TVA en sus' } as T,
+    },
+    // Treatment fee: order page banner, pay dialog, order wizard
+    fee: {
+      awaitingTitle: {
+        en: 'Awaiting treatment fee — {amount} incl. VAT',
+        fr: 'En attente des honoraires — {amount} TTC',
+      } as T,
+      awaitingHint: {
+        en: 'The professional fee (VAT included, stamp duty added at payment) must be settled before the admin can send the treatment plan. One-time payment per order.',
+        fr: 'Les honoraires (TVA comprise, droit de timbre ajouté au paiement) doivent être réglés avant que l’administrateur ne puisse envoyer le plan de traitement. Paiement unique par commande.',
+      } as T,
+      lineBase: { en: 'Treatment fee, excl. VAT', fr: 'Honoraires de traitement HT' } as T,
+      lineCbct: { en: 'CBCT supplement, excl. VAT', fr: 'Supplément CBCT HT' } as T,
+      cbctNote: {
+        en: 'CBCT supplement: {price} excl. VAT ({ttc} incl. VAT) — added to the treatment fee.',
+        fr: 'Supplément CBCT : {price} HT ({ttc} TTC) — ajouté aux honoraires.',
+      } as T,
+      stampNote: {
+        en: 'A stamp duty of {stamp} is added at payment.',
+        fr: 'Droit de timbre de {stamp} ajouté au paiement.',
+      } as T,
+    },
+    // Quote editor and summary (HT quotes: pricesIncludeTax === false)
+    quote: {
+      adjustStepDesc: {
+        en: 'Delivery fees and discount excl. VAT, applied to the pack price excl. VAT. VAT is added to the total.',
+        fr: 'Frais de livraison et remise HT, appliqués au prix HT du pack. La TVA s’ajoute au total.',
+      } as T,
+    },
+    // Order history (order-history.tsx): the quote money fields without a
+    // basis suffix, since the history holds legacy TTC quotes and HT ones;
+    // they supersede orderDetail.history.fields.* of dict.ts ("TTC").
+    historyFields: {
+      treatmentFees: { en: 'Treatment / pack price', fr: 'Prix du pack / traitement' } as T,
+      fabricationFees: { en: 'Fabrication fees', fr: 'Frais de fabrication' } as T,
+      deliveryFees: { en: 'Delivery fees', fr: 'Frais de livraison' } as T,
+      discountAmount: { en: 'Discount', fr: 'Remise' } as T,
     },
   },
 };

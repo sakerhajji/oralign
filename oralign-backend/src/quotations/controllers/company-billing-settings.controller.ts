@@ -32,7 +32,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { PublicReadThrottle } from '../../common/decorators/public-read-throttle.decorator';
 import { BadRequestException } from '../../common/exceptions/app.exception';
-import { toAmount } from '../../common/billing/tax-split';
+import { addTax, toAmount, type NumLike } from '../../common/billing/tax-split';
 import { LocalStorageService } from '../../storage/local-storage.service';
 import {
   BillingSettingsHistoryPageDto,
@@ -207,6 +207,9 @@ export class PublicBillingDefaultsController {
         withholdingThreshold: { type: 'number', nullable: true, example: 1000 },
         cbctSupplementEnabled: { type: 'boolean', example: false },
         cbctSupplementFee: { type: 'number', example: 0 },
+        priceBasis: { type: 'string', example: 'ht' },
+        defaultTreatmentFeeTtc: { type: 'number', example: 357 },
+        cbctSupplementFeeTtc: { type: 'number', example: 59.5 },
         companyName: { type: 'string', nullable: true },
         companyAddress: { type: 'string', nullable: true },
         companyCity: { type: 'string', nullable: true },
@@ -238,6 +241,14 @@ export class PublicBillingDefaultsController {
     refinementSingleArchFee: number;
     replacementAlignerFee: number;
     retainersFee: number;
+    /** Every price above is HT; the *Ttc twins add the TVA on top. */
+    priceBasis: 'ht';
+    defaultTreatmentFeeTtc: number;
+    cbctSupplementFeeTtc: number;
+    refinementTwoArchesFeeTtc: number;
+    refinementSingleArchFeeTtc: number;
+    replacementAlignerFeeTtc: number;
+    retainersFeeTtc: number;
     companyName: string | null;
     companyAddress: string | null;
     companyCity: string | null;
@@ -274,11 +285,16 @@ export class PublicBillingDefaultsController {
         rawBank.swift)
         ? rawBank
         : null;
+    // Prices are HT (owner decision 2026-12-03): each *Ttc twin is the
+    // price with the company TVA added on top, half-up to the millime,
+    // exactly as a payment charges it (addTax, per component).
+    const tvaRate = settings?.defaultTvaRate ?? 19;
+    const ttc = (ht: NumLike): number => toAmount(addTax(ht, tvaRate).ttc);
     return {
       defaultTreatmentFee: settings ? Number(settings.defaultTreatmentFee) : 0,
       defaultCurrency: settings?.defaultCurrency ?? 'TND',
-      // Prices are TTC: the payment dialogs show the TVA and the stamp
-      // inside them, and offer the retenue à la source when it is switched
+      // Prices are HT: the payment dialogs add this TVA, then the stamp,
+      // and offer the retenue à la source (on the TTC) when it is switched
       // on, its rate is above 0 and the payment reaches the threshold (the
       // server enforces the same rule: payment-rules.ts).
       defaultTvaRate: settings?.defaultTvaRate ?? 19,
@@ -305,6 +321,13 @@ export class PublicBillingDefaultsController {
         ? Number(settings.replacementAlignerFee)
         : 0,
       retainersFee: settings ? Number(settings.retainersFee) : 0,
+      priceBasis: 'ht',
+      defaultTreatmentFeeTtc: ttc(settings?.defaultTreatmentFee),
+      cbctSupplementFeeTtc: ttc(settings?.cbctSupplementFee),
+      refinementTwoArchesFeeTtc: ttc(settings?.refinementTwoArchesFee),
+      refinementSingleArchFeeTtc: ttc(settings?.refinementSingleArchFee),
+      replacementAlignerFeeTtc: ttc(settings?.replacementAlignerFee),
+      retainersFeeTtc: ttc(settings?.retainersFee),
       companyName: settings?.companyName ?? null,
       companyAddress: settings?.companyAddress ?? null,
       companyCity: settings?.companyCity ?? null,

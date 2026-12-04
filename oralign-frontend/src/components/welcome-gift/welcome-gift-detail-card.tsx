@@ -14,7 +14,7 @@ import { StruckAmount } from './struck-price';
  * card like the sibling fee states (paid, awaiting confirmation,
  * awaiting payment): what was waived on the left, the struck amounts
  * and the total covered on the right. Amounts are the order's own
- * snapshot (taken at submit), never the live settings. The title says
+ * snapshot (taken at submit, TTC), never the live settings. The title says
  * "welcome" only on the doctor's first case (`gift.firstCase`).
  */
 export function WelcomeGiftDetailCard({
@@ -71,8 +71,8 @@ export function WelcomeGiftDetailCard({
           ))}
           <div className="flex items-center justify-between gap-4">
             <dt className="font-semibold text-emerald-900">{t('welcomeGift.detail.total')}</dt>
-            <dd className="text-sm font-semibold text-emerald-900 tabular-nums">
-              {formatPrice(gift.total, gift.currency)}
+            <dd className="text-sm font-semibold whitespace-nowrap text-emerald-900 tabular-nums">
+              {t('taxBasis.ttcLine', { amount: formatPrice(gift.total, gift.currency) })}
             </dd>
           </div>
         </dl>

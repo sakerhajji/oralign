@@ -23,8 +23,10 @@ export interface QuotationLabels {
   // Line items
   description: string;
   amount: string;
-  /** Column header when the line amounts include TVA (every current devis). */
+  /** Column header when the line amounts include TVA (legacy TTC devis). */
   amountTtc: string;
+  /** Column header when the line amounts are HT (every devis since 2026-12-04). */
+  amountHt: string;
   treatmentFees: string;
   fabricationFees: string;
   deliveryFees: string;
@@ -35,8 +37,10 @@ export interface QuotationLabels {
   vatAmount: string;
   totalTtc: string;
   currencyLabel: string;
-  /** Printed under the totals of a TTC-priced devis. */
+  /** Printed under the totals of a TTC-priced (legacy) devis. */
   pricesIncludeTax: string;
+  /** Printed under the totals of an HT-priced devis: TVA added on top. */
+  pricesExcludeTax: (rate: string) => string;
   /**
    * Same note, about the fiscal stamp ADDED to each payment (owner
    * decision 2026-11-20: one facture per payment, one stamp per facture).
@@ -92,6 +96,7 @@ const FR: QuotationLabels = {
   description: 'Description',
   amount: 'Montant',
   amountTtc: 'Montant TTC',
+  amountHt: 'Montant HT',
   treatmentFees: 'Frais de traitement',
   fabricationFees: 'Frais de fabrication',
   deliveryFees: 'Frais de livraison',
@@ -102,6 +107,7 @@ const FR: QuotationLabels = {
   totalTtc: 'Total TTC',
   currencyLabel: 'Devise',
   pricesIncludeTax: 'Prix TTC (TVA incluse).',
+  pricesExcludeTax: (rate) => `Prix HT : TVA ${rate} % ajoutée.`,
   stampPerPayment: (stamp) =>
     `Droit de timbre (${stamp}) ajouté à chaque paiement : une facture par paiement.`,
   stampRow: (count, stamp) => `Droit de timbre (${count} × ${stamp})`,
@@ -145,6 +151,7 @@ const EN: QuotationLabels = {
   description: 'Description',
   amount: 'Amount',
   amountTtc: 'Amount incl. TVA',
+  amountHt: 'Amount excl. TVA',
   treatmentFees: 'Treatment fees',
   fabricationFees: 'Fabrication fees',
   deliveryFees: 'Delivery fees',
@@ -160,6 +167,7 @@ const EN: QuotationLabels = {
   totalTtc: 'Total incl. TVA',
   currencyLabel: 'Currency',
   pricesIncludeTax: 'Prices include TVA.',
+  pricesExcludeTax: (rate) => `Prices excl. TVA: ${rate} % TVA added.`,
   stampPerPayment: (stamp) =>
     `Stamp duty (${stamp}) added to each payment: one invoice per payment.`,
   stampRow: (count, stamp) => `Stamp duty (${count} × ${stamp})`,
@@ -202,6 +210,7 @@ const AR: QuotationLabels = {
   description: 'الوصف',
   amount: 'المبلغ',
   amountTtc: 'المبلغ شامل الضريبة',
+  amountHt: 'المبلغ دون الضريبة',
   treatmentFees: 'رسوم العلاج',
   fabricationFees: 'رسوم التصنيع',
   deliveryFees: 'رسوم التوصيل',
@@ -212,6 +221,8 @@ const AR: QuotationLabels = {
   totalTtc: 'المجموع شامل الضريبة',
   currencyLabel: 'العملة',
   pricesIncludeTax: 'الأسعار شاملة للضريبة.',
+  pricesExcludeTax: (rate) =>
+    `الأسعار دون احتساب الضريبة: تُضاف ضريبة القيمة المضافة ${rate} %.`,
   stampPerPayment: (stamp) =>
     `يُضاف معلوم الطابع الجبائي (${stamp}) إلى كل دفعة: فاتورة لكل دفعة.`,
   stampRow: (count, stamp) => `معلوم الطابع الجبائي (${count} × ${stamp})`,

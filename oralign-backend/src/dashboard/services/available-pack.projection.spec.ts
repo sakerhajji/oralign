@@ -69,7 +69,7 @@ describe('localizedText', () => {
 
 describe('toAvailablePack', () => {
   it('returns the catalogue fields, validity and localized texts', () => {
-    expect(toAvailablePack(row(), null)).toEqual({
+    expect(toAvailablePack(row(), null, 19)).toEqual({
       id: 'pack-1',
       name: 'Forfait Confort',
       description: 'Traitement complet',
@@ -85,6 +85,10 @@ describe('toAvailablePack', () => {
       isForOrthodontists: false,
       priceTwoArches: 2380,
       priceSingleArch: 1500.5,
+      priceTwoArchesTtc: 2832.2,
+      priceSingleArchTtc: 1785.595,
+      tvaRate: 19,
+      priceBasis: 'ht',
       price: 2380,
       currency: 'TND',
       isCurrent: false,
@@ -103,13 +107,14 @@ describe('toAvailablePack', () => {
         ],
       }),
       null,
+      19,
     );
     expect(singleOnly.priceTwoArches).toBeNull();
     expect(singleOnly.priceSingleArch).toBe(990);
     expect(singleOnly.price).toBe(990);
     expect(singleOnly.currency).toBe('EUR');
 
-    const unpriced = toAvailablePack(row({ prices: [] }), null);
+    const unpriced = toAvailablePack(row({ prices: [] }), null, 19);
     expect(unpriced.priceTwoArches).toBeNull();
     expect(unpriced.priceSingleArch).toBeNull();
     expect(unpriced.price).toBe(0);
@@ -128,6 +133,7 @@ describe('toAvailablePack', () => {
         ],
       }),
       null,
+      19,
     );
     expect(pack.priceTwoArches).toBe(1234.567);
   });
@@ -143,6 +149,7 @@ describe('toAvailablePack', () => {
         description: null,
       }),
       null,
+      19,
     );
     expect(legacy.nameI18n).toBeNull();
     expect(legacy.descriptionI18n).toBeNull();
@@ -153,14 +160,50 @@ describe('toAvailablePack', () => {
     expect(legacy.description).toBeNull();
   });
 
+  it('prices are HT: the TTC adds the company TVA on top, half-up to the millime', () => {
+    const grid = toAvailablePack(
+      row({
+        prices: [
+          {
+            archType: 'two_arches',
+            price: new Prisma.Decimal('1690'),
+            currency: 'TND',
+          },
+        ],
+      }),
+      null,
+      19,
+    );
+    expect(grid.priceTwoArches).toBe(1690);
+    expect(grid.priceTwoArchesTtc).toBe(2011.1);
+    expect(grid.priceSingleArchTtc).toBeNull();
+    expect(grid.priceBasis).toBe('ht');
+
+    const reduced = toAvailablePack(
+      row({
+        prices: [
+          {
+            archType: 'two_arches',
+            price: new Prisma.Decimal('1690'),
+            currency: 'TND',
+          },
+        ],
+      }),
+      null,
+      7.5,
+    );
+    expect(reduced.tvaRate).toBe(7.5);
+    expect(reduced.priceTwoArchesTtc).toBe(1816.75);
+  });
+
   it('marks the current pack only', () => {
-    expect(toAvailablePack(row(), 'pack-1').isCurrent).toBe(true);
-    expect(toAvailablePack(row(), 'other').isCurrent).toBe(false);
-    expect(toAvailablePack(row(), null).isCurrent).toBe(false);
+    expect(toAvailablePack(row(), 'pack-1', 19).isCurrent).toBe(true);
+    expect(toAvailablePack(row(), 'other', 19).isCurrent).toBe(false);
+    expect(toAvailablePack(row(), null, 19).isCurrent).toBe(false);
   });
 
   it('carries no internal pack columns', () => {
-    const keys = Object.keys(toAvailablePack(row(), null));
+    const keys = Object.keys(toAvailablePack(row(), null, 19));
     for (const internal of [
       'displayOrder',
       'deletedAt',
@@ -183,6 +226,9 @@ describe('DoctorDashboardService.listAvailablePacks', () => {
     const prisma = {
       pack: { findMany: packFindMany },
       quotation: { findFirst: quotationFindFirst },
+      companyBillingSettings: {
+        findFirst: jest.fn().mockResolvedValue({ defaultTvaRate: 19 }),
+      },
     } as unknown as PrismaService;
     const service = new DoctorDashboardService(prisma, {} as never);
     return { service, packFindMany, quotationFindFirst };
@@ -213,6 +259,9 @@ describe('DoctorDashboardService.listAvailablePacks', () => {
     });
     expect(result).toHaveLength(1);
     expect(result[0]?.isCurrent).toBe(true);
+    // The HT price with the company TVA on top: 2 380 @ 19 % = 2 832.2.
+    expect(result[0]?.tvaRate).toBe(19);
+    expect(result[0]?.priceTwoArchesTtc).toBe(2832.2);
   });
 
   it('returns an empty catalogue when no pack is active', async () => {

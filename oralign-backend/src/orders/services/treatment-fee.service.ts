@@ -1221,7 +1221,8 @@ export class TreatmentFeeService {
    * SECURITY (audit M-4): the treatment fee is computed SERVER-SIDE, never
    * taken from the client. It is the configured `defaultTreatmentFee` from
    * the active billing settings plus this order's server-snapshotted CBCT
-   * supplement (`cbctFeeAmount`, itself set server-side at order creation).
+   * supplement (`cbctFeeAmount`, itself set server-side at order creation),
+   * both HT, each with the company TVA added on top (treatmentFeeDue).
    * This is the exact figure the treatment-plan gate checks, so a doctor
    * can no longer pay 0 (or any client value) to unlock treatment planning.
    *
@@ -1236,7 +1237,8 @@ export class TreatmentFeeService {
    *     error body carries `withholdingThreshold`).
    * The threshold is snapshotted with the charge. Decimal end to end, the
    * very charge of the card path (paymentCharge):
-   *   300 + 50 CBCT, stamp 1, retenue 1 %  ->  351 - 3.500 = 347.500 cash
+   *   300 + 50 CBCT HT @ 19 % -> due 357 + 59.5 = 416.500 TTC;
+   *   stamp 1, retenue 1 %  ->  417.500 - 4.165 = 413.335 cash
    */
   private async resolveTreatmentFee(
     order: { cbctFeeAmount: Prisma.Decimal | null },
@@ -1247,7 +1249,11 @@ export class TreatmentFeeService {
     const settings = await readTreatmentFeeSettings(this.prisma);
     return resolvePaymentCharge(
       applyWithholding,
-      treatmentFeeDue(settings.defaultTreatmentFee, order.cbctFeeAmount),
+      treatmentFeeDue(
+        settings.defaultTreatmentFee,
+        order.cbctFeeAmount,
+        settings.defaultTvaRate,
+      ),
       settings,
     );
   }

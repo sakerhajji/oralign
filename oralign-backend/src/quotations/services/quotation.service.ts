@@ -39,11 +39,13 @@ import {
   QUOTATION_ELIGIBILITY_ERROR,
 } from '../quotation-eligibility';
 import {
+  addTax,
   dec,
   resolveTvaRate,
   round3,
   splitInclusive,
   toAmount,
+  tvaRate3,
 } from '../../common/billing/tax-split';
 import {
   advanceOrderWhenPaid,
@@ -203,11 +205,12 @@ export class QuotationService {
    * discount, and TVA rate. Single source of truth so the front-end's
    * live preview and the persisted record always agree.
    *
-   * Every fee is TTC (owner decision: prices include TVA), so the total
-   * IS the net of the fees and HT / TVA are split backwards from it. No
-   * stamp is involved here: a devis is not an invoice. The droit de
-   * timbre is ADDED to every payment (each gets its own facture, owner
-   * decision 2026-11-20), on top of this total.
+   * LEGACY TTC quotes only (pricesIncludeTax null and isTtcPriced): every
+   * fee is TTC, so the total IS the net of the fees and HT / TVA are split
+   * backwards from it. Every quote created since 2026-12-04 is HT and
+   * priced with computeHtTotals. No stamp is involved here: a devis is
+   * not an invoice. The droit de timbre is ADDED to every payment (each
+   * gets its own facture, owner decision 2026-11-20), on top of this total.
    */
   static computeTotals(
     treatmentFees: number,
@@ -231,12 +234,14 @@ export class QuotationService {
   }
 
   /**
-   * The maths quotes used before prices became TTC: the fees are HT and
-   * TVA is added on top. Only an edit of a packless quote still stored
-   * that way uses it (see isTtcPriced), so the edit keeps the quote's TVA;
-   * every new quote is priced with computeTotals.
+   * HT maths (catalogue prices are HT, owner decision 2026-12-03): the net
+   * of the fees is HT and TVA is added on top, rounded exactly like addTax
+   * (rate to 3 decimals, TVA half-up to the millime):
+   *   1 690 @ 19 -> HT 1 690,000, TVA 321,100, TTC 2 011,100.
+   * Every quote created since 2026-12-04 (pricesIncludeTax false) and the
+   * edit of a legacy packless quote stored HT (see isTtcPriced).
    */
-  static computeLegacyHtTotals(
+  static computeHtTotals(
     treatmentFees: number,
     fabricationFees: number,
     deliveryFees: number,
@@ -249,15 +254,11 @@ export class QuotationService {
       deliveryFees,
       discountAmount,
     );
-    const rate = Prisma.Decimal.min(
-      dec(Math.max(0, Number(tvaRate) || 0)),
-      100,
-    );
-    const tva = round3(ht.mul(rate).div(100));
+    const taxed = addTax(ht, Math.max(0, Number(tvaRate) || 0));
     return {
-      subTotalHt: toAmount(ht),
-      tvaAmount: toAmount(tva),
-      totalTtc: toAmount(ht.plus(tva)),
+      subTotalHt: toAmount(taxed.ht),
+      tvaAmount: toAmount(taxed.tva),
+      totalTtc: toAmount(taxed.ttc),
     };
   }
 
@@ -277,11 +278,14 @@ export class QuotationService {
   }
 
   /**
-   * Fees, rate and totals after an edit of a quote's money. Pack quotes
-   * and quotes priced TTC keep the TTC maths, where a legacy 0 % rate
-   * upgrades to the company rate (the price already included TVA). A
-   * packless quote stored HT keeps its own rate and the HT maths: its
-   * fees never included TVA, and the TTC maths would drop it.
+   * Fees, rate and totals after an edit of a quote's money. A quote priced
+   * HT (pricesIncludeTax false) keeps the HT maths, TVA on top, at its own
+   * rate (a 0 % rate takes the company rate, as at creation). Legacy pack
+   * quotes and quotes priced TTC keep the TTC maths, where a legacy 0 %
+   * rate upgrades to the company rate (the price already included TVA). A
+   * legacy packless quote stored HT keeps its own rate and the HT maths:
+   * its fees never included TVA, and the TTC maths would drop it. The
+   * price basis itself (pricesIncludeTax) is never changed by an edit.
    */
   private static editedMoney(
     stored: Quotation,
@@ -311,11 +315,18 @@ export class QuotationService {
         ...QuotationService.computeTotals(...args, tvaRate),
       };
     }
-    const tvaRate = dto.tvaRate ?? stored.tvaRate;
+    const tvaRate =
+      stored.pricesIncludeTax === false
+        ? Number(
+            tvaRate3(
+              resolveTvaRate(dto.tvaRate ?? stored.tvaRate, companyTvaRate),
+            ),
+          )
+        : (dto.tvaRate ?? stored.tvaRate);
     return {
       ...fees,
       tvaRate,
-      ...QuotationService.computeLegacyHtTotals(...args, tvaRate),
+      ...QuotationService.computeHtTotals(...args, tvaRate),
     };
   }
 
@@ -408,15 +419,19 @@ export class QuotationService {
     const settings = await this.settingsService.requireActive();
     const language = dto.language ?? DevisLanguage.fr;
     const currency = dto.currency ?? settings.defaultCurrency ?? 'TND';
-    // A price always includes TVA: a 0 % rate is read as "not set" and
-    // takes the company rate, so a devis never prints "TVA 0 %".
-    const tvaRate = resolveTvaRate(dto.tvaRate, settings.defaultTvaRate);
+    // Prices are HT (owner decision 2026-12-03): TVA is added on top. A
+    // 0 % rate is read as "not set" and takes the company rate, so a devis
+    // never prints "TVA 0 %". 3 decimals, like addTax.
+    const tvaRate = Number(
+      tvaRate3(resolveTvaRate(dto.tvaRate, settings.defaultTvaRate)),
+    );
 
     // Treatment fee precedence (top → bottom):
     //   1. Admin-typed value on this quote (explicit override)
     //   2. CompanyBillingSettings.defaultTreatmentFee (the "policy")
     //   3. 0 (fallback for tenants who haven't configured a default yet)
-    // Number() unwraps the Prisma Decimal so computeTotals stays Float-only.
+    // Number() unwraps the Prisma Decimal so computeHtTotals stays
+    // Float-only. The default fee is HT, like every catalogue price.
     const defaultTreatmentFee = Number(settings.defaultTreatmentFee ?? 0);
     const treatmentFees = dto.treatmentFees ?? defaultTreatmentFee;
     const discount = resolveQuoteDiscount(dto, {
@@ -428,7 +443,7 @@ export class QuotationService {
     });
     const discountAmount = discount.amount ?? dto.discountAmount ?? 0;
 
-    const totals = QuotationService.computeTotals(
+    const totals = QuotationService.computeHtTotals(
       treatmentFees,
       dto.fabricationFees ?? 0,
       dto.deliveryFees ?? 0,
@@ -447,6 +462,8 @@ export class QuotationService {
         discountAmount,
         discountPercent: discount.percent ?? null,
         tvaRate,
+        // HT priced: TVA added on top (see isTtcPriced).
+        pricesIncludeTax: false,
         currency,
         notes: dto.notes ?? null,
         adminMessage: dto.adminMessage ?? null,

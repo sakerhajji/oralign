@@ -29,6 +29,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { pickLocalized } from '@/lib/api/blog.service';
 import {
+  previewExclusiveSplit,
   previewInclusiveInvoice,
   previewPercentOf,
   previewWithholding,
@@ -376,17 +377,21 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice | null }) {
         : 'quoteUi.attachPack.twoArches',
       docLang,
     );
-    const gross = n(price.price);
+    // Catalogue pack prices are HT (owner decision 2026-12-03): a TTC
+    // invoice takes the price with its TVA added at the invoice rate (half-up
+    // to the millime, as a quote prices it), an HT one takes it as is.
+    const ht = round3(Math.max(0, n(price.price)));
+    const ttc = previewExclusiveSplit(ht, form.tvaRate).ttc;
     appendLine({
       description: translate('packPicker.invoiceLine', docLang, { name, arch }),
       quantity: 1,
-      unitPrice: unitFromGross(gross),
+      unitPrice: form.pricesIncludeTax ? ttc : ht,
     });
     toast.success(t('packPicker.packAdded'), {
       description: form.pricesIncludeTax
-        ? t('invoicesAdmin.packAddedTtcHint', { price: formatPrice(gross, price.currency) })
+        ? t('invoicesAdmin.packAddedTtcHint', { price: formatPrice(ttc, price.currency) })
         : t('packPicker.packAddedHint', {
-            price: formatPrice(gross, price.currency),
+            price: formatPrice(ht, price.currency),
             rate: form.tvaRate,
           }),
     });

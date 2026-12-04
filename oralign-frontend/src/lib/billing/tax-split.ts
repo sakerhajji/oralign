@@ -2,29 +2,60 @@
  * Display-side mirror of the backend billing maths
  * (oralign-backend/src/common/billing/tax-split.ts).
  *
- * Prices are TTC (TVA included): HT and TVA are derived backwards from
- * them. The fiscal stamp is ADDED to every payment (each payment gets its
- * own facture), and a retenue à la source is taken on the TTC without the
- * stamp: total = TTC + timbre, net = total - retenue. The server always
- * recomputes and stores the real figures; these
- * helpers only preview them, with the same rounding (half-up, millimes),
- * so what a dialog announces is what the invoice prints.
+ * Prices are HT. TVA = HT × rate (half-up, millimes) per component, then
+ * summed. The stamp is added per payment; the retenue is taken on the TTC
+ * without the stamp. Legacy TTC quotes use the inclusive helpers.
+ * (Owner decision 2026-12-03: catalogue prices are HT.)
  *
- * Everything runs on integer millimes to avoid floating-point drift.
+ *     tva(ht) = round_half_up(ht × rate / 100)     ttc = ht + tva
+ *     total = TTC + timbre                          net = total - retenue
+ *
+ * The server always recomputes and stores the real figures; these
+ * helpers only preview them, with the same rounding (half-up, millimes,
+ * rates with up to 3 decimals), so what a dialog announces is what the
+ * invoice prints.
+ *
+ * Everything runs on integer millimes and rates in thousandths of a
+ * percent, multiplied in BigInt, to avoid floating-point drift.
  */
+
+/**
+ * `value × 1000` as an exact integer. The product is cleaned to 15
+ * significant digits before rounding, so a value typed as 1.0005 or a
+ * rate typed as 12.5555 rounds half-up like the server's Decimal (the raw
+ * float product would read 12555.499…).
+ */
+const toThousandths = (n: number): number => Math.round(Number((n * 1000).toPrecision(15)));
 
 const toMillimes = (value: number | string | null | undefined): number => {
   const n = Number(value ?? 0);
-  return Number.isFinite(n) ? Math.round(n * 1000) : 0;
+  return Number.isFinite(n) ? toThousandths(n) : 0;
 };
 
 const fromMillimes = (m: number): number => m / 1000;
 
-/** Percent with at most 2 decimals, as an integer in hundredths (1.5 → 150). */
-const toBasisPoints = (rate: number | string | null | undefined): number => {
+/**
+ * A rate as an integer in thousandths of a percent, clamped to 0..100 and
+ * rounded half-up to 3 decimals (19 → 19000, 12.555 → 12555, 7.5 → 7500).
+ */
+const toMilliPercent = (rate: number | string | null | undefined): number => {
   const n = Number(rate ?? 0);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return Math.round(Math.min(n, 100) * 100);
+  return !Number.isFinite(n) || n <= 0 ? 0 : toThousandths(Math.min(n, 100));
+};
+
+/** 100 % in thousandths of a percent: the divisor of every rate. */
+const HUNDRED_PERCENT = 100000;
+
+const BIG_TWO = BigInt(2);
+
+/**
+ * round_half_up(a × b / d) for integers a, b ≥ 0 and d > 0, exact in
+ * BigInt: millimes × milli-percent outgrow a double's 2^53 from tens of
+ * millions of TND, and the largest amount is 999 999 999,999.
+ */
+const mulDivHalfUp = (a: number, b: number, d: number): number => {
+  const den = BigInt(d);
+  return Number((BigInt(a) * BigInt(b) * BIG_TWO + den) / (BIG_TWO * den));
 };
 
 /**
@@ -36,8 +67,97 @@ export function previewPercentOf(
   percent: number | string | null | undefined,
 ): number {
   const grossM = Math.max(0, toMillimes(gross));
-  const bp = toBasisPoints(percent);
-  return fromMillimes(Math.round((grossM * bp) / 10000));
+  return fromMillimes(mulDivHalfUp(grossM, toMilliPercent(percent), HUNDRED_PERCENT));
+}
+
+export interface ExclusiveSplitPreview {
+  ht: number;
+  tva: number;
+  /** ht + tva. */
+  ttc: number;
+}
+
+/**
+ * HT → TVA → TTC for one component (a pack price, the treatment fee, the
+ * CBCT supplement, a supplemental charge): tva = round_half_up(ht × rate
+ * / 100) to the millime, the rate read with up to 3 decimals. Mirror of
+ * the server's addTax. A negative or unreadable HT reads as 0.
+ */
+export function previewExclusiveSplit(
+  ht: number | string | null | undefined,
+  ratePercent: number | string | null | undefined,
+): ExclusiveSplitPreview {
+  const htM = Math.max(0, toMillimes(ht));
+  const tvaM = mulDivHalfUp(htM, toMilliPercent(ratePercent), HUNDRED_PERCENT);
+  return { ht: fromMillimes(htM), tva: fromMillimes(tvaM), ttc: fromMillimes(htM + tvaM) };
+}
+
+export interface ExclusiveComponentsPreview extends ExclusiveSplitPreview {
+  /** One split per component, in the order given. */
+  lines: ExclusiveSplitPreview[];
+}
+
+/**
+ * Several components, each taxed on its own and then summed (mirror of
+ * the server's addTaxPerComponent): 0,350 + 0,350 at 19 % is 0,834 TTC,
+ * never the 0,833 of taxing the 0,700 sum.
+ */
+export function previewExclusiveComponents(
+  hts: Array<number | string | null | undefined>,
+  ratePercent: number | string | null | undefined,
+): ExclusiveComponentsPreview {
+  const lines = hts.map((ht) => previewExclusiveSplit(ht, ratePercent));
+  let htM = 0;
+  let tvaM = 0;
+  for (const line of lines) {
+    htM += toMillimes(line.ht);
+    tvaM += toMillimes(line.tva);
+  }
+  return { lines, ht: fromMillimes(htM), tva: fromMillimes(tvaM), ttc: fromMillimes(htM + tvaM) };
+}
+
+/**
+ * The price basis of a quote: HT (TVA added on top) or legacy TTC. The
+ * API says it with `pricesIncludeTax` (false = HT; true or null = the
+ * legacy TTC maths); `priceBasis` is the same fact spelled out.
+ */
+export interface QuoteBasisPreview {
+  priceBasis?: 'ht' | 'ttc' | null;
+  pricesIncludeTax?: boolean | null;
+  tvaRate?: number | string | null;
+}
+
+/** True for a quote priced HT (every quote priced since 2026-12-04). */
+export function isHtPricedQuote(quote: QuoteBasisPreview | null | undefined): boolean {
+  return quote?.pricesIncludeTax === false || quote?.priceBasis === 'ht';
+}
+
+/**
+ * A quote's net total in its own basis (HT on an HT quote) as TTC, the
+ * basis of what was received (`paidAmount` is settled TTC): HT + TVA at
+ * the quote's rate on an HT quote, the amount itself on a legacy TTC one.
+ */
+export function quoteNewTtc(
+  quote: QuoteBasisPreview,
+  newTotal: number | string | null | undefined,
+): number {
+  return isHtPricedQuote(quote)
+    ? previewExclusiveSplit(newTotal, quote.tvaRate).ttc
+    : fromMillimes(Math.max(0, toMillimes(newTotal)));
+}
+
+/**
+ * Would a quote edited to `newTotal` (in the quote's basis) fall below
+ * what was already received (settled TTC)? Compared TTC with TTC, in
+ * millimes. Nothing received → never.
+ */
+export function quoteTotalBelowReceived(
+  quote: QuoteBasisPreview,
+  newTotal: number | string | null | undefined,
+  received: number | string | null | undefined,
+): boolean {
+  const receivedM = Math.max(0, toMillimes(received));
+  return receivedM > 0 && toMillimes(quoteNewTtc(quote, newTotal)) < receivedM;
 }
 
 export interface WithholdingPreview {
@@ -56,14 +176,15 @@ export function previewWithholding(
   apply = true,
 ): WithholdingPreview {
   const dueM = Math.max(0, toMillimes(due));
-  let bp = apply ? toBasisPoints(ratePercent) : 0;
-  if (bp >= 10000) bp = 9999;
-  if (bp === 0 || dueM === 0) {
+  let mp = apply ? toMilliPercent(ratePercent) : 0;
+  // Capped below 100 % like the server (99.99), so the net stays positive.
+  if (mp >= HUNDRED_PERCENT) mp = 99990;
+  if (mp === 0 || dueM === 0) {
     return { rate: 0, due: fromMillimes(dueM), amount: 0, net: fromMillimes(dueM) };
   }
-  const amountM = Math.round((dueM * bp) / 10000);
+  const amountM = mulDivHalfUp(dueM, mp, HUNDRED_PERCENT);
   return {
-    rate: bp / 100,
+    rate: mp / 1000,
     due: fromMillimes(dueM),
     amount: fromMillimes(amountM),
     net: fromMillimes(dueM - amountM),
@@ -97,7 +218,7 @@ export function withholdingIneligibility(
   base: number | string | null | undefined,
   rule: WithholdingRulePreview,
 ): WithholdingIneligibility | null {
-  if (rule.enabled !== true || toBasisPoints(rule.rate) === 0) return 'disabled';
+  if (rule.enabled !== true || toMilliPercent(rule.rate) === 0) return 'disabled';
   if (rule.threshold === null || rule.threshold === undefined || rule.threshold === '') {
     return null;
   }
@@ -121,7 +242,11 @@ export interface InclusiveSplitPreview {
   tva: number;
 }
 
-/** Split an amount that already includes TVA (and the stamp, if any). */
+/**
+ * Split an amount that already includes TVA (and the stamp, if any):
+ * legacy TTC quotes, and the facture of an installment (split backwards at
+ * the quote's rate).
+ */
 export function previewInclusiveSplit(
   total: number | string | null | undefined,
   tvaRatePercent: number | string | null | undefined,
@@ -130,8 +255,8 @@ export function previewInclusiveSplit(
   const totalM = Math.max(0, toMillimes(total));
   const stampM = Math.min(Math.max(0, toMillimes(stamp)), totalM);
   const taxableM = totalM - stampM;
-  const bp = toBasisPoints(tvaRatePercent);
-  const htM = Math.round((taxableM * 10000) / (10000 + bp));
+  const mp = toMilliPercent(tvaRatePercent);
+  const htM = mulDivHalfUp(taxableM, HUNDRED_PERCENT, HUNDRED_PERCENT + mp);
   return {
     total: fromMillimes(totalM),
     stamp: fromMillimes(stampM),
@@ -187,15 +312,15 @@ export function previewInclusiveInvoice(
   lineTtcM.forEach((w, i) => {
     if (w > 0) last = i;
   });
-  const shares = lineTtcM.map((w) => (grossM > 0 ? Math.round((taxableM * w) / grossM) : 0));
+  const shares = lineTtcM.map((w) => (grossM > 0 ? mulDivHalfUp(taxableM, w, grossM) : 0));
   if (last >= 0) {
     const others = shares.reduce((a, s, i) => (i === last ? a : a + s), 0);
     shares[last] = taxableM - others;
   }
   const lineHtM = shares.map((share, i) => {
     const rate = lines[i].tvaRate ?? invoiceRatePercent;
-    const bp = toBasisPoints(rate);
-    return Math.round((share * 10000) / (10000 + bp));
+    const mp = toMilliPercent(rate);
+    return mulDivHalfUp(share, HUNDRED_PERCENT, HUNDRED_PERCENT + mp);
   });
   const htM = lineHtM.reduce((a, b) => a + b, 0);
   const withholding = previewWithholding(fromMillimes(taxableM), withholdingRatePercent);

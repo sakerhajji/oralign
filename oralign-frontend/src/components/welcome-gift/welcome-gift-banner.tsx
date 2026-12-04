@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n/lang-context';
 import { useAuth } from '@/lib/providers/auth-provider';
 import { useWelcomeGiftStatus } from '@/lib/hooks/use-welcome-gift';
-import { formatGiftAmount, splitAroundSlot } from './format';
+import { useTvaRate } from '@/lib/hooks/use-company-billing';
+import { formatGiftAmount, giftAmountsTtc, splitAroundSlot } from './format';
 import { giftFonts } from './fonts';
 import { GIFT_STILL } from './welcome-gift-parts';
 import styles from './welcome-gift.module.css';
@@ -32,14 +33,22 @@ export function WelcomeGiftBanner({
   const { t } = useT();
   const { isDentist } = useAuth();
   const { data: status } = useWelcomeGiftStatus();
+  // The value is TTC (what the practitioner would have paid: prices are
+  // HT, TVA added): the server's figure, else computed once the rate is
+  // known.
+  const liveRate = useTvaRate(isDentist);
+  const tvaRate = status?.tvaRate ?? liveRate;
   const titleId = useId();
 
   if (!isDentist || !status?.eligible) return null;
+  const totalTtc =
+    status.totalTtc ?? (tvaRate !== null ? giftAmountsTtc(status, tvaRate).total : null);
+  if (totalTtc === null) return null;
 
   // First case keeps the owner's copy; a current practitioner gets the
   // "next case" variant (the value line is shared).
   const copy = status.firstCase ? 'welcomeGift.banner' : 'welcomeGift.banner.later';
-  const total = formatGiftAmount(status.total, status.currency);
+  const total = formatGiftAmount(totalTtc, status.currency);
   const [valueBefore, valueAfter] = splitAroundSlot(
     (vars) => t('welcomeGift.banner.value', vars),
     'total',

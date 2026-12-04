@@ -1,9 +1,11 @@
 import { PaymentMethod, PaymentRecordStatus, Prisma } from '@prisma/client';
 import {
+  addTax,
   dec,
   paymentCharge,
   round3,
   toAmount,
+  tvaRate3,
   withholdingIneligibility,
   type PaymentCharge,
   type WithholdingIneligibility,
@@ -256,14 +258,17 @@ export async function readChargeSettings(
 
 /**
  * The treatment fee's settings: the charge settings plus the configured
- * fee, in the same single read (the treatment-fee service and the card
- * checkout price the fee the same way).
+ * fee (HT) and the TVA rate added on top, in the same single read (the
+ * treatment-fee service and the card checkout price the fee the same
+ * way). The rate is the company default, 3 decimals (no settings row:
+ * the schema default, 19 %).
  */
 export async function readTreatmentFeeSettings(
   db: Pick<Prisma.TransactionClient, 'companyBillingSettings'>,
 ): Promise<
   ResolvedChargeSettings & {
     defaultTreatmentFee: Prisma.Decimal;
+    defaultTvaRate: Prisma.Decimal;
     defaultCurrency: string | null;
   }
 > {
@@ -273,12 +278,14 @@ export async function readTreatmentFeeSettings(
     select: {
       ...CHARGE_SETTINGS_SELECT,
       defaultTreatmentFee: true,
+      defaultTvaRate: true,
       defaultCurrency: true,
     },
   });
   return {
     ...resolveChargeSettings(settings),
     defaultTreatmentFee: dec(settings?.defaultTreatmentFee),
+    defaultTvaRate: tvaRate3(settings?.defaultTvaRate ?? 19),
     defaultCurrency: settings?.defaultCurrency ?? null,
   };
 }
@@ -316,16 +323,60 @@ export function chargesTheSame(
 }
 
 /**
- * The treatment fee due (TTC): the configured fee plus the order's CBCT
- * supplement snapshot. Decimal end to end so card, cash, cheque and
- * transfer all bill the same millime. The stamp is added on top by the
- * payment's charge.
+ * The treatment fee due (TTC): the configured fee and the order's CBCT
+ * supplement snapshot are HT (owner decision 2026-12-03), each taxed on
+ * its own at `tvaRate` (addTax, half-up to the millime), then summed:
+ *   300 + 50 HT @ 19 % -> 357,000 + 59,500 = 416,500 TTC.
+ * Decimal end to end so card, cash, cheque and transfer all bill the same
+ * millime. The stamp is added on top by the payment's charge, and the
+ * retenue is taken on this TTC.
  */
 export function treatmentFeeDue(
   defaultTreatmentFee: NumLike,
   cbctFeeAmount: NumLike,
+  tvaRate: NumLike,
 ): Prisma.Decimal {
-  return round3(dec(defaultTreatmentFee).plus(dec(cbctFeeAmount)));
+  return round3(
+    addTax(defaultTreatmentFee, tvaRate).ttc.plus(
+      addTax(cbctFeeAmount, tvaRate).ttc,
+    ),
+  );
+}
+
+/**
+ * When catalogue prices became HT: the 'priceBasis' row the
+ * 20261204000000_ht_pricing migration wrote in the settings history at
+ * deploy time. null = no such row (a database set up after the switch):
+ * every fee is HT.
+ */
+export async function readHtPricingSince(
+  db: Pick<Prisma.TransactionClient, 'billingSettingsAuditLog'>,
+): Promise<Date | null> {
+  const row = await db.billingSettingsAuditLog.findFirst({
+    where: { field: 'priceBasis' },
+    orderBy: { createdAt: 'asc' },
+    select: { createdAt: true },
+  });
+  return row?.createdAt ?? null;
+}
+
+/**
+ * The CBCT supplement's share (TTC) of a settled treatment fee, for the
+ * fee's facture lines. The order's cbctFeeAmount snapshot is HT for a fee
+ * priced since the switch to HT (TVA added on top at `tvaRate`, as
+ * treatmentFeeDue did), TTC for a fee priced before it (`pricedAt`: the
+ * transfer's declaration, else the payment). Splitting the fee and the
+ * CBCT back to HT at the same rate then gives the HT figures exactly.
+ */
+export function cbctTtcOfFee(
+  cbctFeeAmount: NumLike,
+  tvaRate: NumLike,
+  pricedAt: Date | null,
+  htSince: Date | null,
+): Prisma.Decimal {
+  const cbct = round3(cbctFeeAmount);
+  const legacy = htSince !== null && pricedAt !== null && pricedAt < htSince;
+  return legacy ? cbct : addTax(cbct, tvaRate).ttc;
 }
 
 /**

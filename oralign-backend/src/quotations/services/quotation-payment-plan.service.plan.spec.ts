@@ -490,8 +490,8 @@ describe('QuotationPaymentPlanService.configurePaymentPlan — paid installments
   });
 });
 
-describe('QuotationPaymentPlanService.attachPack — TTC price, real TVA', () => {
-  it('stores the company TVA rate and splits HT / TVA backwards from the net', async () => {
+describe('QuotationPaymentPlanService.attachPack — HT price, TVA on top', () => {
+  it('stores the company TVA rate and adds the TVA on top of the net HT', async () => {
     const { service, db } = world({
       quote: {
         status: QuotationStatus.sent,
@@ -504,14 +504,19 @@ describe('QuotationPaymentPlanService.attachPack — TTC price, real TVA', () =>
     const data = (db.quotation.update.mock.calls[0][0] as {
       data: Record<string, unknown>;
     }).data;
+    // 2 380 HT @ 19 % -> TVA 452.200 -> 2 832.200 TTC, the plan's total.
     expect(data).toMatchObject({
       tvaRate: 19,
-      subTotalHt: 2000,
-      tvaAmount: 380,
-      totalTtc: 2380,
+      subTotalHt: 2380,
+      tvaAmount: 452.2,
+      totalTtc: 2832.2,
       treatmentFees: 2380,
+      pricesIncludeTax: false,
     });
-    expect((data.totalPrice as Prisma.Decimal).toFixed(3)).toBe('2380.000');
+    expect((data.totalPrice as Prisma.Decimal).toFixed(3)).toBe('2832.200');
+    expect((data.remainingAmount as Prisma.Decimal).toFixed(3)).toBe(
+      '2832.200',
+    );
     expect(db.quoteInstallment.deleteMany).toHaveBeenCalled();
     expect(result).toMatchObject({ canDelete: true, canRecall: true });
   });

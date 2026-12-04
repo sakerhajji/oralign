@@ -278,7 +278,10 @@ export function PackPicker({
                   <span className="font-medium">{selectedName}</span>
                   <span className="text-muted-foreground"> · {selected.archLabel}</span>
                 </span>
-                <span className="shrink-0 font-medium tabular-nums">{selected.priceLabel}</span>
+                {/* Catalogue prices are HT (TVA added at payment). */}
+                <span className="shrink-0 font-medium whitespace-nowrap tabular-nums">
+                  {t('taxBasis.htAmount', { amount: selected.priceLabel })}
+                </span>
               </>
             ) : (
               <span className="min-w-0 flex-1 truncate text-muted-foreground">
@@ -427,7 +430,9 @@ export function PackPicker({
                         )}
                       >
                         <span className="min-w-0 flex-1 truncate">{option.archLabel}</span>
-                        <span className="shrink-0 tabular-nums">{option.priceLabel}</span>
+                        <span className="shrink-0 whitespace-nowrap tabular-nums">
+                          {t('taxBasis.htAmount', { amount: option.priceLabel })}
+                        </span>
                         <Check
                           className={cn(
                             'size-4 shrink-0 text-foreground',

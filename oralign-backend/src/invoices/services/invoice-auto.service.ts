@@ -27,6 +27,10 @@ import { InvoiceMailService } from './invoice-mail.service';
 import { invoicePaymentReference } from './payment-reference';
 import { quoteRemainingAfter } from './quote-balance';
 import { NotificationEvents } from '../../notifications/events/notification-events';
+import {
+  cbctTtcOfFee,
+  readHtPricingSince,
+} from '../../payments/services/payment-rules';
 
 /** Automatic invoices are Tunisian fiscal documents: always in French. */
 const AUTOMATIC_INVOICE_LANGUAGE: InvoiceLanguage = 'fr';
@@ -407,6 +411,7 @@ export class InvoiceAutoService {
         treatmentFeePaymentMethod: true,
         treatmentFeePaymentStatus: true,
         treatmentFeePaidAt: true,
+        treatmentFeeDeclaredAt: true,
         treatmentFeeInvoiceNumber: true,
         cbctFeeAmount: true,
         cbctFeeCurrency: true,
@@ -436,8 +441,17 @@ export class InvoiceAutoService {
     const labels = getInvoiceLabels(language);
 
     // Two TTC lines when the order carried a CBCT supplement, so the
-    // practitioner sees what the supplement cost; one line otherwise.
-    const cbct = round3(order.cbctFeeAmount ?? 0);
+    // practitioner sees what the supplement cost; one line otherwise. The
+    // CBCT snapshot is HT on a fee priced since prices became HT (its TVA
+    // is added back, so each line splits back to its exact HT), TTC on an
+    // older one (cbctTtcOfFee).
+    const tvaRate = resolveTvaRate(null, settings.defaultTvaRate);
+    const cbct = cbctTtcOfFee(
+      order.cbctFeeAmount ?? 0,
+      tvaRate,
+      order.treatmentFeeDeclaredAt ?? order.treatmentFeePaidAt,
+      await readHtPricingSince(this.prisma),
+    );
     const lineInputs =
       cbct.greaterThan(0) && cbct.lessThan(due)
         ? [
@@ -445,7 +459,6 @@ export class InvoiceAutoService {
             { description: labels.cbctSupplement, ttc: cbct },
           ]
         : [{ description: labels.treatmentFee, ttc: due }];
-    const tvaRate = resolveTvaRate(null, settings.defaultTvaRate);
     const totals = inclusiveInvoiceTotals(
       lineInputs.map((l) => ({ quantity: 1, unitPriceTtc: l.ttc })),
       tvaRate,

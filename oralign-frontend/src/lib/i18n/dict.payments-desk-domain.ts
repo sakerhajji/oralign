@@ -683,6 +683,16 @@ export const paymentsDeskDomainDict = {
       en: 'Price incl. tax: {rate} % VAT included',
       fr: 'Prix TTC : TVA {rate} % incluse',
     } as T,
+    // The same note on an HT-priced quote (owner decision 2026-12-03):
+    // the TVA is added on top of the HT prices, then the stamp.
+    taxNote: {
+      en: 'Prices excl. VAT: {rate} % VAT added. A stamp duty of {stamp} is added to each payment.',
+      fr: 'Prix HT : TVA {rate} % ajoutée. Droit de timbre {stamp} ajouté à chaque paiement.',
+    } as T,
+    taxNoteNoStamp: {
+      en: 'Prices excl. VAT: {rate} % VAT added',
+      fr: 'Prix HT : TVA {rate} % ajoutée',
+    } as T,
     // 409 WITHHOLDING_CHOICE_CONFLICT from a card session (installment or
     // treatment fee). PAYMENT_ATTEMPT_IN_PROGRESS refusals have their own
     // copy (transfers.inFlight.*, lib/payments/payment-refusals.ts).

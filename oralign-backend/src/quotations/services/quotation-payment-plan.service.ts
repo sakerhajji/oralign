@@ -51,9 +51,10 @@ import {
 } from '../../orders/coverage-window';
 import { INITIAL_ORDERS_ONLY } from '../../orders/order-kind';
 import {
+  addTax,
   resolveTvaRate,
-  splitInclusive,
   toAmount,
+  tvaRate3,
 } from '../../common/billing/tax-split';
 import {
   advanceOrderWhenPaid,
@@ -343,10 +344,13 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
    * dead attempts can lose their installment link (Payment.installment
    * is onDelete: SetNull, so they survive).
    *
-   * Pack prices are TTC: totalPrice = totalTtc = the net (gross pack
-   * price minus the loyalty discount), the amount the plan must cover.
-   * HT and TVA are split backwards from it at the company TVA rate, so
-   * the devis shows HT + TVA = TTC and never "TVA 0 %".
+   * Pack prices are HT (owner decision 2026-12-03): the net HT is the
+   * gross pack price minus the loyalty discount (taken on the HT), and
+   * TVA is added on top at the company rate (addTax, half-up to the
+   * millime): totalPrice = remainingAmount = totalTtc = HT + TVA, the
+   * amount the plan must cover. The quote is marked pricesIncludeTax
+   * false, so its edits keep the HT maths and its devis says "Prix HT".
+   *   1 690 HT @ 19 % -> TVA 321,100 -> totalPrice 2 011,100
    */
   async attachPack(
     quotationId: string,
@@ -397,11 +401,15 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
     const loyaltyApplied = loyaltyAmountDecimal.gt(0);
     const grossPrice = grossDecimal.toNumber();
     const loyaltyAmount = loyaltyAmountDecimal.toNumber();
-    const netPrice = netDecimal.toNumber();
 
     const settings = await this.settings.getActive();
-    const tvaRate = resolveTvaRate(null, settings?.defaultTvaRate);
-    const split = splitInclusive(netDecimal, tvaRate, 0);
+    const tvaRate = Number(
+      tvaRate3(resolveTvaRate(null, settings?.defaultTvaRate)),
+    );
+    // Net HT + TVA = the TTC the plan spreads.
+    const taxed = addTax(netDecimal, tvaRate);
+    const totalDecimal = taxed.ttc;
+    const totalTtcPrice = toAmount(totalDecimal);
     const actorName =
       quote.status === QuotationStatus.draft
         ? null
@@ -452,11 +460,11 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
           isUnlimitedSteps: pack.isUnlimitedSteps,
           isUnlimitedCorrections: pack.isUnlimitedCorrections,
           isForOrthodontists: pack.isForOrthodontists,
-          totalPrice: netDecimal,
+          totalPrice: totalDecimal,
           // Nothing was received (checked above under lock): the money
           // state of the new price starts from zero.
           paidAmount: new Prisma.Decimal(0),
-          remainingAmount: netDecimal,
+          remainingAmount: totalDecimal,
           paymentMode: null,
           paymentStatus: QuotationPaymentStatus.pending,
           currency: price.currency,
@@ -471,7 +479,8 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
           // fab/delivery breakdown is set to zero — for pack-based quotes
           // the price IS the bundle. The loyalty discount rides the
           // existing discountAmount column, which the PDF already renders
-          // as a negative line. All of them are TTC.
+          // as a negative line. All of them are HT; TVA is added on the
+          // net (subTotalHt + tvaAmount = totalTtc).
           treatmentFees: grossPrice,
           fabricationFees: 0,
           deliveryFees: 0,
@@ -479,10 +488,11 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
           // A new pack starts from the loyalty remise alone: a percentage
           // the admin typed on the previous price no longer applies.
           discountPercent: null,
-          subTotalHt: toAmount(split.ht),
-          tvaAmount: toAmount(split.tva),
+          subTotalHt: toAmount(taxed.ht),
+          tvaAmount: toAmount(taxed.tva),
           tvaRate,
-          totalTtc: netPrice,
+          totalTtc: totalTtcPrice,
+          pricesIncludeTax: false,
         },
       });
 
@@ -496,8 +506,8 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
               ...(fresh.packName !== pack.name
                 ? { packName: { from: fresh.packName, to: pack.name } }
                 : {}),
-              ...(fresh.totalTtc !== netPrice
-                ? { totalTtc: { from: fresh.totalTtc, to: netPrice } }
+              ...(fresh.totalTtc !== totalTtcPrice
+                ? { totalTtc: { from: fresh.totalTtc, to: totalTtcPrice } }
                 : {}),
             },
             metadata: {
@@ -506,6 +516,7 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
               quotationStatus: fresh.status,
               kind: 'pack',
               planCleared: true,
+              pricesIncludeTax: false,
             },
           }),
         });

@@ -15,6 +15,7 @@ import {
   CHARGE_SETTINGS_SELECT,
   readChargeSettings,
   readTreatmentFeeSettings,
+  cbctTtcOfFee,
   resolvePaymentCharge,
   toPaymentJson,
   toThreshold,
@@ -165,6 +166,7 @@ describe('resolvePaymentCharge (stamp added, retenue à la source taken off)', (
       withholdingEnabled: false,
       withholdingThreshold: d('1000'),
       defaultTreatmentFee: d('300'),
+      defaultTvaRate: 19,
       defaultCurrency: 'TND',
     });
     const read = await readTreatmentFeeSettings({
@@ -175,9 +177,11 @@ describe('resolvePaymentCharge (stamp added, retenue à la source taken off)', (
     expect(query.select).toEqual({
       ...CHARGE_SETTINGS_SELECT,
       defaultTreatmentFee: true,
+      defaultTvaRate: true,
       defaultCurrency: true,
     });
     expect(read.defaultTreatmentFee.toFixed(3)).toBe('300.000');
+    expect(read.defaultTvaRate.toFixed(3)).toBe('19.000');
     expect(read.defaultCurrency).toBe('TND');
     expect(read.withholdingThreshold?.toFixed(3)).toBe('1000.000');
   });
@@ -236,9 +240,9 @@ describe('the retenue rule at the payment entry points (spec §4)', () => {
     );
   });
 
-  it('the treatment fee (300 + 50 CBCT) stays below a 1 000 threshold', () => {
+  it('the treatment fee (300 + 50 CBCT HT, 416.5 TTC) stays below a 1 000 threshold', () => {
     expect(() =>
-      resolvePaymentCharge(true, treatmentFeeDue('300', '50'), rule),
+      resolvePaymentCharge(true, treatmentFeeDue('300', '50', 19), rule),
     ).toThrow(
       expect.objectContaining({ errorCode: 'WITHHOLDING_BELOW_THRESHOLD' }),
     );
@@ -469,12 +473,51 @@ describe('payment amounts', () => {
     expect(appliesWithholding({})).toBe(false);
   });
 
-  it('the treatment fee due is the fee plus the CBCT snapshot, as a Decimal', () => {
-    expect(treatmentFeeDue(d('300.000'), d('50.000')).toFixed(3)).toBe(
-      '350.000',
+  it('the treatment fee due is the fee plus the CBCT snapshot (HT), each with its TVA on top, as a Decimal', () => {
+    expect(treatmentFeeDue(d('300.000'), d('50.000'), 19).toFixed(3)).toBe(
+      '416.500',
     );
-    expect(treatmentFeeDue(d('0.1'), d('0.2')).toFixed(3)).toBe('0.300');
-    expect(treatmentFeeDue(null, null).toFixed(3)).toBe('0.000');
+    expect(treatmentFeeDue(d('300.000'), d('50.000'), 7).toFixed(3)).toBe(
+      '374.500',
+    );
+    // Per component, never the sum: 0.35 + 0.35 @ 19 -> 0.417 + 0.417.
+    expect(treatmentFeeDue(d('0.35'), d('0.35'), 19).toFixed(3)).toBe('0.834');
+    expect(treatmentFeeDue(d('300'), null, 19).toFixed(3)).toBe('357.000');
+    expect(treatmentFeeDue(d('0.1'), d('0.2'), 0).toFixed(3)).toBe('0.300');
+    expect(treatmentFeeDue(null, null, 19).toFixed(3)).toBe('0.000');
+  });
+
+  it('a 416.5 fee with stamp 1 and a 1 % retenue: 417.5 total, 413.335 cash', () => {
+    const c = resolvePaymentCharge(true, treatmentFeeDue('300', '50', 19), {
+      withholdingRate: '1',
+      stampDuty: '1',
+      withholdingEnabled: true,
+    });
+    expect(fixed(c.total)).toBe('417.500');
+    expect(fixed(c.withholding)).toBe('4.165');
+    expect(fixed(c.cash)).toBe('413.335');
+  });
+
+  it('the CBCT share of a settled fee: HT + TVA when priced since the switch, as stored before it', () => {
+    const switchAt = new Date('2026-12-04T10:00:00Z');
+    expect(
+      cbctTtcOfFee(
+        d('50'),
+        19,
+        new Date('2026-12-05T00:00:00Z'),
+        switchAt,
+      ).toFixed(3),
+    ).toBe('59.500');
+    expect(
+      cbctTtcOfFee(
+        d('50'),
+        19,
+        new Date('2026-12-01T00:00:00Z'),
+        switchAt,
+      ).toFixed(3),
+    ).toBe('50.000');
+    // No switch row (a database set up after it): every fee is HT.
+    expect(cbctTtcOfFee(d('50'), 19, null, null).toFixed(3)).toBe('59.500');
   });
 
   it('the JSON keeps amount as is and adds the retenue and stamp fields as numbers', () => {

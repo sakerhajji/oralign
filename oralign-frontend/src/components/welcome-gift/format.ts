@@ -1,4 +1,5 @@
 import { formatPrice } from '@/lib/utils/currency';
+import { previewExclusiveComponents } from '@/lib/billing/tax-split';
 import type { WelcomeGiftStatus } from '@/lib/api/welcome-gift.service';
 
 /**
@@ -20,6 +21,29 @@ export interface WelcomeGiftLines {
   currency: string;
   /** The practitioner's first case: "welcome" copy, else "Oralign gift". */
   firstCase: boolean;
+  /** 'ttc': the amounts carry their TVA (giftAmountsTtc); else as recorded. */
+  basis?: 'ttc';
+}
+
+/**
+ * The waived fees as the practitioner would have paid them. Prices are
+ * HT (owner decision 2026-12-03): the fee and the CBCT each get their TVA
+ * at `tvaRate` (per component, half-up, as the server charges them), and
+ * the total is their sum. Only for HT amounts (the live status, a draft's
+ * preview): an order's stored `welcomeGift` is TTC already.
+ */
+export function giftAmountsTtc<G extends { treatmentFee: number; cbctFee: number }>(
+  gift: G,
+  tvaRate: number,
+): G & { total: number; basis: 'ttc' } {
+  const due = previewExclusiveComponents([gift.treatmentFee, gift.cbctFee], tvaRate);
+  return {
+    ...gift,
+    treatmentFee: due.lines[0].ttc,
+    cbctFee: due.lines[1].ttc,
+    total: due.ttc,
+    basis: 'ttc',
+  };
 }
 
 /**

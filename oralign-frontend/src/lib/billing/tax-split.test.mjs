@@ -2,22 +2,226 @@
 // (Node >= 22.18 strips the TypeScript types of the imported module.)
 //
 // The display mirror of the server's billing maths. Owner decision
-// 2026-11-20: prices are TTC (TVA 19 % inside), the droit de timbre is
-// ADDED to every payment (each payment has its own facture), and the
-// retenue à la source is taken on the TTC without the stamp.
+// 2026-12-03: prices are HT, TVA = round_half_up(HT × rate / 100) per
+// component (rates with up to 3 decimals), then summed; the droit de
+// timbre is ADDED to every payment (each payment has its own facture), and
+// the retenue à la source is taken on the TTC without the stamp. Legacy
+// TTC quotes keep the inclusive split. The §0.4 fixtures below are shared
+// with the backend spec (common/billing/tax-split.spec.ts): to the millime.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  isHtPricedQuote,
   isWithholdingEligible,
   paymentSplitOf,
+  previewExclusiveComponents,
+  previewExclusiveSplit,
+  previewInclusiveSplit,
+  previewPercentOf,
   previewPlanStamps,
   previewInclusiveInvoice,
   previewInstallmentCharges,
   previewPaymentCharge,
   previewWithholding,
+  quoteNewTtc,
+  quoteTotalBelowReceived,
   sumPaymentCharges,
   withholdingIneligibility,
 } from './tax-split.ts';
+
+describe('previewExclusiveSplit (§0.4 fixtures)', () => {
+  const cases = [
+    // [ht, rate, tva, ttc]
+    [1000, 19, 190, 1190], // round thousand
+    [1690, 19, 321.1, 2011.1], // grid price
+    [0.35, 19, 0.067, 0.417], // 0,0665 half-up (half-even would give 0,066)
+    [1000, 7.5, 75, 1075], // 3-decimal rate
+    [1690, 7.5, 126.75, 1816.75],
+    [300, 7.5, 22.5, 322.5],
+    [50, 7.5, 3.75, 53.75],
+    [1, 12.555, 0.126, 1.126], // 0,12555 half-up
+  ];
+  for (const [ht, rate, tva, ttc] of cases) {
+    it(`${ht} HT at ${rate} % → TVA ${tva}, TTC ${ttc}`, () => {
+      assert.deepEqual(previewExclusiveSplit(ht, rate), { ht, tva, ttc });
+    });
+  }
+
+  it('reads decimal strings as the API sends them', () => {
+    assert.deepEqual(previewExclusiveSplit('1690.000', '19.000'), { ht: 1690, tva: 321.1, ttc: 2011.1 });
+  });
+
+  it('reads a negative or unreadable HT as 0', () => {
+    assert.deepEqual(previewExclusiveSplit(-5, 19), { ht: 0, tva: 0, ttc: 0 });
+    assert.deepEqual(previewExclusiveSplit(Number.NaN, 19), { ht: 0, tva: 0, ttc: 0 });
+    assert.deepEqual(previewExclusiveSplit('abc', 19), { ht: 0, tva: 0, ttc: 0 });
+    assert.deepEqual(previewExclusiveSplit(null, 19), { ht: 0, tva: 0, ttc: 0 });
+  });
+
+  it('reads a missing, negative or unreadable rate as 0 and caps it at 100', () => {
+    assert.deepEqual(previewExclusiveSplit(1000, null), { ht: 1000, tva: 0, ttc: 1000 });
+    assert.deepEqual(previewExclusiveSplit(1000, -19), { ht: 1000, tva: 0, ttc: 1000 });
+    assert.deepEqual(previewExclusiveSplit(1000, Number.NaN), { ht: 1000, tva: 0, ttc: 1000 });
+    assert.deepEqual(previewExclusiveSplit(1000, 150), { ht: 1000, tva: 1000, ttc: 2000 });
+  });
+
+  it('rounds the rate half-up to 3 decimals, like the server (tvaRate3)', () => {
+    // 19.0004 → 19.000; 12.5555 → 12.556 (the raw float 12.5555 × 1000 reads 12555.499…).
+    assert.equal(previewExclusiveSplit(1000, 19.0004).tva, 190);
+    assert.equal(previewExclusiveSplit(1000, 12.5555).tva, 125.56);
+    assert.equal(previewExclusiveSplit(1000, '12.5555').tva, 125.56);
+    assert.equal(previewExclusiveSplit(1000, 12.555).tva, 125.55);
+  });
+
+  it('stays exact at the largest amount (BigInt, past 2^53)', () => {
+    // 999 999 999 999 millimes × 19 000 milli-percent overflows a double.
+    assert.deepEqual(previewExclusiveSplit(999999999.999, 19), {
+      ht: 999999999.999,
+      tva: 190000000,
+      ttc: 1189999999.999,
+    });
+    assert.deepEqual(previewExclusiveSplit(999999999.999, 7.5), {
+      ht: 999999999.999,
+      tva: 75000000,
+      ttc: 1074999999.999,
+    });
+  });
+});
+
+describe('previewExclusiveComponents (per-component rounding)', () => {
+  it('taxes each component, then sums: 0,35 + 0,35 at 19 % is 0,834, never 0,833', () => {
+    const r = previewExclusiveComponents([0.35, 0.35], 19);
+    assert.deepEqual(r.lines, [
+      { ht: 0.35, tva: 0.067, ttc: 0.417 },
+      { ht: 0.35, tva: 0.067, ttc: 0.417 },
+    ]);
+    assert.equal(r.ht, 0.7);
+    assert.equal(r.tva, 0.134);
+    assert.equal(r.ttc, 0.834);
+    assert.notEqual(r.ttc, previewExclusiveSplit(0.7, 19).ttc);
+  });
+
+  it('prices the fee + CBCT at 19 %: due 416,5, cash 413,335 with a 1 % retenue', () => {
+    const r = previewExclusiveComponents([300, 50], 19);
+    assert.deepEqual(r.lines, [
+      { ht: 300, tva: 57, ttc: 357 },
+      { ht: 50, tva: 9.5, ttc: 59.5 },
+    ]);
+    assert.equal(r.ht, 350);
+    assert.equal(r.tva, 66.5);
+    assert.equal(r.ttc, 416.5);
+    assert.deepEqual(previewPaymentCharge(r.ttc, 1, 1, true), {
+      due: 416.5,
+      stamp: 1,
+      total: 417.5,
+      rate: 1,
+      withholding: 4.165,
+      cash: 413.335,
+    });
+  });
+
+  it('prices the fee + CBCT at 7 %: due 374,5, 375,5 with the stamp', () => {
+    const r = previewExclusiveComponents([300, 50], 7);
+    assert.equal(r.tva, 24.5);
+    assert.equal(r.ttc, 374.5);
+    assert.equal(previewPaymentCharge(r.ttc, 1, 0, false).cash, 375.5);
+  });
+
+  it('is empty without components', () => {
+    assert.deepEqual(previewExclusiveComponents([], 19), { lines: [], ht: 0, tva: 0, ttc: 0 });
+  });
+});
+
+describe('an HT quote paid in installments (§0.4)', () => {
+  it('1 690 HT at 19 % in two installments of 1 005,55', () => {
+    const total = previewExclusiveSplit(1690, 19).ttc;
+    assert.equal(total, 2011.1);
+    const plan = previewInstallmentCharges(['1005.550', '1005.550'], 1, 0, false);
+    assert.equal(plan.due, total);
+    assert.equal(plan.cash, 2013.1);
+  });
+
+  it("splits each installment's facture backwards at the quote rate", () => {
+    assert.deepEqual(previewInclusiveSplit(1005.55, 19), { total: 1005.55, stamp: 0, ht: 845, tva: 160.55 });
+  });
+
+  it('takes a 1 % retenue of 10,056 on an installment of 1 005,55', () => {
+    const c = previewPaymentCharge(1005.55, 1, 1, true);
+    assert.equal(c.withholding, 10.056);
+    assert.equal(c.cash, 996.494);
+  });
+});
+
+describe('inclusive helpers with a 3-decimal rate (legacy TTC, mirror of splitInclusive)', () => {
+  it('splits 1,126 TTC at 12,555 % back into 1,000 + 0,126', () => {
+    assert.deepEqual(previewInclusiveSplit(1.126, 12.555), { total: 1.126, stamp: 0, ht: 1, tva: 0.126 });
+  });
+
+  it('splits 1 000 TTC at 12,555 % into 888,455 + 111,545', () => {
+    assert.deepEqual(previewInclusiveSplit(1000, 12.555), { total: 1000, stamp: 0, ht: 888.455, tva: 111.545 });
+  });
+
+  it('splits the largest amount exactly (BigInt)', () => {
+    assert.deepEqual(previewInclusiveSplit(999999999.999, 19), {
+      total: 999999999.999,
+      stamp: 0,
+      ht: 840336134.453,
+      tva: 159663865.546,
+    });
+  });
+
+  it('applies a per-line 3-decimal rate in an invoice typed TTC', () => {
+    const r = previewInclusiveInvoice([{ quantity: 1, unitPriceTtc: 1000, tvaRate: 12.555 }], 19, 0, 0, 0);
+    assert.equal(r.subTotalHt, 888.455);
+    assert.equal(r.tvaAmount, 111.545);
+    assert.equal(r.totalTtc, 1000);
+  });
+
+  it('keeps a 3-decimal retenue and remise rate', () => {
+    assert.equal(previewWithholding(1000, 1.255).amount, 12.55);
+    assert.equal(previewPercentOf(1000, 12.555), 125.55);
+  });
+});
+
+describe('quoteNewTtc / quoteTotalBelowReceived (below-paid guard, §3.5)', () => {
+  const htQuote = { priceBasis: 'ht', tvaRate: 19 };
+  const ttcQuote = { priceBasis: 'ttc', tvaRate: 19 };
+
+  it('reads an HT quote total as HT + TVA at the quote rate', () => {
+    assert.equal(quoteNewTtc(htQuote, 900), 1071);
+    assert.equal(quoteNewTtc({ priceBasis: 'ht', tvaRate: '7.000' }, 1000), 1070);
+  });
+
+  it('reads a legacy TTC quote total as is', () => {
+    assert.equal(quoteNewTtc(ttcQuote, 900), 900);
+    assert.equal(quoteNewTtc({ tvaRate: 19 }, 900), 900);
+  });
+
+  it('reads the quote column pricesIncludeTax: false = HT, null = legacy', () => {
+    assert.equal(isHtPricedQuote({ pricesIncludeTax: false }), true);
+    assert.equal(isHtPricedQuote({ pricesIncludeTax: null }), false);
+    assert.equal(isHtPricedQuote({ pricesIncludeTax: true }), false);
+    assert.equal(isHtPricedQuote(null), false);
+    assert.equal(quoteNewTtc({ pricesIncludeTax: false, tvaRate: 19 }, 900), 1071);
+    assert.equal(quoteNewTtc({ pricesIncludeTax: null, tvaRate: 19 }, 900), 900);
+  });
+
+  it('900 HT at 19 % (1 071 TTC) is not below 1 005,55 received; 900 TTC is', () => {
+    assert.equal(quoteTotalBelowReceived(htQuote, 900, 1005.55), false);
+    assert.equal(quoteTotalBelowReceived(ttcQuote, 900, 1005.55), true);
+  });
+
+  it('compares in millimes, at the edge', () => {
+    // 845 HT at 19 % = 1 005,55 TTC: equal is not below.
+    assert.equal(quoteTotalBelowReceived(htQuote, 845, '1005.550'), false);
+    assert.equal(quoteTotalBelowReceived(ttcQuote, 1005.549, '1005.550'), true);
+  });
+
+  it('is never below when nothing was received', () => {
+    assert.equal(quoteTotalBelowReceived(ttcQuote, 0, 0), false);
+    assert.equal(quoteTotalBelowReceived(htQuote, 0, null), false);
+  });
+});
 
 describe('previewPaymentCharge', () => {
   it('adds the stamp and takes the retenue on the TTC alone (owner example)', () => {

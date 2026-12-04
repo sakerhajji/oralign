@@ -58,7 +58,9 @@ const makePrisma = () => ({
     updateMany: jest.fn().mockResolvedValue({ count: 1 }),
   },
   // What a live attempt is compared with before it is handed back: a
-  // 10 TND installment, or a 10 TND fee without CBCT, no stamp.
+  // 10 TND installment, or a 10 TND fee without CBCT, no stamp (at 0 %
+  // TVA, so the due stays 10; the HT + TVA maths are pinned by the fee
+  // tests below).
   quoteInstallment: {
     findUnique: jest
       .fn()
@@ -72,6 +74,7 @@ const makePrisma = () => ({
   companyBillingSettings: {
     findFirst: jest.fn().mockResolvedValue({
       defaultTreatmentFee: new Prisma.Decimal('10.000'),
+      defaultTvaRate: 0,
       defaultCurrency: 'TND',
       withholdingRate: new Prisma.Decimal('1'),
       withholdingEnabled: true,
@@ -970,7 +973,7 @@ describe('ClicToPayPaymentsService', () => {
     statusCode: 409,
     errorCode: 'PAYMENT_CHARGE_CHANGED',
     message: expect.stringContaining(
-      'à un tarif qui a changé depuis',
+      'Le montant à payer a changé. Rechargez la page.',
     ) as unknown,
   };
 
@@ -1264,9 +1267,10 @@ describe('ClicToPayPaymentsService', () => {
     );
   });
 
-  /** The fee settings: 300 TND fee, 1 % retenue, 1 TND stamp. */
+  /** The fee settings: 300 TND fee HT, TVA 19 %, 1 % retenue, 1 TND stamp. */
   const FEE_SETTINGS = {
     defaultTreatmentFee: new Prisma.Decimal('300.000'),
+    defaultTvaRate: 19,
     defaultCurrency: 'TND',
     withholdingRate: new Prisma.Decimal('1'),
     withholdingEnabled: true,
@@ -1274,10 +1278,11 @@ describe('ClicToPayPaymentsService', () => {
   };
 
   it.each([
-    // (300 + 50 CBCT) + 1 stamp - 3.500 (1 % of 350, stamp excluded)
-    [true, '347.500', '3.500', 347500],
-    // (300 + 50 CBCT) + 1 stamp
-    [false, '351.000', '0.000', 351000],
+    // (300 + 50 CBCT HT) + 19 % TVA = 357 + 59.5 = 416.5 due;
+    // + 1 stamp - 4.165 (1 % of 416.5, stamp excluded)
+    [true, '413.335', '4.165', 413335],
+    // 416.5 + 1 stamp
+    [false, '417.500', '0.000', 417500],
   ])(
     'a treatment fee attempt charges the fee + CBCT + the stamp (retenue %p)',
     async (applyWithholding, cash, withheld, millimes) => {
@@ -1326,8 +1331,8 @@ describe('ClicToPayPaymentsService', () => {
           select: expect.objectContaining({ stampDuty: true }) as unknown,
         }),
       );
-      // What it settles is always the fee due.
-      expect(session.settledAmount).toBe(350);
+      // What it settles is always the fee due (TTC).
+      expect(session.settledAmount).toBe(416.5);
     },
   );
 
@@ -1335,7 +1340,7 @@ describe('ClicToPayPaymentsService', () => {
     const tx = runAttemptAgainst({});
     tx.companyBillingSettings.findFirst.mockResolvedValue({
       ...FEE_SETTINGS,
-      // The fee due is 300 + 50 CBCT = 350.
+      // The fee due is (300 + 50 CBCT HT) + TVA = 416.5.
       withholdingThreshold: new Prisma.Decimal('1000'),
     });
     tx.payment.findFirst.mockResolvedValue(null);
@@ -1365,9 +1370,9 @@ describe('ClicToPayPaymentsService', () => {
       installmentId: null,
       quotationId: null,
       expiresAt: minutes(5),
-      amount: new Prisma.Decimal('347.500'),
+      amount: new Prisma.Decimal('413.335'),
       withholdingRate: new Prisma.Decimal('1'),
-      withholdingAmount: new Prisma.Decimal('3.500'),
+      withholdingAmount: new Prisma.Decimal('4.165'),
       stampAmount: new Prisma.Decimal('1.000'),
     });
     prisma.payment.findUnique.mockResolvedValue(null);
@@ -1445,9 +1450,9 @@ describe('ClicToPayPaymentsService', () => {
       installmentId: null,
       quotationId: null,
       expiresAt: minutes(5),
-      amount: new Prisma.Decimal('347.500'),
+      amount: new Prisma.Decimal('413.335'),
       withholdingRate: new Prisma.Decimal('1'),
-      withholdingAmount: new Prisma.Decimal('3.500'),
+      withholdingAmount: new Prisma.Decimal('4.165'),
       stampAmount: new Prisma.Decimal('1.000'),
     });
     prisma.payment.findUnique.mockResolvedValue(null);
@@ -1469,10 +1474,10 @@ describe('ClicToPayPaymentsService', () => {
       ),
     ).resolves.toMatchObject({
       paymentUrl: 'https://pay.example/form',
-      amount: '347.5',
+      amount: '413.335',
       stampAmount: 1,
-      grossAmount: 351,
-      settledAmount: 350,
+      grossAmount: 417.5,
+      settledAmount: 416.5,
     });
     expect(client.register).not.toHaveBeenCalled();
   });

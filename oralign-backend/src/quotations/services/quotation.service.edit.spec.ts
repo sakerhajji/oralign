@@ -776,6 +776,65 @@ describe('QuotationService.update — packless quote stored the legacy HT way', 
   });
 });
 
+describe('QuotationService.update — quote priced HT (pricesIncludeTax false)', () => {
+  /** A pack quote priced since 2026-12-04: 2 380 HT + 19 % = 2 832.2 TTC. */
+  const htPackQuote = (overrides: Partial<Quotation> = {}) =>
+    packQuote({
+      status: QuotationStatus.sent,
+      treatmentFees: 2380,
+      discountAmount: 0,
+      tvaRate: 19,
+      subTotalHt: 2380,
+      tvaAmount: 452.2,
+      totalTtc: 2832.2,
+      totalPrice: D('2832.200'),
+      paidAmount: D(0),
+      remainingAmount: D('2832.200'),
+      paymentStatus: QuotationPaymentStatus.pending,
+      pricesIncludeTax: false,
+      ...overrides,
+    });
+
+  it('adds the TVA on top of the edited net HT and rebalances the plan on the new TTC', async () => {
+    const { service, db } = world({
+      quote: htPackQuote(),
+      installments: [installment(1, '1416.100'), installment(2, '1416.100')],
+    });
+
+    await service.update('q-1', { treatmentFees: 1690 }, admin);
+
+    const data = updateData(db);
+    // 1 690 HT @ 19 % -> TVA 321.100 -> 2 011.100 TTC.
+    expect(data).toMatchObject({
+      treatmentFees: 1690,
+      tvaRate: 19,
+      subTotalHt: 1690,
+      tvaAmount: 321.1,
+      totalTtc: 2011.1,
+    });
+    expect((data.totalPrice as Prisma.Decimal).toFixed(3)).toBe('2011.100');
+    // The edit never changes the price basis.
+    expect(data).not.toHaveProperty('pricesIncludeTax');
+    const amounts = db.quoteInstallment.update.mock.calls.map(([a]) =>
+      (a as { data: { amount: Prisma.Decimal } }).data.amount.toFixed(3),
+    );
+    expect(amounts).toEqual(['1005.550', '1005.550']);
+  });
+
+  it('a 0 % rate takes the company rate, as at creation', async () => {
+    const { service, db } = world({ quote: htPackQuote() });
+
+    await service.update('q-1', { treatmentFees: 1000, tvaRate: 0 }, admin);
+
+    expect(updateData(db)).toMatchObject({
+      tvaRate: 19,
+      subTotalHt: 1000,
+      tvaAmount: 190,
+      totalTtc: 1190,
+    });
+  });
+});
+
 describe('QuotationService.cancel — delete while no money was received', () => {
   it('detaches the dead attempts, deletes the quote and sends the order back', async () => {
     const { service, db, pdf, events } = world({

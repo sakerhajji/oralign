@@ -40,7 +40,9 @@ export function WelcomeGiftDialog({
   // First case keeps the owner's welcome copy; a later case thanks the
   // practitioner's loyalty (eyebrow, body, closing — the rest is shared).
   const copy = gift.firstCase ? 'welcomeGift.dialog' : 'welcomeGift.dialog.later';
-  const total = formatGiftAmount(gift.total, gift.currency);
+  // The order's stored waiver is TTC (what the practitioner would have
+  // paid, TVA included): the total says so.
+  const total = t('taxBasis.ttcLine', { amount: formatGiftAmount(gift.total, gift.currency) });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -171,9 +171,14 @@ export interface AvailablePack {
   isUnlimitedCorrections: boolean;
   /** Retired flag, always false on current packs: not displayed. */
   isForOrthodontists: boolean;
-  /** TTC; null when the pack does not offer this arch. */
+  /** HT (TVA added at payment); null when the pack does not offer this arch. */
   priceTwoArches: number | null;
   priceSingleArch: number | null;
+  /** HT + TVA at `tvaRate`, when the API sends it (else previewed client-side). */
+  priceTwoArchesTtc?: number | null;
+  priceSingleArchTtc?: number | null;
+  /** The TVA rate (%) added to the prices; absent on an older API. */
+  tvaRate?: number | null;
   currency: string;
   /** The pack of the doctor's latest paid quote. */
   isCurrent: boolean;

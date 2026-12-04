@@ -115,3 +115,46 @@ describe('QuotationService.create — supplemental requests', () => {
     expect(prisma.quotation.create).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('QuotationService.create — prices are HT, TVA on top', () => {
+  const initial: QuotableOrder = {
+    orderType: OrderType.initial,
+    supplementalRequest: null,
+  };
+  const createdData = (prisma: ReturnType<typeof makeService>['prisma']) =>
+    (prisma.quotation.create.mock.calls[0] as [{ data: object }])[0]
+      .data as Record<string, unknown>;
+
+  it('marks the quote HT and adds the company TVA on top: 1 000 -> 1 190', async () => {
+    const { service, prisma } = makeService(initial);
+
+    await service.create('o-1', { treatmentFees: 1000 }, admin);
+
+    expect(createdData(prisma)).toMatchObject({
+      pricesIncludeTax: false,
+      tvaRate: 19,
+      subTotalHt: 1000,
+      tvaAmount: 190,
+      totalTtc: 1190,
+    });
+  });
+
+  it('rounds the TVA half-up to the millime, per the rate it is given (3 decimals)', async () => {
+    const { service, prisma } = makeService(initial);
+
+    await service.create(
+      'o-1',
+      { treatmentFees: 1690, deliveryFees: 0.35, tvaRate: 7.5 },
+      admin,
+    );
+
+    // 1 690.350 HT @ 7.5 % = 126.77625 -> 126.776; TTC 1 817.126.
+    expect(createdData(prisma)).toMatchObject({
+      pricesIncludeTax: false,
+      tvaRate: 7.5,
+      subTotalHt: 1690.35,
+      tvaAmount: 126.776,
+      totalTtc: 1817.126,
+    });
+  });
+});

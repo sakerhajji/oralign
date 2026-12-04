@@ -96,6 +96,18 @@ export function useBillingPublicDefaults(
 }
 
 /**
+ * The TVA rate (%) added to every HT price at payment (owner decision
+ * 2026-12-03: catalogue and settings prices are HT), from the public
+ * defaults; null until they answer, so no screen previews a TTC at a
+ * wrong rate.
+ */
+export function useTvaRate(enabled = true): number | null {
+  const { data } = useBillingPublicDefaults(enabled);
+  const rate = Number(data?.defaultTvaRate);
+  return data && Number.isFinite(rate) && rate >= 0 ? rate : null;
+}
+
+/**
  * Read the PUBLIC legal identity (mentions légales) — company name,
  * legal form, tax id, RC, address, contact, hosting, domain, currency.
  * Backs the dashboard help page. The showcase compliance pages fetch the

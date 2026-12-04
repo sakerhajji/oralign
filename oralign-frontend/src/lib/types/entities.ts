@@ -366,6 +366,7 @@ export interface DentalOrder {
   // (+ CBCT snapshot) is waived, amounts snapshotted at submit. Null when
   // no gift applies. `firstCase` = that case was the doctor's very first
   // submitted case (drives the "premier cas" vs "ce cas" copy).
+  // The amounts are what was waived TTC (TVA included): never add TVA.
   welcomeGift?: {
     appliedAt: string;
     treatmentFee: number;

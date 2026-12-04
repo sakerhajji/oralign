@@ -19,7 +19,9 @@ import {
   useDeactivatePack,
   useReorderPacks,
 } from '@/lib/hooks';
-import { useBillingPublicDefaults } from '@/lib/hooks/use-company-billing';
+import { useBillingPublicDefaults, useTvaRate } from '@/lib/hooks/use-company-billing';
+import { formatRate } from '@/lib/billing/format-rate';
+import { previewExclusiveSplit } from '@/lib/billing/tax-split';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SectionCard } from '@/components/ui/section-card';
 import { cn } from '@/lib/utils';
@@ -355,16 +357,37 @@ function PackCatalogue() {
     onPermanentDelete: () => setConfirmPermanentDelete(pack),
   });
 
+  // Prices are HT (owner decision 2026-12-03): the TVA is added at
+  // payment. Each price shows its TTC underneath, at the live rate.
+  const tvaRate = useTvaRate();
   const price = (pack: Pack, arch: ArchType) => {
     const row = priceForArch(pack, arch);
     return row ? formatPrice(row.price, row.currency) : null;
   };
+  const priceTtc = (pack: Pack, arch: ArchType) => {
+    const row = priceForArch(pack, arch);
+    return row && tvaRate !== null
+      ? t('taxBasis.ttcLine', {
+          amount: formatPrice(previewExclusiveSplit(row.price, tvaRate).ttc, row.currency),
+        })
+      : null;
+  };
+  const ttcNote = (text: string | null) =>
+    text ? (
+      <span className="block text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums">
+        {text}
+      </span>
+    ) : null;
 
   return (
     <>
       <SectionCard
         title={t('packsAdmin.title')}
-        description={t('packsDesk.catalogueDesc')}
+        description={
+          tvaRate !== null
+            ? t('packsDesk.catalogueDesc', { rate: formatRate(tvaRate, lang) })
+            : t('packsDesk.catalogueDescNoRate')
+        }
         flush={packs.length > 0}
         action={
           <div className="flex flex-wrap items-center gap-3">
@@ -420,10 +443,10 @@ function PackCatalogue() {
                     <TableHead>{t('packsAdmin.colName')}</TableHead>
                     <TableHead>{t('packsDesk.included')}</TableHead>
                     <TableHead className="text-right">
-                      {t('quoteUi.attachPack.twoArches')}
+                      {t('taxBasis.packs.colTwoArchesHt')}
                     </TableHead>
                     <TableHead className="text-right">
-                      {t('quoteUi.attachPack.singleArch')}
+                      {t('taxBasis.packs.colSingleArchHt')}
                     </TableHead>
                     {includeInactive ? (
                       <TableHead>{t('packsAdmin.colStatus')}</TableHead>
@@ -452,9 +475,11 @@ function PackCatalogue() {
                           {price(pack, ArchType.TWO_ARCHES) ?? (
                             <span className="text-muted-foreground">—</span>
                           )}
+                          {ttcNote(priceTtc(pack, ArchType.TWO_ARCHES))}
                         </TableCell>
                         <TableCell className="text-right whitespace-nowrap text-muted-foreground tabular-nums">
                           {price(pack, ArchType.ONE_ARCH) ?? '—'}
+                          {ttcNote(priceTtc(pack, ArchType.ONE_ARCH))}
                         </TableCell>
                         {includeInactive ? (
                           <TableCell>
@@ -504,18 +529,22 @@ function PackCatalogue() {
                     <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 border-t pt-2 text-sm">
                       <div className="flex items-baseline gap-2">
                         <dt className="text-xs text-muted-foreground">
-                          {t('quoteUi.attachPack.twoArches')}
+                          {t('taxBasis.packs.colTwoArchesHt')}
                         </dt>
-                        <dd className="font-medium tabular-nums">
+                        <dd className="font-medium whitespace-nowrap tabular-nums">
                           {twoArches ?? t('packsAdmin.noPriceSet')}
+                          {ttcNote(priceTtc(pack, ArchType.TWO_ARCHES))}
                         </dd>
                       </div>
                       {singleArch ? (
                         <div className="flex items-baseline gap-2">
                           <dt className="text-xs text-muted-foreground">
-                            {t('quoteUi.attachPack.singleArch')}
+                            {t('taxBasis.packs.colSingleArchHt')}
                           </dt>
-                          <dd className="tabular-nums">{singleArch}</dd>
+                          <dd className="whitespace-nowrap tabular-nums">
+                            {singleArch}
+                            {ttcNote(priceTtc(pack, ArchType.ONE_ARCH))}
+                          </dd>
                         </div>
                       ) : null}
                     </dl>
@@ -663,18 +692,27 @@ function EmptyBlock({ title, action }: { title: string; action?: ReactNode }) {
  * surfaced here so the whole tariff sheet reads in one place.
  */
 function BeyondPackCard() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const { data: defaults, isPending, isError, refetch } = useBillingPublicDefaults();
+  // Tariffs are HT: each shows its TTC underneath, at the live rate.
+  const rawRate = Number(defaults?.defaultTvaRate);
+  const tvaRate = defaults && Number.isFinite(rawRate) ? rawRate : null;
+  const currency = defaults?.defaultCurrency ?? 'TND';
 
   const money = (amount: number | undefined): string =>
-    amount && amount > 0
-      ? formatPrice(amount, defaults?.defaultCurrency ?? 'TND')
-      : t('packsAdmin.beyondPackNotSet');
+    amount && amount > 0 ? formatPrice(amount, currency) : t('packsAdmin.beyondPackNotSet');
+  const ttc = (amount: number | undefined): string | undefined =>
+    amount && amount > 0 && tvaRate !== null
+      ? t('taxBasis.ttcLine', {
+          amount: formatPrice(previewExclusiveSplit(amount, tvaRate).ttc, currency),
+        })
+      : undefined;
 
-  const rows: { label: string; value: string; hint?: string }[] = [
+  const rows: { label: string; value: string; ttc?: string; hint?: string }[] = [
     {
       label: t('packsAdmin.beyondPackStudy'),
       value: money(defaults?.defaultTreatmentFee),
+      ttc: ttc(defaults?.defaultTreatmentFee),
       hint: t('packsAdmin.beyondPackStudyHint'),
     },
     {
@@ -684,23 +722,38 @@ function BeyondPackCard() {
           ? `+ ${money(defaults.cbctSupplementFee)}`
           : t('packsAdmin.beyondPackNotSet')
         : t('packsAdmin.beyondPackDicomOff'),
+      ttc: defaults?.cbctSupplementEnabled ? ttc(defaults.cbctSupplementFee) : undefined,
     },
     {
       label: t('packsAdmin.beyondPackRefinementTwo'),
       value: money(defaults?.refinementTwoArchesFee),
+      ttc: ttc(defaults?.refinementTwoArchesFee),
     },
     {
       label: t('packsAdmin.beyondPackRefinementOne'),
       value: money(defaults?.refinementSingleArchFee),
+      ttc: ttc(defaults?.refinementSingleArchFee),
     },
-    { label: t('packsAdmin.beyondPackReplacement'), value: money(defaults?.replacementAlignerFee) },
-    { label: t('packsAdmin.beyondPackRetainers'), value: money(defaults?.retainersFee) },
+    {
+      label: t('packsAdmin.beyondPackReplacement'),
+      value: money(defaults?.replacementAlignerFee),
+      ttc: ttc(defaults?.replacementAlignerFee),
+    },
+    {
+      label: t('packsAdmin.beyondPackRetainers'),
+      value: money(defaults?.retainersFee),
+      ttc: ttc(defaults?.retainersFee),
+    },
   ];
 
   return (
     <SectionCard
-      title={t('packsAdmin.beyondPackTitle')}
-      description={t('packsAdmin.beyondPackIntro')}
+      title={t('taxBasis.packs.beyondPackTitle')}
+      description={
+        tvaRate !== null
+          ? t('taxBasis.packs.beyondPackIntro', { rate: formatRate(tvaRate, lang) })
+          : t('taxBasis.packs.beyondPackIntroNoRate')
+      }
       action={
         <Button asChild variant="outline" size="sm">
           <Link href="/account/billing-settings">{t('packsAdmin.beyondPackEdit')}</Link>
@@ -733,7 +786,12 @@ function BeyondPackCard() {
                   <dd className="text-xs text-muted-foreground">{row.hint}</dd>
                 ) : null}
               </div>
-              <dd className="shrink-0 text-sm font-medium tabular-nums">{row.value}</dd>
+              <dd className="shrink-0 text-right text-sm font-medium whitespace-nowrap tabular-nums">
+                {row.value}
+                {row.ttc ? (
+                  <span className="block text-xs font-normal text-muted-foreground">{row.ttc}</span>
+                ) : null}
+              </dd>
             </div>
           ))}
         </dl>
@@ -941,12 +999,14 @@ function PackFormDialog({
   onClose: () => void;
   pack: Pack | null;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const editing = !!pack;
   const create = useCreatePack();
   const update = useUpdatePack();
   const billing = useBillingPublicDefaults();
   const defaultCurrency = billing.data?.defaultCurrency ?? 'TND';
+  // Prices are typed HT; « soit x TTC » under each, at the live rate.
+  const tvaRate = useTvaRate();
   const initialTwo = pack ? priceForArch(pack, ArchType.TWO_ARCHES) : null;
   const initialSingle = pack ? priceForArch(pack, ArchType.ONE_ARCH) : null;
 
@@ -1012,6 +1072,17 @@ function PackFormDialog({
   const singleInvalid =
     priceSingle.trim() !== '' &&
     (!Number.isFinite(singleNum) || (singleNum as number) <= 0);
+  // « soit 2 011,100 TND TTC (TVA 19 %) » under a valid HT price.
+  const ttcPreview = (value: number | undefined, invalid: boolean): string | null =>
+    value !== undefined && !invalid && value > 0 && tvaRate !== null
+      ? t('taxBasis.packs.ttcPreview', {
+          ttc: formatPrice(
+            previewExclusiveSplit(value, tvaRate).ttc,
+            currency.trim() || defaultCurrency,
+          ),
+          rate: formatRate(tvaRate, lang),
+        })
+      : null;
   const hasAnyPrice =
     (twoNum !== undefined && twoNum > 0) ||
     (singleNum !== undefined && singleNum > 0);
@@ -1232,7 +1303,7 @@ function PackFormDialog({
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="grid gap-2">
                 <Label htmlFor="price-two">
-                  {t('packsAdmin.priceTwoArchesLabel')}
+                  {t('taxBasis.packs.priceTwoArchesLabel')}
                 </Label>
                 <Input
                   id="price-two"
@@ -1243,11 +1314,18 @@ function PackFormDialog({
                   onChange={(e) => setPriceTwo(e.target.value)}
                   placeholder={t('packsAdmin.pricePlaceholder')}
                   aria-invalid={twoInvalid}
+                  aria-describedby={ttcPreview(twoNum, twoInvalid) ? 'price-two-ttc' : undefined}
+                  className="tabular-nums"
                 />
+                {ttcPreview(twoNum, twoInvalid) ? (
+                  <p id="price-two-ttc" className="text-xs text-muted-foreground tabular-nums">
+                    {ttcPreview(twoNum, twoInvalid)}
+                  </p>
+                ) : null}
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="price-single">
-                  {t('packsAdmin.priceSingleArchLabel')}
+                  {t('taxBasis.packs.priceSingleArchLabel')}
                 </Label>
                 <Input
                   id="price-single"
@@ -1258,7 +1336,16 @@ function PackFormDialog({
                   onChange={(e) => setPriceSingle(e.target.value)}
                   placeholder={t('packsAdmin.priceSingleArchPlaceholder')}
                   aria-invalid={singleInvalid}
+                  aria-describedby={
+                    ttcPreview(singleNum, singleInvalid) ? 'price-single-ttc' : undefined
+                  }
+                  className="tabular-nums"
                 />
+                {ttcPreview(singleNum, singleInvalid) ? (
+                  <p id="price-single-ttc" className="text-xs text-muted-foreground tabular-nums">
+                    {ttcPreview(singleNum, singleInvalid)}
+                  </p>
+                ) : null}
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="pack-currency">

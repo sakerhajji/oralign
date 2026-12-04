@@ -19,7 +19,9 @@ import {
 } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { pickLocalized } from '@/lib/api/blog.service';
-import { useDoctorAvailablePacks } from '@/lib/hooks';
+import { formatRate } from '@/lib/billing/format-rate';
+import { previewExclusiveSplit } from '@/lib/billing/tax-split';
+import { useDoctorAvailablePacks, useTvaRate } from '@/lib/hooks';
 import { useT } from '@/lib/i18n/lang-context';
 import type { AvailablePack } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -47,7 +49,9 @@ const FACT_ICON: Record<PackFactKind, LucideIcon> = {
 /**
  * The practitioner's pack catalogue, in the order set by the admin.
  * Read-only: the pack of a case is the one an admin attaches to its quote,
- * so the cards carry no call to action. Prices are TTC.
+ * so the cards carry no call to action. Prices are HT (owner decision
+ * 2026-12-03): each shows its TTC underneath, the TVA being added at
+ * payment.
  */
 export function AvailablePacks() {
   const { data, isPending, isError, isFetching, refetch } =
@@ -123,14 +127,29 @@ function PackCard({ pack }: { pack: AvailablePack }) {
   const { t, lang } = useT();
   const priceCaptionId = useId();
   const pick: PickText = (value) => pickLocalized(value, lang);
+  // The pack's own rate when the API sends it, else the company's.
+  const liveRate = useTvaRate();
+  const tvaRate = pack.tvaRate ?? liveRate;
+  // The server's TTC when sent, else the same half-up preview.
+  const ttcOf = (ht: number, sent: number | null | undefined): number | null =>
+    sent != null ? sent : tvaRate !== null ? previewExclusiveSplit(ht, tvaRate).ttc : null;
 
   const name = packCardName(pack, pick);
   const description =
     packCardDescription(pack, pick) ?? t('dashboard.packs.defaultDescription');
   const facts = packCardFacts(pack, pick);
   const archPrices = [
-    { label: t('quoteUi.attachPack.twoArches'), amount: pack.priceTwoArches },
-    { label: t('quoteUi.attachPack.singleArch'), amount: pack.priceSingleArch },
+    {
+      label: t('quoteUi.attachPack.twoArches'),
+      amount: pack.priceTwoArches,
+      ttc: pack.priceTwoArches == null ? null : ttcOf(pack.priceTwoArches, pack.priceTwoArchesTtc),
+    },
+    {
+      label: t('quoteUi.attachPack.singleArch'),
+      amount: pack.priceSingleArch,
+      ttc:
+        pack.priceSingleArch == null ? null : ttcOf(pack.priceSingleArch, pack.priceSingleArchTtc),
+    },
   ];
 
   return (
@@ -160,10 +179,12 @@ function PackCard({ pack }: { pack: AvailablePack }) {
             id={priceCaptionId}
             className="border-b bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground"
           >
-            {t('dashboard.packs.pricesTtc')}
+            {tvaRate !== null
+              ? t('taxBasis.catalogue.pricesHt', { rate: formatRate(tvaRate, lang) })
+              : t('taxBasis.catalogue.pricesHtNoRate')}
           </p>
           <dl aria-labelledby={priceCaptionId} className="divide-y">
-            {archPrices.map(({ label, amount }) => (
+            {archPrices.map(({ label, amount, ttc }) => (
               <div
                 key={label}
                 className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2"
@@ -174,8 +195,13 @@ function PackCard({ pack }: { pack: AvailablePack }) {
                     {t('dashboard.packs.archNotOffered')}
                   </dd>
                 ) : (
-                  <dd className="text-base font-semibold tabular-nums">
-                    {formatPrice(amount, pack.currency)}
+                  <dd className="text-right text-base font-semibold whitespace-nowrap tabular-nums">
+                    {t('taxBasis.htAmount', { amount: formatPrice(amount, pack.currency) })}
+                    {ttc !== null ? (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {t('taxBasis.ttcLine', { amount: formatPrice(ttc, pack.currency) })}
+                      </span>
+                    ) : null}
                   </dd>
                 )}
               </div>

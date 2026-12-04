@@ -195,7 +195,16 @@ export class UpsertCompanyBillingSettingsDto {
   @MaxLength(160)
   websiteDomain?: string | null;
 
-  @ApiPropertyOptional({ minimum: 0, maximum: 100, default: 19 })
+  // Every price of these settings (and the pack prices) is HT since
+  // 2026-12-04 (owner decision 2026-12-03): this rate is ADDED on top at
+  // payment, per component.
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 100,
+    default: 19,
+    description:
+      'TVA rate (%) added on top of every HT price (packs, treatment fee, CBCT, tariffs).',
+  })
   @IsOptional()
   @Type(() => Number)
   @Min(0)
@@ -210,7 +219,7 @@ export class UpsertCompanyBillingSettingsDto {
     minimum: 0,
     default: 0,
     description:
-      'Default professional / treatment fee auto-applied to every new quotation.',
+      'Default professional / treatment fee (HT; TVA added at payment), auto-applied to every new quotation.',
   })
   @IsOptional()
   @Type(() => Number)
@@ -218,7 +227,7 @@ export class UpsertCompanyBillingSettingsDto {
   defaultTreatmentFee?: number;
 
   // "Droit de timbre" — the Tunisian fiscal stamp duty (typically
-  // 1.000 TND). Prices are TTC (TVA included); the stamp is ADDED on top
+  // 1.000 TND). Prices are HT, TVA added on top; the stamp is ADDED on top
   // of every payment, since every payment gets its own facture (owner
   // decision 2026-11-20): an installment of 1 000 is paid 1 001, a plan of
   // 3 installments costs 3 stamps. Snapshotted onto each payment.
@@ -336,7 +345,7 @@ export class UpsertCompanyBillingSettingsDto {
     minimum: 0,
     default: 0,
     description:
-      'CBCT supplement fee added to the professional fee when the doctor requests CBCT.',
+      'CBCT supplement fee (HT; TVA added at payment) added to the professional fee when the doctor requests CBCT.',
   })
   @IsOptional()
   @Type(() => Number)
@@ -345,7 +354,7 @@ export class UpsertCompanyBillingSettingsDto {
   cbctSupplementFee?: number;
 
   // ── Beyond-the-pack price list (grille 2026) ────────────────────
-  // Informational tariffs shown to doctors; 0 hides the line. Same
+  // Informational tariffs shown to doctors, HT; 0 hides the line. Same
   // Number-in / Decimal-in-DB treatment as the CBCT supplement.
   @ApiPropertyOptional({ minimum: 0, maximum: 999999999.999, default: 0 })
   @IsOptional()
@@ -584,6 +593,8 @@ export class BillingSettingsAuditEntryDto {
       'inactivityRuleEnabled',
       'inactivityMonths',
       'draftReminderEnabled',
+      // System row of the 2026-12-04 switch to HT prices: "ttc" -> "ht".
+      'priceBasis',
     ],
   })
   field!: string;

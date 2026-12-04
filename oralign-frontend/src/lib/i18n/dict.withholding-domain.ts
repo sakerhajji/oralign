@@ -139,7 +139,13 @@ export const withholdingDomainDict = {
       offPlural: { en: 'Off', fr: 'Désactivés' } as T,
       months: { en: '{count} months', fr: '{count} mois' } as T,
       oneMonth: { en: '1 month', fr: '1 mois' } as T,
+      // The one-off switch-day row (2026-12-04): prices became HT.
+      priceBasis: {
+        ttc: { en: 'Prices incl. VAT', fr: 'Prix TTC' } as T,
+        ht: { en: 'Prices excl. VAT + VAT', fr: 'Prix HT + TVA' } as T,
+      },
       fields: {
+        priceBasis: { en: 'Price basis', fr: 'Base des prix' } as T,
         withholdingEnabled: { en: 'Withholding tax', fr: 'Retenue à la source' } as T,
         withholdingRate: { en: 'Withholding tax rate', fr: 'Taux de retenue' } as T,
         withholdingThreshold: {

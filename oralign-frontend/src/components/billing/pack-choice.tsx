@@ -133,8 +133,10 @@ export function PackChoiceFields({
                 )}
               >
                 <span className="text-sm font-medium">{archLabel(arch, t)}</span>
-                <span className="text-sm text-muted-foreground tabular-nums">
-                  {price ? formatPrice(price.price, price.currency) : '—'}
+                <span className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">
+                  {price
+                    ? t('taxBasis.htAmount', { amount: formatPrice(price.price, price.currency) })
+                    : '—'}
                 </span>
               </button>
             );

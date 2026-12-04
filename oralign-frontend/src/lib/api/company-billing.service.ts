@@ -27,7 +27,10 @@ import type {
 export interface BillingPublicDefaults {
   defaultTreatmentFee: number;
   defaultCurrency: string;
-  /** Prices are TTC: this rate is shown inside them (HT + TVA). */
+  /**
+   * Prices are HT (owner decision 2026-12-03): this rate is ADDED to every
+   * price at payment, per component (TTC = HT + TVA, lib/billing/tax-split).
+   */
   defaultTvaRate: number;
   /** Droit de timbre ADDED to every payment (each payment has its own facture). */
   stampDuty: number;

@@ -3,8 +3,11 @@ import { Prisma } from '@prisma/client';
 /**
  * Billing arithmetic shared by quotes, payments and invoices.
  *
- * The company's prices are TTC: TVA is already inside them, so every
- * document derives HT and TVA BACKWARDS from the price. The fiscal stamp
+ * Catalogue prices are HT (owner decision 2026-12-03). TVA =
+ * round_half_up(HT × rate / 100) per component, then summed (addTax,
+ * addTaxPerComponent): never tax a sum. Legacy TTC documents still use the
+ * inclusive split below (splitInclusive), which derives HT and TVA
+ * BACKWARDS from a price that already includes TVA. The fiscal stamp
  * is ADDED on top of each payment, since each payment gets its own
  * facture (owner decision 2026-11-20):
  *
@@ -21,7 +24,7 @@ import { Prisma } from '@prisma/client';
  */
 
 export type Money = Prisma.Decimal;
-type NumLike = Prisma.Decimal | number | string | null | undefined;
+export type NumLike = Prisma.Decimal | number | string | null | undefined;
 
 export const dec = (value: NumLike): Prisma.Decimal => {
   if (value === null || value === undefined || value === '') {
@@ -98,6 +101,64 @@ export function splitInclusive(
   const rate = clampRate(tvaRatePercent);
   const ht = round3(taxable.div(rate.div(100).plus(1)));
   return { total: t, stamp: s, taxable, ht, tva: taxable.minus(ht) };
+}
+
+/**
+ * A TVA rate as stored and computed: clamped to [0, 100], then rounded
+ * half-up to 3 decimals (DentalOrder / Payment columns are Decimal(6, 3)).
+ * Negative or non-finite input reads as 0.
+ *
+ *   19.0004 -> 19.000     12.5555 -> 12.556     120 -> 100     -5 -> 0
+ */
+export function tvaRate3(rate: NumLike): Prisma.Decimal {
+  return round3(clampRate(rate));
+}
+
+/** One component taxed forward: HT, its TVA and HT + TVA. */
+export interface TaxedAmount {
+  ht: Prisma.Decimal;
+  tva: Prisma.Decimal;
+  ttc: Prisma.Decimal;
+}
+
+/**
+ * HT → TVA → TTC, one component (catalogue prices are HT, owner decision
+ * 2026-12-03): tva = round_half_up(ht × rate3 / 100, 3), ttc = ht + tva.
+ * The HT is rounded to the millime first; a negative or non-finite HT
+ * reads as 0.
+ *
+ *   1 690,000 @ 19 -> TVA 321,100, TTC 2 011,100
+ *   0,350 @ 19     -> TVA 0,067 (0,0665 half-up), TTC 0,417
+ */
+export function addTax(ht: NumLike, ratePercent: NumLike): TaxedAmount {
+  const h = round3(nonNegative(ht));
+  const tva = round3(h.mul(tvaRate3(ratePercent)).div(100));
+  return { ht: h, tva, ttc: h.plus(tva) };
+}
+
+/**
+ * Several components (the treatment fee and the CBCT supplement, ...),
+ * each taxed on its own with addTax, then summed. Never tax the sum:
+ * 0,35 + 0,35 @ 19 -> 0,417 + 0,417 = 0,834 (taxing 0,700 gives 0,833).
+ */
+export function addTaxPerComponent(
+  components: NumLike[],
+  ratePercent: NumLike,
+): {
+  lines: TaxedAmount[];
+  ht: Prisma.Decimal;
+  tva: Prisma.Decimal;
+  ttc: Prisma.Decimal;
+} {
+  const lines = components.map((c) => addTax(c, ratePercent));
+  const sum = (pick: (l: TaxedAmount) => Prisma.Decimal): Prisma.Decimal =>
+    lines.reduce((acc, l) => acc.plus(pick(l)), new Prisma.Decimal(0));
+  return {
+    lines,
+    ht: sum((l) => l.ht),
+    tva: sum((l) => l.tva),
+    ttc: sum((l) => l.ttc),
+  };
 }
 
 export interface WithholdingSplit {

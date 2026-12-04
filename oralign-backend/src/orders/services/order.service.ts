@@ -462,7 +462,9 @@ export class OrderService {
   /**
    * CBCT supplement price for NEW requests, read from the ACTIVE company
    * billing settings. Returns null when the paid option is disabled or
-   * configured at 0 — CBCT then behaves exactly as before (free).
+   * configured at 0 — CBCT then behaves exactly as before (free). The
+   * price is HT (since 2026-12-04): the fee due adds its TVA on top, per
+   * component (payment-rules.ts treatmentFeeDue).
    */
   private async resolveCbctSupplement(): Promise<{
     amount: Prisma.Decimal;

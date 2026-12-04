@@ -169,7 +169,9 @@ function setup(
     user: tx.user,
     companyBillingSettings: {
       findFirst: jest.fn().mockResolvedValue({
+        // HT, like the CBCT snapshot: each gets this TVA on top.
         defaultTreatmentFee: d('300.000'),
+        defaultTvaRate: 19,
         withholdingRate: d('1'),
         stampDuty: d('1'),
         withholdingEnabled: true,
@@ -287,7 +289,7 @@ describe('TreatmentFeeService.payTreatmentFee with bank_transfer', () => {
         actorId: 'u-admin',
         metadata: expect.objectContaining({
           method: PaymentMethod.bank_transfer,
-          amount: 350,
+          amount: 416.5,
           hasProof: false,
           declaredAt: declaredAt.toISOString(),
           overrideNote: NOTE,

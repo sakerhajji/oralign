@@ -47,8 +47,12 @@ export function WelcomeGiftNote({
             <dt className="min-w-0 text-muted-foreground">{row.label}</dt>
             <dd className="flex shrink-0 items-center gap-2">
               <StruckAmount
-                value={formatPrice(row.amount, gift.currency)}
-                className="text-muted-foreground"
+                value={
+                  gift.basis === 'ttc'
+                    ? t('taxBasis.ttcLine', { amount: formatPrice(row.amount, gift.currency) })
+                    : formatPrice(row.amount, gift.currency)
+                }
+                className="whitespace-nowrap text-muted-foreground"
               />
               <FreeBadge />
             </dd>
@@ -74,10 +78,13 @@ export function WelcomeGiftNote({
 export function WelcomeGiftFeeLine({
   amount,
   currency,
+  ttc = false,
   className,
 }: {
   amount: number;
   currency: string;
+  /** The amount carries its TVA (giftAmountsTtc): says « TTC ». */
+  ttc?: boolean;
   className?: string;
 }) {
   const { t } = useT();
@@ -95,7 +102,13 @@ export function WelcomeGiftFeeLine({
       <Gift className="mt-0.5 size-3.5 shrink-0" aria-hidden />
       <span>
         {before}
-        <StruckAmount value={formatPrice(amount, currency)} />
+        <StruckAmount
+          value={
+            ttc
+              ? t('taxBasis.ttcLine', { amount: formatPrice(amount, currency) })
+              : formatPrice(amount, currency)
+          }
+        />
         {after}
       </span>
     </p>

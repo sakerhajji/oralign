@@ -12,7 +12,7 @@ import {
   type WithholdingRulePreview,
 } from '@/lib/billing/tax-split';
 import { useBillingPublicDefaults } from '@/lib/hooks';
-import type { Lang } from '@/lib/i18n/dict';
+import { formatRate } from '@/lib/billing/format-rate';
 import { useT } from '@/lib/i18n/lang-context';
 import { withholdingRefusalText } from '@/lib/payments/payment-refusals';
 import type { Quotation } from '@/lib/types';
@@ -26,10 +26,11 @@ import { formatAmount, formatPrice } from '@/lib/utils/currency';
  * module, so the two kinds of payment never word or compute it
  * differently.
  *
- * Prices are TTC (TVA inside). Every payment gets its own facture, so the
- * droit de timbre is ADDED to every payment (owner decision 2026-11-20),
- * and the practitioner may keep `rate` % of the TTC (stamp excluded) as a
- * retenue à la source:
+ * Prices are HT (owner decision 2026-12-03): what a payment settles is
+ * TTC (HT + TVA, legacy quotes: TVA inside). Every payment gets its own
+ * facture, so the droit de timbre is ADDED to every payment (owner
+ * decision 2026-11-20), and the practitioner may keep `rate` % of the TTC
+ * (stamp excluded) as a retenue à la source:
  *
  *     à payer = montant TTC + timbre - retenue
  *
@@ -55,14 +56,11 @@ const num = (value: unknown): number => {
 type Translate = ReturnType<typeof useT>['t'];
 
 /**
- * "1", "1,5" (fr) / "1.5" (en): a rate as a person writes it. The
- * dictionary strings carry the "%" sign ("TVA ({rate} %)").
+ * "1", "1,5" (fr) / "1.5" (en), up to 3 decimals ("12,555"): a rate as a
+ * person writes it. Lives in lib/billing/format-rate (plain TS, tested by
+ * node --test); re-exported so the callers keep importing it from here.
  */
-export function formatRate(rate: number | string | null | undefined, lang: Lang): string {
-  return num(rate).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US', {
-    maximumFractionDigits: 2,
-  });
-}
+export { formatRate };
 
 /** The retenue rule as the payment screens read it: numbers, never strings. */
 export interface WithholdingRuleState extends Required<WithholdingRulePreview> {
@@ -323,31 +321,38 @@ export function RecordedPaymentBreakdown({
 
 /**
  * "Prix TTC : TVA 19 % incluse. Droit de timbre 1,000 TND ajouté à chaque
- * paiement.", where a price is announced. The line keeps its height while
- * the rates load (rate 0), so nothing below it moves when they land.
+ * paiement.", where a TTC amount is announced; on an HT-priced quote
+ * (`basis="ht"`) "Prix HT : TVA 19 % ajoutée. …". The line keeps its
+ * height while the rates load (rate 0), so nothing below it moves when
+ * they land.
  */
 export function PriceIncludesTaxNote({
   tvaRate,
   stamp,
   currency,
+  basis = 'ttc',
   className,
 }: {
   tvaRate: number | string | null | undefined;
   /** The stamp added to each payment; 0 = none. */
   stamp: number | string | null | undefined;
   currency?: string | null;
+  /** 'ht': the prices shown are HT, TVA added on top. Default 'ttc'. */
+  basis?: 'ht' | 'ttc';
   className?: string;
 }) {
   const { t, lang } = useT();
   const rate = num(tvaRate);
+  const withStamp = basis === 'ht' ? 'withholdingUi.taxNote' : 'withholdingUi.ttcNote';
+  const noStamp = basis === 'ht' ? 'withholdingUi.taxNoteNoStamp' : 'withholdingUi.ttcNoteNoStamp';
   const text =
     rate > 0
       ? num(stamp) > 0
-        ? t('withholdingUi.ttcNote', {
+        ? t(withStamp, {
             rate: formatRate(rate, lang),
             stamp: formatPrice(num(stamp), currency),
           })
-        : t('withholdingUi.ttcNoteNoStamp', { rate: formatRate(rate, lang) })
+        : t(noStamp, { rate: formatRate(rate, lang) })
       : '';
   return (
     // shrink-0: in a short flex column the two-line note would otherwise

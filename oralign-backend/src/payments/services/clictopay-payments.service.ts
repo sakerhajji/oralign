@@ -80,12 +80,12 @@ const WITHHOLDING_CHOICE_CONFLICT_MESSAGE =
   "Un paiement par carte est déjà ouvert pour ce montant avec un autre choix de retenue à la source. Terminez ce paiement, ou attendez son expiration (une quinzaine de minutes), avant d'en lancer un nouveau.";
 
 /**
- * A live attempt opened before the stamp, the retenue rate or the amount
- * due changed charges another figure than the one shown now: handing it
- * back would charge what the practitioner was not shown.
+ * A live attempt opened before the price, the TVA, the stamp or the
+ * retenue rate changed charges another figure than the one shown now:
+ * handing it back would charge what the practitioner was not shown.
  */
 const PAYMENT_CHARGE_CHANGED_MESSAGE =
-  "Un paiement par carte est déjà ouvert pour ce montant, à un tarif qui a changé depuis (droit de timbre ou retenue à la source). Terminez ce paiement, ou attendez son expiration (une quinzaine de minutes), avant d'en lancer un nouveau.";
+  'Le montant à payer a changé. Rechargez la page.';
 
 export interface HostedPaymentSession {
   paymentId: string;
@@ -498,7 +498,11 @@ export class ClicToPayPaymentsService {
     const settings = await readTreatmentFeeSettings(this.prisma);
     return expectedCharge(
       dto.applyWithholding,
-      treatmentFeeDue(settings.defaultTreatmentFee, order.cbctFeeAmount),
+      treatmentFeeDue(
+        settings.defaultTreatmentFee,
+        order.cbctFeeAmount,
+        settings.defaultTvaRate,
+      ),
       settings,
     );
   }
@@ -736,6 +740,7 @@ export class ClicToPayPaymentsService {
       const due = treatmentFeeDue(
         settings.defaultTreatmentFee,
         order.cbctFeeAmount,
+        settings.defaultTvaRate,
       );
       if (reusable) {
         this.assertSameCharge(

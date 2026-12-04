@@ -1,12 +1,19 @@
 import { Prisma } from '@prisma/client';
-import { toAmount } from '../../common/billing/tax-split';
+import {
+  addTax,
+  toAmount,
+  tvaRate3,
+  type NumLike,
+} from '../../common/billing/tax-split';
 
 /**
  * The practitioner's pack catalogue (GET doctor/dashboard/available-packs).
  *
  * Read-only projection of the active packs: it never changes a pack rule,
  * a price or what a quote snapshots. Prices are the active PackPrice rows,
- * TTC (VAT included), shown as they are; the pack that applies to a case is
+ * HT (owner decision 2026-12-03), shown as they are, each with its TTC at
+ * the company TVA rate beside it (TVA added on top, half-up to the
+ * millime, as a quote prices it); the pack that applies to a case is
  * still the one an admin attaches to its quote.
  */
 
@@ -58,9 +65,16 @@ export interface AvailablePackDto {
   isUnlimitedSteps: boolean;
   isUnlimitedCorrections: boolean;
   isForOrthodontists: boolean;
-  /** TTC, null when the pack does not offer that arch. */
+  /** HT, null when the pack does not offer that arch. */
   priceTwoArches: number | null;
   priceSingleArch: number | null;
+  /** The same prices with the TVA added on top (TTC), null like above. */
+  priceTwoArchesTtc: number | null;
+  priceSingleArchTtc: number | null;
+  /** The company TVA rate (%) the TTC prices use. */
+  tvaRate: number;
+  /** Catalogue prices are HT. */
+  priceBasis: 'ht';
   /** Previous frontend release only: remove once it is gone. */
   price: number;
   currency: string;
@@ -102,12 +116,19 @@ function archPrice(
   return row ? toAmount(row.price) : null;
 }
 
+/** An HT price with the TVA added on top; null stays null. */
+function withTax(ht: number | null, tvaRate: NumLike): number | null {
+  return ht === null ? null : toAmount(addTax(ht, tvaRate).ttc);
+}
+
 export function toAvailablePack(
   pack: AvailablePackRow,
   currentPackId: string | null,
+  companyTvaRate: NumLike,
 ): AvailablePackDto {
   const priceTwoArches = archPrice(pack.prices, 'two_arches');
   const priceSingleArch = archPrice(pack.prices, 'single_arch');
+  const tvaRate = tvaRate3(companyTvaRate);
   return {
     id: pack.id,
     name: pack.name,
@@ -124,6 +145,10 @@ export function toAvailablePack(
     isForOrthodontists: pack.isForOrthodontists,
     priceTwoArches,
     priceSingleArch,
+    priceTwoArchesTtc: withTax(priceTwoArches, tvaRate),
+    priceSingleArchTtc: withTax(priceSingleArch, tvaRate),
+    tvaRate: tvaRate.toNumber(),
+    priceBasis: 'ht',
     price: priceTwoArches ?? priceSingleArch ?? 0,
     currency: pack.prices[0]?.currency ?? 'TND',
     isCurrent: currentPackId !== null && currentPackId === pack.id,

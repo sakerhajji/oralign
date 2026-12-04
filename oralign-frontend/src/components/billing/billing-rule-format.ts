@@ -21,12 +21,18 @@ export function useBillingRuleFormat(currency: string) {
 
   const fieldLabel = useCallback(
     (field: string): string =>
-      isBillingRuleField(field) ? t(`withholdingRules.history.fields.${field}`) : field,
+      isBillingRuleField(field) || field === 'priceBasis'
+        ? t(`withholdingRules.history.fields.${field}`)
+        : field,
     [t],
   );
 
   const valueLabel = useCallback(
     (field: BillingRuleField | string, raw: unknown): string => {
+      // The switch-day row (prices became HT): "ttc" → "ht".
+      if (field === 'priceBasis' && (raw === 'ttc' || raw === 'ht')) {
+        return t(`withholdingRules.history.priceBasis.${raw}`);
+      }
       const value = readRuleValue(raw);
       if (value === null) return '—';
       if (!isBillingRuleField(field)) return String(value);

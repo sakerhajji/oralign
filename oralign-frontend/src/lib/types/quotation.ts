@@ -313,6 +313,13 @@ export interface Quotation {
   tvaRate: number;
   tvaAmount: number;
   totalTtc: number;
+  /**
+   * How the quote's amounts were typed: false = HT (pack price, delivery
+   * and remise are HT, TVA is added on top: every quote priced since
+   * 2026-12-04), true = TTC, null/absent = a legacy quote (TTC maths for
+   * pack quotes). Read it with isHtPricedQuote.
+   */
+  pricesIncludeTax?: boolean | null;
   currency: string;
   notes?: string | null;
   adminMessage?: string | null;

@@ -47,8 +47,11 @@ import {
   type UpsertCompanyBillingSettingsDto,
 } from '@/lib/types';
 import { useT } from '@/lib/i18n/lang-context';
+import { formatRate } from '@/lib/billing/format-rate';
+import { previewExclusiveSplit } from '@/lib/billing/tax-split';
 import { cn } from '@/lib/utils';
 import { formatBusinessDay, formatBusinessTime } from '@/lib/utils/business-day';
+import { formatAmount, formatPrice } from '@/lib/utils/currency';
 
 // 44 px narrow, 36 px desktop, 48 px touch.
 const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
@@ -285,8 +288,10 @@ interface PendingSave {
  *
  * Sections:
  *   • Oralign gift (its own instant switch — WelcomeGiftSettingsCard)
+ *   • TVA et tarifs: the TVA rate, the stamp and every tariff, all HT
+ *     (owner decision 2026-12-03: the TVA is added at payment)
  *   • Company info (name + address + contact + tax id + logo)
- *   • Legal identity, quote defaults, the rules (retenue à la source,
+ *   • Legal identity, quote numbering, the rules (retenue à la source,
  *     practitioner inactivity, draft reminders), translations, bank details — saved
  *     together by the Save bar; a save that moves a fiscal or rollout
  *     setting is confirmed first, change by change
@@ -409,6 +414,20 @@ function BillingSettingsEditor({
   };
 
   const currency = form.defaultCurrency.trim() || 'TND';
+  // Prices are HT: the TVA rate typed (null while invalid) and, under each
+  // tariff, its TTC at that rate as the server adds it (per component,
+  // half-up to the millime: lib/billing/tax-split).
+  const tvaRate = numbers.values.defaultTvaRate ?? null;
+  const ttcHint = (key: AmountKey, before?: string): string | undefined => {
+    const amount = numbers.values[key];
+    const ttc =
+      tvaRate !== null && amount !== undefined && amount > 0
+        ? t('taxBasis.settings.ttcHint', {
+            ttc: formatPrice(previewExclusiveSplit(amount, tvaRate).ttc, currency),
+          })
+        : null;
+    return [before, ttc].filter(Boolean).join(' · ') || undefined;
+  };
   const hasEdits = edits !== NO_EDITS;
   const canSave = !upsert.isPending && form.companyName.trim() !== '' && numbers.valid;
 
@@ -500,14 +519,18 @@ function BillingSettingsEditor({
   };
 
   return (
-    // max-w-3xl: on a wide screen a switch stays near its label instead of
-    // a thousand pixels away.
-    <div className="@container/main flex w-full max-w-3xl flex-1 flex-col gap-4 p-4 lg:p-6">
+    <div className="@container/main flex w-full flex-1 flex-col gap-4 p-4 lg:p-6">
       {header}
 
+      {/* Full width. One column on a phone, in the order the admin needs
+          it: gift, « TVA et tarifs », then company, legal, numbering,
+          the rules, translations, bank (order-*: the two stacks below are
+          display: contents there). From 64 rem of main width, two columns:
+          the money and the rules on the left, the company documents on the
+          right. The save bar stays the wrapper's last child. */}
       <div
         className={cn(
-          'flex flex-col gap-4',
+          'flex flex-col gap-4 @5xl/main:grid @5xl/main:grid-cols-2 @5xl/main:items-start @5xl/main:gap-6',
           // The sticky save bar (last child) covers the bottom of the
           // viewport: reserve its height (up to ~123 px on a phone with a
           // safe area) when Tab scrolls a control into view ([tabindex]: the
@@ -517,549 +540,581 @@ function BillingSettingsEditor({
             '[&>:not(:last-child)_:is(a,button,input,summary,textarea,[tabindex])]:scroll-mb-32',
         )}
       >
-        <WelcomeGiftSettingsCard settings={settings} />
+        {/* ─── Left: gift, TVA et tarifs, the rules ───────────────────────── */}
+        <div className="contents @5xl/main:flex @5xl/main:min-w-0 @5xl/main:flex-col @5xl/main:gap-6">
+          <div className="order-1">
+            <WelcomeGiftSettingsCard settings={settings} />
+          </div>
 
-        {/* ─── Logo + company info ────────────────────────────────────────── */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">
-              {t('accountBillingSettings.companyTitle')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            {/* Logo */}
-            <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-              <div className="grid h-20 w-32 place-items-center overflow-hidden rounded-md border bg-muted">
-                {logoUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={logoUrl}
-                    alt={t('accountBillingSettings.companyLogoAlt')}
-                    width={128}
-                    height={80}
-                    loading="lazy"
-                    decoding="async"
-                    className="h-full w-full object-contain p-1"
-                  />
-                ) : (
-                  <ImageIcon aria-hidden className="size-6 text-muted-foreground/60" />
-                )}
+          {/* ─── TVA et tarifs ──────────────────────────────────────────────── */}
+          {/* Prices are HT (owner decision 2026-12-03): the TVA rate is added
+              to every price at payment, per component, then the stamp. Second
+              on a phone, right under the gift. */}
+          <Card className="order-2">
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">{t('taxBasis.settings.cardTitle')}</CardTitle>
+              <p className="text-sm text-muted-foreground">{t('taxBasis.settings.cardBody')}</p>
+            </CardHeader>
+            <CardContent className="@container space-y-5">
+              <div className="grid gap-4 @md:grid-cols-2">
+                <Field
+                  name="defaultTvaRate"
+                  label={t('taxBasis.settings.tvaRateLabel')}
+                  value={form.defaultTvaRate}
+                  inputMode="decimal"
+                  onValueChange={setText}
+                  placeholder="19"
+                  numeric
+                  helper={t('taxBasis.settings.tvaRateHelp', {
+                    ht: formatAmount(1000),
+                    ttc: formatAmount(previewExclusiveSplit(1000, tvaRate ?? 0).ttc),
+                    rate: formatRate(tvaRate ?? 0, lang),
+                  })}
+                  error={numberError('defaultTvaRate')}
+                />
+                {/* "Droit de timbre" — Tunisian fiscal stamp (typically 1.000
+                    TND), ADDED to every payment after the TVA. Decimal(12,3)
+                    on the backend, so up to 3 decimals. 0 leaves it off. */}
+                <Field
+                  name="stampDuty"
+                  label={t('accountBillingSettings.stampDutyLabel', { currency })}
+                  value={form.stampDuty}
+                  inputMode="decimal"
+                  onValueChange={setText}
+                  placeholder={t('accountBillingSettings.stampDutyPlaceholder')}
+                  numeric
+                  helper={t('taxBasis.settings.stampDutyHelp')}
+                  error={numberError('stampDuty')}
+                />
               </div>
-              <div className="flex min-w-0 flex-col gap-2">
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={upload.isPending}
-                    className={TAP}
-                  >
-                    {upload.isPending ? (
-                      <Loader2 aria-hidden className="size-4 animate-spin" />
-                    ) : (
-                      <Upload aria-hidden />
-                    )}
-                    {logoUrl
-                      ? t('accountBillingSettings.replaceLogo')
-                      : t('accountBillingSettings.uploadLogo')}
-                  </Button>
-                  {logoUrl && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => removeLogo.mutate()}
-                      disabled={removeLogo.isPending}
-                      className={cn(TAP, 'text-destructive hover:bg-destructive/10 hover:text-destructive')}
-                    >
-                      <Trash2 aria-hidden />
-                      {t('accountBillingSettings.removeLogo')}
-                    </Button>
-                  )}
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className="sr-only"
-                    tabIndex={-1}
-                    aria-hidden
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.currentTarget.value = '';
-                      if (file) upload.mutate(file);
-                    }}
+
+              {/* ── Tariffs, all HT, each with its TTC at the rate above ──── */}
+              <div className="space-y-4 border-t pt-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">{t('taxBasis.settings.tariffsTitle')}</p>
+                  <p className="text-sm text-muted-foreground">{t('taxBasis.settings.tariffsBody')}</p>
+                </div>
+                {/* CBCT paid supplement: enabled with a fee > 0, requesting
+                    CBCT on a NEW order adds it to the professional fee (the
+                    price is snapshotted onto the order server-side, so
+                    changing it here never touches existing orders). */}
+                <SettingsSwitchRow
+                  id={`${idPrefix}-cbct`}
+                  label={t('accountBillingSettings.cbctEnabledLabel')}
+                  help={t('accountBillingSettings.cbctEnabledHelp')}
+                  helpId={`${idPrefix}-cbct-help`}
+                  nameIsLabel
+                  checked={form.cbctSupplementEnabled}
+                  onCheckedChange={(checked) => setToggle('cbctSupplementEnabled', checked)}
+                />
+                {/* Container grid, never a viewport breakpoint: two columns
+                    from 28 rem of card width, in a full-width or half card. */}
+                <div className="grid gap-4 @md:grid-cols-2">
+                  {/* Professional / clinical fee: a policy default (the quote
+                      itself stays editable for promotions). */}
+                  <Field
+                    name="defaultTreatmentFee"
+                    label={t('taxBasis.settings.treatmentFeeLabel', { currency })}
+                    value={form.defaultTreatmentFee}
+                    inputMode="decimal"
+                    onValueChange={setText}
+                    placeholder="0"
+                    numeric
+                    helper={ttcHint('defaultTreatmentFee')}
+                    error={numberError('defaultTreatmentFee')}
+                  />
+                  <Field
+                    name="cbctSupplementFee"
+                    label={t('taxBasis.settings.cbctFeeLabel', { currency })}
+                    value={form.cbctSupplementFee}
+                    inputMode="decimal"
+                    disabled={!form.cbctSupplementEnabled}
+                    onValueChange={setText}
+                    placeholder="0"
+                    numeric
+                    helper={ttcHint('cbctSupplementFee', t('accountBillingSettings.cbctFeeHelp'))}
+                    error={numberError('cbctSupplementFee')}
+                  />
+                  {/* Beyond-the-pack tariffs (grille 2026): shown on the packs
+                      page and to practitioners; 0 = not configured, hidden. */}
+                  <Field
+                    name="refinementTwoArchesFee"
+                    label={t('taxBasis.settings.refinementTwoLabel', { currency })}
+                    value={form.refinementTwoArchesFee}
+                    inputMode="decimal"
+                    onValueChange={setText}
+                    placeholder="0"
+                    numeric
+                    helper={ttcHint('refinementTwoArchesFee')}
+                    error={numberError('refinementTwoArchesFee')}
+                  />
+                  <Field
+                    name="refinementSingleArchFee"
+                    label={t('taxBasis.settings.refinementOneLabel', { currency })}
+                    value={form.refinementSingleArchFee}
+                    inputMode="decimal"
+                    onValueChange={setText}
+                    placeholder="0"
+                    numeric
+                    helper={ttcHint('refinementSingleArchFee')}
+                    error={numberError('refinementSingleArchFee')}
+                  />
+                  <Field
+                    name="replacementAlignerFee"
+                    label={t('taxBasis.settings.replacementLabel', { currency })}
+                    value={form.replacementAlignerFee}
+                    inputMode="decimal"
+                    onValueChange={setText}
+                    placeholder="0"
+                    numeric
+                    helper={ttcHint('replacementAlignerFee')}
+                    error={numberError('replacementAlignerFee')}
+                  />
+                  <Field
+                    name="retainersFee"
+                    label={t('taxBasis.settings.retainersLabel', { currency })}
+                    value={form.retainersFee}
+                    inputMode="decimal"
+                    onValueChange={setText}
+                    placeholder="0"
+                    numeric
+                    helper={ttcHint('retainersFee')}
+                    error={numberError('retainersFee')}
                   />
                 </div>
-                <p className="max-w-md text-sm text-muted-foreground">
-                  {t('accountBillingSettings.logoHint')}
-                  {!logoUrl && <> {t('accountBillingSettings.logoDefaultHint')}</>}
-                </p>
               </div>
-            </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+              {/* ── Loyalty program master switch ──────────────────────────
+                  Off = attachPack never applies a loyalty discount; closed
+                  quarters and issued quotes keep their snapshots. */}
+              <div className="border-t pt-4">
+                <SettingsSwitchRow
+                  id={`${idPrefix}-loyalty`}
+                  label={t('accountBillingSettings.loyaltyEnabledLabel')}
+                  help={t('accountBillingSettings.loyaltyEnabledHelp')}
+                  helpId={`${idPrefix}-loyalty-help`}
+                  nameIsLabel
+                  checked={form.loyaltyEnabled}
+                  onCheckedChange={(checked) => setToggle('loyaltyEnabled', checked)}
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* ─── Rules: retenue à la source (spec §4), inactivity (spec §5) ──── */}
+          {/* Saved with the form; a change of any of them is confirmed first
+              (BillingRulesConfirmDialog) and journaled by the server. */}
+          <div className="order-6">
+            <WithholdingSettingsCard
+              savedEnabled={settings?.withholdingEnabled === true}
+              enabled={form.withholdingEnabled}
+              onEnabledChange={(checked) => setToggle('withholdingEnabled', checked)}
+              rate={form.withholdingRate}
+              threshold={form.withholdingThreshold}
+              onValueChange={setText}
+              rateError={numberError('withholdingRate')}
+              thresholdError={numberError('withholdingThreshold')}
+              parsedRate={numbers.values.withholdingRate ?? null}
+              parsedThreshold={numbers.values.withholdingThreshold ?? null}
+              stampDuty={numbers.values.stampDuty ?? null}
+              currency={currency}
+              lastChange={lastWithholdingChange}
+            />
+          </div>
+
+          <div className="order-7">
+            <InactivityRuleCard
+              savedEnabled={settings?.inactivityRuleEnabled === true}
+              enabled={form.inactivityRuleEnabled}
+              onEnabledChange={(checked) => setToggle('inactivityRuleEnabled', checked)}
+              months={form.inactivityMonths}
+              onMonthsChange={setText}
+              monthsError={numberError('inactivityMonths')}
+            />
+          </div>
+
+          <div className="order-8">
+            <DraftReminderCard
+              savedEnabled={settings?.draftReminderEnabled !== false}
+              enabled={form.draftReminderEnabled}
+              onEnabledChange={(checked) => setToggle('draftReminderEnabled', checked)}
+            />
+          </div>
+        </div>
+
+        {/* ─── Right: company, legal, numbering, translations, bank ────────── */}
+        <div className="contents @5xl/main:flex @5xl/main:min-w-0 @5xl/main:flex-col @5xl/main:gap-6">
+          {/* ─── Logo + company info ────────────────────────────────────────── */}
+          <Card className="order-3">
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">
+                {t('accountBillingSettings.companyTitle')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {/* Logo */}
+              <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+                <div className="grid h-20 w-32 place-items-center overflow-hidden rounded-md border bg-muted">
+                  {logoUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={logoUrl}
+                      alt={t('accountBillingSettings.companyLogoAlt')}
+                      width={128}
+                      height={80}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-contain p-1"
+                    />
+                  ) : (
+                    <ImageIcon aria-hidden className="size-6 text-muted-foreground/60" />
+                  )}
+                </div>
+                <div className="flex min-w-0 flex-col gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={upload.isPending}
+                      className={TAP}
+                    >
+                      {upload.isPending ? (
+                        <Loader2 aria-hidden className="size-4 animate-spin" />
+                      ) : (
+                        <Upload aria-hidden />
+                      )}
+                      {logoUrl
+                        ? t('accountBillingSettings.replaceLogo')
+                        : t('accountBillingSettings.uploadLogo')}
+                    </Button>
+                    {logoUrl && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => removeLogo.mutate()}
+                        disabled={removeLogo.isPending}
+                        className={cn(TAP, 'text-destructive hover:bg-destructive/10 hover:text-destructive')}
+                      >
+                        <Trash2 aria-hidden />
+                        {t('accountBillingSettings.removeLogo')}
+                      </Button>
+                    )}
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      tabIndex={-1}
+                      aria-hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.currentTarget.value = '';
+                        if (file) upload.mutate(file);
+                      }}
+                    />
+                  </div>
+                  <p className="max-w-md text-sm text-muted-foreground">
+                    {t('accountBillingSettings.logoHint')}
+                    {!logoUrl && <> {t('accountBillingSettings.logoDefaultHint')}</>}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  name="companyName"
+                  label={t('accountBillingSettings.companyName')}
+                  required
+                  value={form.companyName}
+                  onValueChange={setText}
+                  placeholder="Oralign SARL"
+                  autoComplete="organization"
+                />
+                <Field
+                  name="taxRegistrationNumber"
+                  label={t('accountBillingSettings.taxRegistrationNumber')}
+                  value={form.taxRegistrationNumber}
+                  onValueChange={setText}
+                  placeholder="MF 0000000A"
+                />
+                <Field
+                  name="companyPhone"
+                  label={t('accountBillingSettings.phone')}
+                  type="tel"
+                  value={form.companyPhone}
+                  onValueChange={setText}
+                  placeholder="+216 71 000 000"
+                />
+                <Field
+                  name="companyEmail"
+                  label={t('accountBillingSettings.email')}
+                  type="email"
+                  value={form.companyEmail}
+                  onValueChange={setText}
+                  placeholder="contact@oralign.com"
+                />
+                <Field
+                  name="companyAddress"
+                  label={t('accountBillingSettings.address')}
+                  value={form.companyAddress}
+                  onValueChange={setText}
+                  placeholder={t('accountBillingSettings.addressPlaceholder')}
+                  wide
+                />
+                {/* Country + City — searchable pickers over the world list. The
+                    dataset (country-state-city, 8 MB of cities) loads only when
+                    a list is opened; the stored names render without it.
+                    Persisted as plain strings. */}
+                <div className="sm:col-span-2">
+                  <CountryCityPicker
+                    value={{ country: form.companyCountry, city: form.companyCity }}
+                    countryClearable={false}
+                    onChange={(next) =>
+                      setEdits((current) => ({
+                        ...current,
+                        fields: {
+                          ...current.fields,
+                          companyCountry: next.country,
+                          companyCity: next.city,
+                        },
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* ─── Legal identity (mentions légales) ──────────────────────────── */}
+          {/* These fields feed the public compliance pages (mentions légales,
+              conditions de vente, …) that the payment provider requires. They
+              are read via the public /company-billing-settings/legal-info
+              endpoint, so keeping them here means nothing is hardcoded in the
+              frontend — the admin controls the merchant's legal identity. */}
+          <Card className="order-4">
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">
+                {t('accountBillingSettings.legalInfoTitle')}
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                {t('accountBillingSettings.legalInfoBody')}
+              </p>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
               <Field
-                name="companyName"
-                label={t('accountBillingSettings.companyName')}
-                required
-                value={form.companyName}
+                name="tradeName"
+                label={t('accountBillingSettings.tradeName')}
+                value={form.tradeName}
                 onValueChange={setText}
+                placeholder="Oralign"
+              />
+              <Field
+                name="legalForm"
+                label={t('accountBillingSettings.legalForm')}
+                value={form.legalForm}
+                onValueChange={setText}
+                placeholder="SUARL / SARL / …"
+              />
+              <Field
+                name="registreDeCommerce"
+                label={t('accountBillingSettings.registreDeCommerce')}
+                value={form.registreDeCommerce}
+                onValueChange={setText}
+                placeholder="B0000000000"
+              />
+              <Field
+                name="websiteDomain"
+                label={t('accountBillingSettings.websiteDomain')}
+                value={form.websiteDomain}
+                onValueChange={setText}
+                placeholder="oralign.com.tn"
+              />
+              <Field
+                name="hostingProvider"
+                label={t('accountBillingSettings.hostingProvider')}
+                value={form.hostingProvider}
+                onValueChange={setText}
+                placeholder="OVH, Vercel, …"
+              />
+              <Field
+                name="hostingProviderUrl"
+                label={t('accountBillingSettings.hostingProviderUrl')}
+                type="url"
+                value={form.hostingProviderUrl}
+                onValueChange={setText}
+                placeholder="https://www.ovh.com"
+              />
+            </CardContent>
+          </Card>
+
+          {/* ─── Quote numbering ───────────────────────────────────────────── */}
+          {/* The TVA, the stamp and every tariff moved to « TVA et tarifs ». */}
+          <Card className="order-5">
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">{t('accountBillingSettings.quoteDefaultsTitle')}</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                {t('accountBillingSettings.quoteDefaultsBody')}
+              </p>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <Field
+                name="devisPrefix"
+                label={t('accountBillingSettings.devisPrefixLabel')}
+                value={form.devisPrefix}
+                onValueChange={setText}
+                uppercase
+                placeholder="DEV"
+              />
+              <Field
+                name="devisNextNumber"
+                label={t('accountBillingSettings.nextQuoteNumberLabel')}
+                value={form.devisNextNumber}
+                inputMode="numeric"
+                onValueChange={setText}
+                placeholder="1"
+                numeric
+                error={numberError('devisNextNumber')}
+              />
+              <Field
+                name="defaultCurrency"
+                label={t('accountBillingSettings.defaultCurrencyLabel')}
+                value={form.defaultCurrency}
+                onValueChange={setText}
+                uppercase
+                placeholder="TND"
+              />
+            </CardContent>
+          </Card>
+
+          {/* ─── Translations ────────────────────────────────────────────────── */}
+          <Card className="order-9">
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">{t('accountBillingSettings.translationsTitle')}</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                {t('accountBillingSettings.translationsBody')}
+              </p>
+            </CardHeader>
+            <CardContent>
+              <Tabs defaultValue={DevisLanguage.FR}>
+                <TabsList className={cn('w-full sm:w-fit', TABS_TAP)}>
+                  <TabsTrigger value={DevisLanguage.FR} className={TAB_TRIGGER_TAP}>FR</TabsTrigger>
+                  <TabsTrigger value={DevisLanguage.EN} className={TAB_TRIGGER_TAP}>EN</TabsTrigger>
+                  <TabsTrigger value={DevisLanguage.AR} className={TAB_TRIGGER_TAP}>AR</TabsTrigger>
+                </TabsList>
+
+                {(
+                  [
+                    { code: 'fr' as const, labelKey: 'accountBillingSettings.languageFrench' },
+                    { code: 'en' as const, labelKey: 'accountBillingSettings.languageEnglish' },
+                    {
+                      code: 'ar' as const,
+                      labelKey: 'accountBillingSettings.languageArabic',
+                      dir: 'rtl' as const,
+                    },
+                  ]
+                ).map(({ code, labelKey, dir }) => {
+                  const label = t(labelKey);
+                  const legalPlaceholder = t(
+                    code === 'fr'
+                      ? 'accountBillingSettings.legalPlaceholderFr'
+                      : code === 'en'
+                        ? 'accountBillingSettings.legalPlaceholderEn'
+                        : 'accountBillingSettings.legalPlaceholderAr',
+                  );
+                  const footerPlaceholder = t(
+                    code === 'fr'
+                      ? 'accountBillingSettings.footerPlaceholderFr'
+                      : code === 'en'
+                        ? 'accountBillingSettings.footerPlaceholderEn'
+                        : 'accountBillingSettings.footerPlaceholderAr',
+                  );
+                  const legalId = `${idPrefix}-legal-${code}`;
+                  const footerId = `${idPrefix}-footer-${code}`;
+                  return (
+                    <TabsContent key={code} value={code} className="space-y-3 pt-3">
+                      <div className="grid gap-2">
+                        <Label htmlFor={legalId}>{t('accountBillingSettings.legalText', { label })}</Label>
+                        <Textarea
+                          id={legalId}
+                          rows={3}
+                          dir={dir ?? 'ltr'}
+                          value={legal[code]}
+                          onChange={(e) => setLegal(code, e.target.value)}
+                          placeholder={legalPlaceholder}
+                          className="text-base md:text-sm"
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <Label htmlFor={footerId}>{t('accountBillingSettings.footerText', { label })}</Label>
+                        <Textarea
+                          id={footerId}
+                          rows={2}
+                          dir={dir ?? 'ltr'}
+                          value={footer[code]}
+                          onChange={(e) => setFooter(code, e.target.value)}
+                          placeholder={footerPlaceholder}
+                          className="text-base md:text-sm"
+                        />
+                      </div>
+                    </TabsContent>
+                  );
+                })}
+              </Tabs>
+            </CardContent>
+          </Card>
+
+          {/* ─── Bank details ────────────────────────────────────────────────── */}
+          <Card className="order-10">
+            <CardHeader>
+              <CardTitle className="text-base font-semibold">
+                {t('accountBillingSettings.bankDetailsTitle')}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <Field
+                name="bankName"
+                label={t('accountBillingSettings.bankName')}
+                value={bank.bankName}
+                onValueChange={setBank}
+                placeholder="BIAT"
+              />
+              <Field
+                name="accountName"
+                label={t('accountBillingSettings.accountName')}
+                value={bank.accountName}
+                onValueChange={setBank}
                 placeholder="Oralign SARL"
-                autoComplete="organization"
               />
               <Field
-                name="taxRegistrationNumber"
-                label={t('accountBillingSettings.taxRegistrationNumber')}
-                value={form.taxRegistrationNumber}
-                onValueChange={setText}
-                placeholder="MF 0000000A"
+                name="rib"
+                label={t('accountBillingSettings.rib')}
+                value={bank.rib}
+                onValueChange={setBank}
+                placeholder="123 4567890 1234567890"
               />
               <Field
-                name="companyPhone"
-                label={t('accountBillingSettings.phone')}
-                type="tel"
-                value={form.companyPhone}
-                onValueChange={setText}
-                placeholder="+216 71 000 000"
+                name="iban"
+                label={t('accountBillingSettings.iban')}
+                value={bank.iban}
+                onValueChange={setBank}
+                placeholder="TN59 0000 0000 0000 0000 0000"
               />
               <Field
-                name="companyEmail"
-                label={t('accountBillingSettings.email')}
-                type="email"
-                value={form.companyEmail}
-                onValueChange={setText}
-                placeholder="contact@oralign.com"
+                name="swift"
+                label={t('accountBillingSettings.swift')}
+                value={bank.swift}
+                onValueChange={setBank}
+                placeholder="BIATTNTT"
               />
-              <Field
-                name="companyAddress"
-                label={t('accountBillingSettings.address')}
-                value={form.companyAddress}
-                onValueChange={setText}
-                placeholder={t('accountBillingSettings.addressPlaceholder')}
-                wide
-              />
-              {/* Country + City — searchable pickers over the world list. The
-                  dataset (country-state-city, 8 MB of cities) loads only when
-                  a list is opened; the stored names render without it.
-                  Persisted as plain strings. */}
-              <div className="sm:col-span-2">
-                <CountryCityPicker
-                  value={{ country: form.companyCountry, city: form.companyCity }}
-                  countryClearable={false}
-                  onChange={(next) =>
-                    setEdits((current) => ({
-                      ...current,
-                      fields: {
-                        ...current.fields,
-                        companyCountry: next.country,
-                        companyCity: next.city,
-                      },
-                    }))
-                  }
-                />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* ─── Legal identity (mentions légales) ──────────────────────────── */}
-        {/* These fields feed the public compliance pages (mentions légales,
-            conditions de vente, …) that the payment provider requires. They
-            are read via the public /company-billing-settings/legal-info
-            endpoint, so keeping them here means nothing is hardcoded in the
-            frontend — the admin controls the merchant's legal identity. */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">
-              {t('accountBillingSettings.legalInfoTitle')}
-            </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              {t('accountBillingSettings.legalInfoBody')}
-            </p>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field
-              name="tradeName"
-              label={t('accountBillingSettings.tradeName')}
-              value={form.tradeName}
-              onValueChange={setText}
-              placeholder="Oralign"
-            />
-            <Field
-              name="legalForm"
-              label={t('accountBillingSettings.legalForm')}
-              value={form.legalForm}
-              onValueChange={setText}
-              placeholder="SUARL / SARL / …"
-            />
-            <Field
-              name="registreDeCommerce"
-              label={t('accountBillingSettings.registreDeCommerce')}
-              value={form.registreDeCommerce}
-              onValueChange={setText}
-              placeholder="B0000000000"
-            />
-            <Field
-              name="websiteDomain"
-              label={t('accountBillingSettings.websiteDomain')}
-              value={form.websiteDomain}
-              onValueChange={setText}
-              placeholder="oralign.com.tn"
-            />
-            <Field
-              name="hostingProvider"
-              label={t('accountBillingSettings.hostingProvider')}
-              value={form.hostingProvider}
-              onValueChange={setText}
-              placeholder="OVH, Vercel, …"
-            />
-            <Field
-              name="hostingProviderUrl"
-              label={t('accountBillingSettings.hostingProviderUrl')}
-              type="url"
-              value={form.hostingProviderUrl}
-              onValueChange={setText}
-              placeholder="https://www.ovh.com"
-            />
-          </CardContent>
-        </Card>
-
-        {/* ─── Quote defaults ─────────────────────────────────────────────── */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">{t('accountBillingSettings.quoteDefaultsTitle')}</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              {t('accountBillingSettings.quoteDefaultsBody')}
-            </p>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field
-              // Tunisian / Maghreb billing convention is "TVA"
-              // (Taxe sur la Valeur Ajoutée) — the field maps onto
-              // the existing `defaultTvaRate` column so the label is
-              // the only thing that flips here. Keeps the form
-              // vocabulary aligned with what doctors actually see on
-              // their tax filings.
-              name="defaultTvaRate"
-              label={t('accountBillingSettings.defaultTvaLabel')}
-              value={form.defaultTvaRate}
-              inputMode="decimal"
-              onValueChange={setText}
-              placeholder="19"
-              helper={t('accountBillingSettings.defaultTvaHelp')}
-              error={numberError('defaultTvaRate')}
-            />
-            {/* Professional / clinical fee. This used to be re-typed on
-                every quote (or accidentally left at 0 = revenue leak).
-                Now lives here as a policy default. The admin form on the
-                quote itself remains editable, so promotions and free
-                first-consults still work without touching this. */}
-            <Field
-              name="defaultTreatmentFee"
-              label={t('accountBillingSettings.defaultTreatmentFeeLabel', { currency })}
-              value={form.defaultTreatmentFee}
-              inputMode="decimal"
-              onValueChange={setText}
-              placeholder="0"
-              error={numberError('defaultTreatmentFee')}
-            />
-            {/* "Droit de timbre" — Tunisian fiscal stamp (typically 1.000
-                TND), included in the TTC price and shown on every invoice.
-                Decimal(12,3) on the backend, so up to 3 decimals. Set to 0 to
-                leave it off invoices. */}
-            <Field
-              name="stampDuty"
-              label={t('accountBillingSettings.stampDutyLabel', { currency })}
-              value={form.stampDuty}
-              inputMode="decimal"
-              onValueChange={setText}
-              placeholder={t('accountBillingSettings.stampDutyPlaceholder')}
-              helper={t('accountBillingSettings.stampDutyHelp')}
-              error={numberError('stampDuty')}
-            />
-            <Field
-              name="defaultCurrency"
-              label={t('accountBillingSettings.defaultCurrencyLabel')}
-              value={form.defaultCurrency}
-              onValueChange={setText}
-              uppercase
-              placeholder="TND"
-            />
-            <Field
-              name="devisPrefix"
-              label={t('accountBillingSettings.devisPrefixLabel')}
-              value={form.devisPrefix}
-              onValueChange={setText}
-              uppercase
-              placeholder="DEV"
-            />
-            <Field
-              name="devisNextNumber"
-              label={t('accountBillingSettings.nextQuoteNumberLabel')}
-              value={form.devisNextNumber}
-              inputMode="numeric"
-              onValueChange={setText}
-              placeholder="1"
-              error={numberError('devisNextNumber')}
-            />
-            {/* ── CBCT paid supplement ─────────────────────────────────
-                When enabled with a fee > 0, requesting CBCT on a NEW
-                order adds this amount to the professional fee (the price
-                is snapshotted onto the order server-side, so changing it
-                here never touches existing orders). */}
-            <div className="space-y-4 sm:col-span-2">
-              <SettingsSwitchRow
-                id={`${idPrefix}-cbct`}
-                label={t('accountBillingSettings.cbctEnabledLabel')}
-                help={t('accountBillingSettings.cbctEnabledHelp')}
-                helpId={`${idPrefix}-cbct-help`}
-                nameIsLabel
-                checked={form.cbctSupplementEnabled}
-                onCheckedChange={(checked) => setToggle('cbctSupplementEnabled', checked)}
-              />
-              <Field
-                name="cbctSupplementFee"
-                label={t('accountBillingSettings.cbctFeeLabel', { currency })}
-                value={form.cbctSupplementFee}
-                inputMode="decimal"
-                disabled={!form.cbctSupplementEnabled}
-                onValueChange={setText}
-                placeholder="0"
-                helper={t('accountBillingSettings.cbctFeeHelp')}
-                error={numberError('cbctSupplementFee')}
-                className="sm:max-w-xs"
-              />
-            </div>
-            {/* The retenue à la source has its own card below (switch, rate,
-                threshold), next to the inactivity rule. */}
-            {/* ── Beyond-the-pack tariffs (grille 2026) ────────────────
-                Informational price list shown on the packs page and in
-                doctor-facing surfaces. 0 = not configured → hidden. Full
-                width: four amounts no longer squeezed into half a row. */}
-            <div className="space-y-4 border-t pt-4 sm:col-span-2">
-              <div className="space-y-1">
-                <p className="text-sm font-semibold">{t('accountBillingSettings.beyondPackTitle')}</p>
-                <p className="text-sm text-muted-foreground">
-                  {t('accountBillingSettings.beyondPackHelp')}
-                </p>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <Field
-                  name="refinementTwoArchesFee"
-                  label={t('accountBillingSettings.refinementTwoLabel', { currency })}
-                  value={form.refinementTwoArchesFee}
-                  inputMode="decimal"
-                  onValueChange={setText}
-                  placeholder="0"
-                  error={numberError('refinementTwoArchesFee')}
-                />
-                <Field
-                  name="refinementSingleArchFee"
-                  label={t('accountBillingSettings.refinementOneLabel', { currency })}
-                  value={form.refinementSingleArchFee}
-                  inputMode="decimal"
-                  onValueChange={setText}
-                  placeholder="0"
-                  error={numberError('refinementSingleArchFee')}
-                />
-                <Field
-                  name="replacementAlignerFee"
-                  label={t('accountBillingSettings.replacementLabel', { currency })}
-                  value={form.replacementAlignerFee}
-                  inputMode="decimal"
-                  onValueChange={setText}
-                  placeholder="0"
-                  error={numberError('replacementAlignerFee')}
-                />
-                <Field
-                  name="retainersFee"
-                  label={t('accountBillingSettings.retainersLabel', { currency })}
-                  value={form.retainersFee}
-                  inputMode="decimal"
-                  onValueChange={setText}
-                  placeholder="0"
-                  error={numberError('retainersFee')}
-                />
-              </div>
-            </div>
-
-            {/* ── Loyalty program master switch ────────────────────────
-                Off = attachPack never applies a loyalty discount; closed
-                quarters and issued quotes keep their snapshots. */}
-            <div className="sm:col-span-2">
-              <SettingsSwitchRow
-                id={`${idPrefix}-loyalty`}
-                label={t('accountBillingSettings.loyaltyEnabledLabel')}
-                help={t('accountBillingSettings.loyaltyEnabledHelp')}
-                helpId={`${idPrefix}-loyalty-help`}
-                nameIsLabel
-                checked={form.loyaltyEnabled}
-                onCheckedChange={(checked) => setToggle('loyaltyEnabled', checked)}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* ─── Rules: retenue à la source (spec §4), inactivity (spec §5) ──── */}
-        {/* Saved with the form; a change of any of them is confirmed first
-            (BillingRulesConfirmDialog) and journaled by the server. */}
-        <WithholdingSettingsCard
-          savedEnabled={settings?.withholdingEnabled === true}
-          enabled={form.withholdingEnabled}
-          onEnabledChange={(checked) => setToggle('withholdingEnabled', checked)}
-          rate={form.withholdingRate}
-          threshold={form.withholdingThreshold}
-          onValueChange={setText}
-          rateError={numberError('withholdingRate')}
-          thresholdError={numberError('withholdingThreshold')}
-          parsedRate={numbers.values.withholdingRate ?? null}
-          parsedThreshold={numbers.values.withholdingThreshold ?? null}
-          stampDuty={numbers.values.stampDuty ?? null}
-          currency={currency}
-          lastChange={lastWithholdingChange}
-        />
-
-        <InactivityRuleCard
-          savedEnabled={settings?.inactivityRuleEnabled === true}
-          enabled={form.inactivityRuleEnabled}
-          onEnabledChange={(checked) => setToggle('inactivityRuleEnabled', checked)}
-          months={form.inactivityMonths}
-          onMonthsChange={setText}
-          monthsError={numberError('inactivityMonths')}
-        />
-
-        <DraftReminderCard
-          savedEnabled={settings?.draftReminderEnabled !== false}
-          enabled={form.draftReminderEnabled}
-          onEnabledChange={(checked) => setToggle('draftReminderEnabled', checked)}
-        />
-
-        {/* ─── Translations ────────────────────────────────────────────────── */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">{t('accountBillingSettings.translationsTitle')}</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              {t('accountBillingSettings.translationsBody')}
-            </p>
-          </CardHeader>
-          <CardContent>
-            <Tabs defaultValue={DevisLanguage.FR}>
-              <TabsList className={cn('w-full sm:w-fit', TABS_TAP)}>
-                <TabsTrigger value={DevisLanguage.FR} className={TAB_TRIGGER_TAP}>FR</TabsTrigger>
-                <TabsTrigger value={DevisLanguage.EN} className={TAB_TRIGGER_TAP}>EN</TabsTrigger>
-                <TabsTrigger value={DevisLanguage.AR} className={TAB_TRIGGER_TAP}>AR</TabsTrigger>
-              </TabsList>
-
-              {(
-                [
-                  { code: 'fr' as const, labelKey: 'accountBillingSettings.languageFrench' },
-                  { code: 'en' as const, labelKey: 'accountBillingSettings.languageEnglish' },
-                  {
-                    code: 'ar' as const,
-                    labelKey: 'accountBillingSettings.languageArabic',
-                    dir: 'rtl' as const,
-                  },
-                ]
-              ).map(({ code, labelKey, dir }) => {
-                const label = t(labelKey);
-                const legalPlaceholder = t(
-                  code === 'fr'
-                    ? 'accountBillingSettings.legalPlaceholderFr'
-                    : code === 'en'
-                      ? 'accountBillingSettings.legalPlaceholderEn'
-                      : 'accountBillingSettings.legalPlaceholderAr',
-                );
-                const footerPlaceholder = t(
-                  code === 'fr'
-                    ? 'accountBillingSettings.footerPlaceholderFr'
-                    : code === 'en'
-                      ? 'accountBillingSettings.footerPlaceholderEn'
-                      : 'accountBillingSettings.footerPlaceholderAr',
-                );
-                const legalId = `${idPrefix}-legal-${code}`;
-                const footerId = `${idPrefix}-footer-${code}`;
-                return (
-                  <TabsContent key={code} value={code} className="space-y-3 pt-3">
-                    <div className="grid gap-2">
-                      <Label htmlFor={legalId}>{t('accountBillingSettings.legalText', { label })}</Label>
-                      <Textarea
-                        id={legalId}
-                        rows={3}
-                        dir={dir ?? 'ltr'}
-                        value={legal[code]}
-                        onChange={(e) => setLegal(code, e.target.value)}
-                        placeholder={legalPlaceholder}
-                        className="text-base md:text-sm"
-                      />
-                    </div>
-                    <div className="grid gap-2">
-                      <Label htmlFor={footerId}>{t('accountBillingSettings.footerText', { label })}</Label>
-                      <Textarea
-                        id={footerId}
-                        rows={2}
-                        dir={dir ?? 'ltr'}
-                        value={footer[code]}
-                        onChange={(e) => setFooter(code, e.target.value)}
-                        placeholder={footerPlaceholder}
-                        className="text-base md:text-sm"
-                      />
-                    </div>
-                  </TabsContent>
-                );
-              })}
-            </Tabs>
-          </CardContent>
-        </Card>
-
-        {/* ─── Bank details ────────────────────────────────────────────────── */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold">
-              {t('accountBillingSettings.bankDetailsTitle')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Field
-              name="bankName"
-              label={t('accountBillingSettings.bankName')}
-              value={bank.bankName}
-              onValueChange={setBank}
-              placeholder="BIAT"
-            />
-            <Field
-              name="accountName"
-              label={t('accountBillingSettings.accountName')}
-              value={bank.accountName}
-              onValueChange={setBank}
-              placeholder="Oralign SARL"
-            />
-            <Field
-              name="rib"
-              label={t('accountBillingSettings.rib')}
-              value={bank.rib}
-              onValueChange={setBank}
-              placeholder="123 4567890 1234567890"
-            />
-            <Field
-              name="iban"
-              label={t('accountBillingSettings.iban')}
-              value={bank.iban}
-              onValueChange={setBank}
-              placeholder="TN59 0000 0000 0000 0000 0000"
-            />
-            <Field
-              name="swift"
-              label={t('accountBillingSettings.swift')}
-              value={bank.swift}
-              onValueChange={setBank}
-              placeholder="BIATTNTT"
-            />
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </div>
 
         {/* ─── Save ────────────────────────────────────────────────────────── */}
         <div
           className={cn(
-            'flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end',
+            'order-last col-span-full flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end',
             (hasEdits || !numbers.valid) &&
               'sticky bottom-0 z-10 -mx-4 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:-mx-6 lg:px-6',
           )}

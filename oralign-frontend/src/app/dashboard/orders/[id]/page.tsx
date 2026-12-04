@@ -118,6 +118,7 @@ import {
   type SupplementalRequest,
 } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/currency';
+import { previewExclusiveComponents } from '@/lib/billing/tax-split';
 import { formatBytes } from '@/lib/utils/bytes';
 import {
   SUPPLEMENTAL_REQUESTS_ANCHOR,
@@ -926,7 +927,12 @@ export default function OrderDetailPage() {
               </Info>
             ) : (
               <Info
-                label={t('orderDetail.metadata.cbctSupplement')}
+                // The snapshot is HT: an unpaid fee charges it HT + TVA.
+                label={
+                  order.treatmentFeePaidAt
+                    ? t('orderDetail.metadata.cbctSupplement')
+                    : t('taxBasis.htLabel', { label: t('orderDetail.metadata.cbctSupplement') })
+                }
                 value={formatPrice(
                   order.cbctFeeAmount ?? 0,
                   order.cbctFeeCurrency ?? 'TND',
@@ -1659,6 +1665,15 @@ function TreatmentFeeGateBanner({
 
   const fee = defaults?.defaultTreatmentFee ?? 0;
   const currency = defaults?.defaultCurrency ?? 'TND';
+  // What a payment is charged now: prices are HT (owner decision
+  // 2026-12-03), so the fee and the order's CBCT supplement each get
+  // their TVA at the company rate, then are summed (the server's due, to
+  // the millime). A recorded fee (paid, or declared and waiting) keeps
+  // the figures recorded on the order.
+  const dueTtc = previewExclusiveComponents(
+    [fee, order.cbctFeeAmount ?? 0],
+    Number(defaults?.defaultTvaRate ?? 0) || 0,
+  ).ttc;
 
   // Welcome gift: the fees were waived at submit — nothing to
   // pay, for the doctor and the admin alike. Takes precedence over every
@@ -1678,7 +1693,7 @@ function TreatmentFeeGateBanner({
   const transferState = treatmentFeeTransferState(order);
   const hasProof = order.treatmentFeeHasProof ?? !!order.treatmentFeeProofPath;
   const declaredAt = order.treatmentFeeDeclaredAt ?? null;
-  const amountLabel = formatPrice(order.treatmentFeeAmount ?? fee, currency);
+  const amountLabel = formatPrice(order.treatmentFeeAmount ?? dueTtc, currency);
   const sentLine = declaredAt
     ? t('transfers.sentOn', {
         date: `${formatBusinessDay(declaredAt, lang)} · ${formatBusinessTime(declaredAt, lang)}`,
@@ -1736,7 +1751,7 @@ function TreatmentFeeGateBanner({
               {t('orderDetail.fee.titlePaid')}
             </p>
             <p className="text-xs text-emerald-800/80">
-              {order.treatmentFeeAmount ?? fee} {currency}
+              {formatPrice(order.treatmentFeeAmount ?? dueTtc, currency)}
               {order.treatmentFeePaymentMethod &&
                 ` · ${t('orderDetail.feeBanner.paidViaSuffix', {
                   // « via virement bancaire », never the raw « bank transfer ».
@@ -1893,7 +1908,7 @@ function TreatmentFeeGateBanner({
             // refuse (409) a receipt replaced since it was opened.
             hasProof={hasProof}
             declaredAt={declaredAt}
-            amount={Number(order.treatmentFeeAmount ?? fee)}
+            amount={Number(order.treatmentFeeAmount ?? dueTtc)}
             withholdingAmount={order.treatmentFeeWithholdingAmount}
             withholdingRate={order.treatmentFeeWithholdingRate}
             stampAmount={order.treatmentFeeStampAmount}
@@ -2014,10 +2029,10 @@ function TreatmentFeeGateBanner({
         <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold text-amber-900">
-              {t('orderDetail.feeBanner.awaitingTitle', { amount: String(fee), currency })}
+              {t('taxBasis.fee.awaitingTitle', { amount: formatPrice(dueTtc, currency) })}
             </p>
             <p className="text-xs text-amber-800/80">
-              {t('orderDetail.feeBanner.awaitingHint')}
+              {t('taxBasis.fee.awaitingHint')}
             </p>
           </div>
           {canAct && (

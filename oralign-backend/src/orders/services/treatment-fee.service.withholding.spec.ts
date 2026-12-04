@@ -97,7 +97,9 @@ function makeService(
   const prisma = {
     companyBillingSettings: {
       findFirst: jest.fn().mockResolvedValue({
+        // HT, like the CBCT snapshot: each gets this TVA on top.
         defaultTreatmentFee: d('300.000'),
+        defaultTvaRate: 19,
         withholdingRate: d(options.withholdingRate ?? '1'),
         stampDuty: d(options.stampDuty ?? '1'),
         // The retenue switched on, no threshold (P-D1's rule).
@@ -142,16 +144,16 @@ const writtenAudit = (tx: { orderAuditLog: { create: jest.Mock } }) =>
   )[0].data;
 
 describe('TreatmentFeeService — the stamp and the retenue à la source', () => {
-  it('cash with the retenue: 300 + 50 CBCT + 1 stamp - 3.500 = 347.500 received, retenue and stamp beside it', async () => {
+  it('cash with the retenue: (300 + 50 CBCT HT) + TVA 19 % + 1 stamp - 4.165 = 413.335 received, retenue and stamp beside it', async () => {
     const { service, update, events, audit } = makeService(order());
 
     await service.payTreatmentFee('o-1', PaymentMethod.cash, admin, true);
 
     const data = written(update);
-    // Due 300 + 50 = 350; stamp 1 on top; 1 % of 350 (stamp excluded) =
-    // 3.500; cash 351 - 3.500 = 347.500.
-    expect(money(data.treatmentFeeAmount)).toBe('347.500');
-    expect(money(data.treatmentFeeWithholdingAmount)).toBe('3.500');
+    // Due 357 + 59.5 = 416.5 TTC; stamp 1 on top; 1 % of 416.5 (stamp
+    // excluded) = 4.165; cash 417.5 - 4.165 = 413.335.
+    expect(money(data.treatmentFeeAmount)).toBe('413.335');
+    expect(money(data.treatmentFeeWithholdingAmount)).toBe('4.165');
     expect(money(data.treatmentFeeStampAmount)).toBe('1.000');
     expect(String(data.treatmentFeeWithholdingRate)).toBe('1');
     expect(data.treatmentFeePaymentStatus).toBe(PaymentRecordStatus.success);
@@ -159,8 +161,8 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
     expect(events.emit).toHaveBeenCalledWith(
       NotificationEvents.TreatmentFeePaid,
       expect.objectContaining({
-        amount: '347.5',
-        withholdingAmount: '3.5',
+        amount: '413.335',
+        withholdingAmount: '4.165',
         stampAmount: '1',
         method: PaymentMethod.cash,
       }),
@@ -168,11 +170,11 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
     // The audit trail keeps the fee due and the split.
     expect(auditMetadata(audit)).toEqual({
       method: PaymentMethod.cash,
-      amount: 350,
+      amount: 416.5,
       stampAmount: 1,
       withholdingRate: 1,
-      withholdingAmount: 3.5,
-      cashAmount: 347.5,
+      withholdingAmount: 4.165,
+      cashAmount: 413.335,
     });
   });
 
@@ -182,15 +184,15 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
     const data = written(update);
     expect(data.treatmentFeePaymentMethod).toBe(PaymentMethod.cheque);
     expect(data.treatmentFeePaymentStatus).toBe(PaymentRecordStatus.success);
-    expect(money(data.treatmentFeeAmount)).toBe('351.000');
+    expect(money(data.treatmentFeeAmount)).toBe('417.500');
     expect(money(data.treatmentFeeStampAmount)).toBe('1.000');
     expect(data.treatmentFeeWithholdingRate).toBeNull();
     expect(data.treatmentFeeWithholdingAmount).toBeNull();
     expect(auditMetadata(audit)).toEqual({
       method: PaymentMethod.cheque,
-      amount: 350,
+      amount: 416.5,
       stampAmount: 1,
-      cashAmount: 351,
+      cashAmount: 417.5,
     });
   });
 
@@ -198,11 +200,11 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
     const { service, update, audit } = makeService(order(), { stampDuty: '0' });
     await service.payTreatmentFee('o-1', PaymentMethod.cash, admin);
     const data = written(update);
-    expect(money(data.treatmentFeeAmount)).toBe('350.000');
+    expect(money(data.treatmentFeeAmount)).toBe('416.500');
     expect(money(data.treatmentFeeStampAmount)).toBe('0.000');
     expect(auditMetadata(audit)).toEqual({
       method: PaymentMethod.cash,
-      amount: 350,
+      amount: 416.5,
     });
   });
 
@@ -236,8 +238,8 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
     expect(data.treatmentFeePaymentStatus).toBe(
       PaymentRecordStatus.awaiting_confirmation,
     );
-    expect(money(data.treatmentFeeAmount)).toBe('347.500');
-    expect(money(data.treatmentFeeWithholdingAmount)).toBe('3.500');
+    expect(money(data.treatmentFeeAmount)).toBe('413.335');
+    expect(money(data.treatmentFeeWithholdingAmount)).toBe('4.165');
     expect(money(data.treatmentFeeStampAmount)).toBe('1.000');
 
     const declared = order({
@@ -305,7 +307,7 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
     );
     await service.uploadTreatmentFeeProof('o-1', receipt, doctor, false);
     const data = written(update);
-    expect(money(data.treatmentFeeAmount)).toBe('351.000');
+    expect(money(data.treatmentFeeAmount)).toBe('417.500');
     expect(money(data.treatmentFeeStampAmount)).toBe('1.000');
     expect(data.treatmentFeeWithholdingRate).toBeNull();
     expect(data.treatmentFeeWithholdingAmount).toBeNull();
@@ -325,12 +327,12 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
       PaymentRecordStatus.awaiting_confirmation,
     );
     expect(data.treatmentFeePaidAt).toBeUndefined();
-    expect(money(data.treatmentFeeAmount)).toBe('347.500');
-    expect(money(data.treatmentFeeWithholdingAmount)).toBe('3.500');
+    expect(money(data.treatmentFeeAmount)).toBe('413.335');
+    expect(money(data.treatmentFeeWithholdingAmount)).toBe('4.165');
     expect(money(data.treatmentFeeStampAmount)).toBe('1.000');
     expect(events.emit).toHaveBeenCalledWith(
       NotificationEvents.TreatmentFeeDeclared,
-      expect.objectContaining({ amount: '347.5', stampAmount: '1' }),
+      expect.objectContaining({ amount: '413.335', stampAmount: '1' }),
     );
   });
 });

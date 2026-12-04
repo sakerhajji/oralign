@@ -108,6 +108,7 @@ import {
   WelcomeGiftNote,
 } from '@/components/welcome-gift/welcome-gift-note';
 import {
+  giftAmountsTtc,
   giftLinesFromStatus,
   type WelcomeGiftLines,
 } from '@/components/welcome-gift/format';
@@ -146,6 +147,8 @@ import { useBillingPublicDefaults } from '@/lib/hooks/use-company-billing';
 import { useWelcomeGiftStatus } from '@/lib/hooks/use-welcome-gift';
 import { toast } from '@/lib/toast';
 import { formatPrice } from '@/lib/utils/currency';
+import { formatRate } from '@/lib/billing/format-rate';
+import { previewExclusiveComponents, previewExclusiveSplit } from '@/lib/billing/tax-split';
 import {
   ArchTreatment,
   CLINICAL_CONDITION_OPTIONS,
@@ -291,6 +294,8 @@ export function OrderWizard({
   // Null when the option is disabled or priced at 0 — the CBCT toggle
   // then behaves exactly as before (free).
   const { data: billingDefaults } = useBillingPublicDefaults();
+  // Prices are HT (owner decision 2026-12-03): the TVA rate travels with
+  // the supplement so its note shows HT and TTC.
   const cbctSupplement =
     billingDefaults?.cbctSupplementEnabled &&
     (billingDefaults?.cbctSupplementFee ?? 0) > 0
@@ -298,6 +303,7 @@ export function OrderWizard({
           fee: billingDefaults.cbctSupplementFee,
           currency: billingDefaults.defaultCurrency ?? 'TND',
           baseFee: billingDefaults.defaultTreatmentFee ?? 0,
+          tvaRate: Number(billingDefaults.defaultTvaRate ?? 0) || 0,
         }
       : null;
   const { t } = useT();
@@ -634,12 +640,30 @@ export function OrderWizard({
   // The submit response's snapshot wins first: once submitted, the status
   // refetch says "not eligible" while savedOrder is still the pre-submit
   // draft, and the review step must not flip to a total behind the card.
+  // An order's stored waiver is TTC already; the live preview is HT
+  // settings (prices are HT, owner decision 2026-12-03), so it gets its
+  // TVA here: the waived lines read TTC, what the practitioner would pay.
+  const giftRate =
+    welcomeGiftStatus?.tvaRate ??
+    (billingDefaults ? Number(billingDefaults.defaultTvaRate ?? 0) || 0 : null);
+  const giftPreview =
+    isDentist &&
+    isDraftForSubmit &&
+    welcomeGiftStatus?.eligible &&
+    !savedOrder?.treatmentFeePaidAt &&
+    !savedOrder?.treatmentFeePaymentMethod
+      ? giftLinesFromStatus(welcomeGiftStatus, {
+          cbctRequested: !!form.useCbctWithScans,
+          cbctFeeAmount: savedOrder?.cbctFeeAmount,
+        })
+      : null;
   const welcomeGiftLines: WelcomeGiftLines | null = giftCelebration
     ? {
         treatmentFee: giftCelebration.gift.treatmentFee,
         cbctFee: giftCelebration.gift.cbctFee,
         currency: giftCelebration.gift.currency,
         firstCase: giftCelebration.gift.firstCase,
+        basis: 'ttc',
       }
     : savedOrder?.welcomeGift
       ? {
@@ -647,17 +671,11 @@ export function OrderWizard({
           cbctFee: savedOrder.welcomeGift.cbctFee,
           currency: savedOrder.welcomeGift.currency,
           firstCase: savedOrder.welcomeGift.firstCase,
+          basis: 'ttc',
         }
-      : isDentist &&
-          isDraftForSubmit &&
-          welcomeGiftStatus?.eligible &&
-          !savedOrder?.treatmentFeePaidAt &&
-          !savedOrder?.treatmentFeePaymentMethod
-        ? giftLinesFromStatus(welcomeGiftStatus, {
-            cbctRequested: !!form.useCbctWithScans,
-            cbctFeeAmount: savedOrder?.cbctFeeAmount,
-          })
-        : null;
+      : giftPreview && giftRate !== null
+        ? giftAmountsTtc(giftPreview, giftRate)
+        : giftPreview;
   // A dentist reviewing a case the gift covers will most likely see the
   // thank-you card on submit: warm its chunk so it opens without a wait.
   const giftCardLikely =
@@ -1077,13 +1095,15 @@ export function OrderWizard({
                       <WelcomeGiftFeeLine
                         amount={welcomeGiftLines.cbctFee}
                         currency={welcomeGiftLines.currency}
+                        ttc={welcomeGiftLines.basis === 'ttc'}
                       />
                     )}
                   {form.useCbctWithScans && cbctSupplement && !welcomeGiftLines && (
                     <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
-                      {t('orderForm.files.cbctSupplementNote', {
-                        price: formatPrice(
-                          cbctSupplement.fee,
+                      {t('taxBasis.fee.cbctNote', {
+                        price: formatPrice(cbctSupplement.fee, cbctSupplement.currency),
+                        ttc: formatPrice(
+                          previewExclusiveSplit(cbctSupplement.fee, cbctSupplement.tvaRate).ttc,
                           cbctSupplement.currency,
                         ),
                       })}
@@ -2905,8 +2925,8 @@ function ReviewStep({
   fallbackDentistName: string | null;
   form: CreateOrderDto;
   toothInstructions: ToothInstruction[];
-  /** Configured CBCT paid supplement — null when disabled or free. */
-  cbctSupplement: { fee: number; currency: string; baseFee: number } | null;
+  /** Configured CBCT paid supplement (HT, with the TVA rate) — null when disabled or free. */
+  cbctSupplement: { fee: number; currency: string; baseFee: number; tvaRate: number } | null;
   /** Fees the welcome gift waives — null when no gift applies. */
   welcomeGift: WelcomeGiftLines | null;
 }) {
@@ -3140,50 +3160,58 @@ function ReviewStep({
         {!welcomeGift &&
           form.useCbctWithScans &&
           (savedOrder?.cbctFeeAmount || cbctSupplement) && (
-            <dl className="mt-4 max-w-sm space-y-1 rounded-lg border bg-muted/20 p-3 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-muted-foreground">
-                  {t('orderForm.review.priceBase')}
-                </dt>
-                <dd className="font-medium tabular-nums">
-                  {formatPrice(
-                    cbctSupplement?.baseFee ?? 0,
-                    savedOrder?.cbctFeeCurrency ??
-                      cbctSupplement?.currency ??
-                      'TND',
-                  )}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-muted-foreground">
-                  {t('orderForm.review.priceCbct')}
-                </dt>
-                <dd className="font-medium tabular-nums">
-                  {formatPrice(
-                    savedOrder?.cbctFeeAmount ?? cbctSupplement?.fee ?? 0,
-                    savedOrder?.cbctFeeCurrency ??
-                      cbctSupplement?.currency ??
-                      'TND',
-                  )}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3 border-t pt-1.5">
-                <dt className="font-semibold">
-                  {t('orderForm.review.priceTotal')}
-                </dt>
-                <dd className="font-semibold tabular-nums">
-                  {formatPrice(
-                    (cbctSupplement?.baseFee ?? 0) +
-                      (savedOrder?.cbctFeeAmount ?? cbctSupplement?.fee ?? 0),
-                    savedOrder?.cbctFeeCurrency ??
-                      cbctSupplement?.currency ??
-                      'TND',
-                  )}
-                </dd>
-              </div>
-            </dl>
+            <ReviewFeeSummary
+              cbctFee={savedOrder?.cbctFeeAmount ?? cbctSupplement?.fee ?? 0}
+              currency={savedOrder?.cbctFeeCurrency ?? cbctSupplement?.currency ?? 'TND'}
+            />
           )}
       </ReviewSection>
+    </div>
+  );
+}
+
+/**
+ * The fee a CBCT case will be charged, as the server computes it: prices
+ * are HT (owner decision 2026-12-03), so the fee and the CBCT supplement
+ * each get their TVA (per component, half-up), then the TTC total; the
+ * stamp is added at payment.
+ */
+function ReviewFeeSummary({ cbctFee, currency }: { cbctFee: number; currency: string }) {
+  const { t, lang } = useT();
+  // The same cached public defaults as the wizard (fee, rate, stamp).
+  const { data: defaults } = useBillingPublicDefaults();
+  const baseFee = defaults?.defaultTreatmentFee ?? 0;
+  const tvaRate = Number(defaults?.defaultTvaRate ?? 0) || 0;
+  const stamp = Math.max(0, Number(defaults?.stampDuty ?? 0) || 0);
+  const due = previewExclusiveComponents([baseFee, cbctFee], tvaRate);
+  const rows = [
+    { key: 'base', label: t('taxBasis.fee.lineBase'), amount: baseFee },
+    { key: 'cbct', label: t('taxBasis.fee.lineCbct'), amount: cbctFee },
+    { key: 'tva', label: t('taxBasis.tvaLine', { rate: formatRate(tvaRate, lang) }), amount: due.tva },
+  ];
+  return (
+    <div className="mt-4 max-w-sm rounded-lg border bg-muted/20 p-3 text-sm">
+      <dl className="space-y-1">
+        {rows.map((row) => (
+          <div key={row.key} className="flex items-center justify-between gap-3">
+            <dt className="text-muted-foreground">{row.label}</dt>
+            <dd className="font-medium whitespace-nowrap tabular-nums">
+              {formatPrice(row.amount, currency)}
+            </dd>
+          </div>
+        ))}
+        <div className="flex items-center justify-between gap-3 border-t pt-1.5">
+          <dt className="font-semibold">{t('taxBasis.totalTtc')}</dt>
+          <dd className="font-semibold whitespace-nowrap tabular-nums">
+            {formatPrice(due.ttc, currency)}
+          </dd>
+        </div>
+      </dl>
+      {stamp > 0 ? (
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          {t('taxBasis.fee.stampNote', { stamp: formatPrice(stamp, currency) })}
+        </p>
+      ) : null}
     </div>
   );
 }

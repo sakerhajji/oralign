@@ -245,6 +245,44 @@ describe('isTtcPriced', () => {
     // 1700 HT + 19 % = 2023.
     expect(isTtcPriced({ ...fees, packId: null, totalTtc: 2023 })).toBe(false);
   });
+
+  it('reads the stored price basis first: false = HT (pack quotes too), true = TTC', () => {
+    // A pack quote priced HT since 2026-12-04: 1700 HT + 19 % = 2023.
+    expect(
+      isTtcPriced({
+        ...fees,
+        packId: 'p-1',
+        totalTtc: 2023,
+        pricesIncludeTax: false,
+      }),
+    ).toBe(false);
+    // Even when the net happens to equal the total (a 0 % rate).
+    expect(
+      isTtcPriced({
+        ...fees,
+        packId: null,
+        totalTtc: 1700,
+        pricesIncludeTax: false,
+      }),
+    ).toBe(false);
+    expect(
+      isTtcPriced({
+        ...fees,
+        packId: null,
+        totalTtc: 2023,
+        pricesIncludeTax: true,
+      }),
+    ).toBe(true);
+    // null: the legacy inference, unchanged.
+    expect(
+      isTtcPriced({
+        ...fees,
+        packId: 'p-1',
+        totalTtc: 2023,
+        pricesIncludeTax: null,
+      }),
+    ).toBe(true);
+  });
 });
 
 describe('hasFreeStepForReplan', () => {

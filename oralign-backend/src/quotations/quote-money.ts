@@ -181,12 +181,16 @@ export function resolveQuoteDiscount(
 
 /**
  * True when a quote's line amounts include TVA, i.e. their net IS the
- * stored total: every pack quote, and every quote priced since prices
- * became TTC (QuotationService.computeTotals). A packless quote priced
- * before that was computed forward from HT fees (total = fees + TVA on
- * top) and is not: its devis keeps the HT layout, and an edit of its
- * money keeps the HT maths so it never silently loses its TVA. The one
- * definition the devis renderer and QuotationService.update share.
+ * stored total. The stored flag decides first: `pricesIncludeTax` false
+ * is a quote priced HT (every quote created or given a pack since
+ * 2026-12-04, and the unpaid quotes re-priced that day: TVA on top),
+ * true a TTC one. null is a legacy quote, inferred: every pack quote, and
+ * every quote priced while prices were TTC (QuotationService.computeTotals).
+ * A packless quote priced before that was computed forward from HT fees
+ * (total = fees + TVA on top) and is not: its devis keeps the HT layout,
+ * and an edit of its money keeps the HT maths so it never silently loses
+ * its TVA. The one definition the devis renderer and
+ * QuotationService.update share.
  */
 export function isTtcPriced(
   quote: Pick<
@@ -196,8 +200,10 @@ export function isTtcPriced(
     | 'deliveryFees'
     | 'discountAmount'
     | 'totalTtc'
-  > & { packId?: string | null },
+  > & { packId?: string | null; pricesIncludeTax?: boolean | null },
 ): boolean {
+  if (quote.pricesIncludeTax === true) return true;
+  if (quote.pricesIncludeTax === false) return false;
   if (quote.packId) return true;
   const gross = dec(quote.treatmentFees)
     .plus(dec(quote.fabricationFees))

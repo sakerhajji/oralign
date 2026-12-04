@@ -127,7 +127,11 @@ import {
   type RebalanceRow,
   type StepRange,
 } from '@/components/orders/plan-rebalance';
-import { previewInstallmentCharges, previewPlanStamps } from '@/lib/billing/tax-split';
+import {
+  isHtPricedQuote,
+  previewInstallmentCharges,
+  previewPlanStamps,
+} from '@/lib/billing/tax-split';
 import { formatTimestampDay } from '@/lib/utils/calendar-date';
 import { formatAmount, formatPrice } from '@/lib/utils/currency';
 import {
@@ -487,13 +491,22 @@ function PackForm({
 
 function PackSummary({
   quote,
-  price = quote.treatmentFees,
+  price,
 }: {
   quote: Quotation;
   /** Catalogue price by default; the doctor sees the net total. */
   price?: string | number | null;
 }) {
   const { t, lang } = useT();
+  // An HT-priced quote (since 2026-12-04): the catalogue price is HT and
+  // the net total the doctor sees is TTC (TVA added); a legacy quote's
+  // figures keep their bare amount.
+  const amount = money(price ?? quote.treatmentFees, quote.currency);
+  const priceLabel = !isHtPricedQuote(quote)
+    ? amount
+    : price === undefined
+      ? t('taxBasis.htAmount', { amount })
+      : t('taxBasis.ttcLine', { amount });
   // The live pack gives the localized name and labels; the aligner and
   // refinement counts come from the quote's own snapshot.
   const name = quote.pack
@@ -525,9 +538,7 @@ function PackSummary({
           <p className="mt-1 text-xs text-muted-foreground">{facts.join(' · ')}</p>
         ) : null}
       </div>
-      <p className="text-sm font-medium tabular-nums">
-        {money(price, quote.currency)}
-      </p>
+      <p className="text-sm font-medium whitespace-nowrap tabular-nums">{priceLabel}</p>
     </div>
   );
 }

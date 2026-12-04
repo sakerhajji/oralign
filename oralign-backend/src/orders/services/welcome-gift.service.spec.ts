@@ -45,6 +45,8 @@ const draft = (over: Partial<OrderRow> = {}): OrderRow => ({
 const settingsRow = (over: Record<string, unknown> = {}) => ({
   welcomeGiftEnabled: true,
   defaultTreatmentFee: D('300.000'),
+  // Settings prices are HT: the waiver stores them with this TVA on top.
+  defaultTvaRate: 19,
   defaultCurrency: 'TND',
   cbctSupplementEnabled: true,
   cbctSupplementFee: D('50.000'),
@@ -174,10 +176,11 @@ describe('WelcomeGiftService.applyOnSubmit', () => {
     const { where, data } = written(tx);
     expect(where).toEqual({ id: 'o-1' });
     expect(data.welcomeGiftAppliedAt).toBeInstanceOf(Date);
+    // TTC: 300 + 50 HT @ 19 % -> 357 + 59.5 (what the doctor would pay).
     expect((data.welcomeGiftTreatmentFee as Prisma.Decimal).toNumber()).toBe(
-      300,
+      357,
     );
-    expect((data.welcomeGiftCbctFee as Prisma.Decimal).toNumber()).toBe(50);
+    expect((data.welcomeGiftCbctFee as Prisma.Decimal).toNumber()).toBe(59.5);
     expect(data.welcomeGiftCurrency).toBe('TND');
     expect(data.welcomeGiftFirstCase).toBe(true);
     // The payment columns are never touched: nothing was paid.
@@ -190,9 +193,9 @@ describe('WelcomeGiftService.applyOnSubmit', () => {
       WELCOME_GIFT_AUDIT_ACTION,
       null,
       {
-        treatmentFee: 300,
-        cbctFee: 50,
-        total: 350,
+        treatmentFee: 357,
+        cbctFee: 59.5,
+        total: 416.5,
         currency: 'TND',
         firstCase: true,
       },
@@ -207,9 +210,9 @@ describe('WelcomeGiftService.applyOnSubmit', () => {
       action: 'welcome_gift_applied',
       actorId: 'u-doc',
       metadata: {
-        treatmentFee: 300,
-        cbctFee: 50,
-        total: 350,
+        treatmentFee: 357,
+        cbctFee: 59.5,
+        total: 416.5,
         currency: 'TND',
         firstCase: true,
       },
@@ -323,9 +326,9 @@ describe('WelcomeGiftService.applyOnSubmit', () => {
       (written(tx).data.welcomeGiftCbctFee as Prisma.Decimal).toNumber(),
     ).toBe(0);
     expect(entry.mock.calls[0][3]).toEqual({
-      treatmentFee: 300,
+      treatmentFee: 357,
       cbctFee: 0,
-      total: 300,
+      total: 357,
       currency: 'TND',
       firstCase: true,
     });
@@ -338,7 +341,7 @@ describe('WelcomeGiftService.applyOnSubmit', () => {
     });
 
     await apply(service, tx);
-    expect(entry.mock.calls[0][3]).toMatchObject({ cbctFee: 0, total: 300 });
+    expect(entry.mock.calls[0][3]).toMatchObject({ cbctFee: 0, total: 357 });
   });
 
   it('prices CBCT from the ORDER snapshot, not the live supplement', async () => {
@@ -350,8 +353,9 @@ describe('WelcomeGiftService.applyOnSubmit', () => {
 
     await apply(service, tx);
     expect(entry.mock.calls[0][3]).toMatchObject({
-      cbctFee: 120.5,
-      total: 420.5,
+      // 120.5 HT + 22.895 TVA; 357 + 143.395.
+      cbctFee: 143.395,
+      total: 500.395,
     });
   });
 
@@ -387,9 +391,9 @@ describe('WelcomeGiftService.applyOnSubmit', () => {
 
     expect(written(tx).data.welcomeGiftFirstCase).toBe(false);
     expect(entry.mock.calls[0][3]).toEqual({
-      treatmentFee: 300,
-      cbctFee: 50,
-      total: 350,
+      treatmentFee: 357,
+      cbctFee: 59.5,
+      total: 416.5,
       currency: 'TND',
       firstCase: false,
     });
@@ -439,7 +443,7 @@ describe('WelcomeGiftService.applyOnSubmit', () => {
     // No gift-order lookup any more: only the mark is read.
     expect(lookups(tx).gift).toBeUndefined();
     expect(written(tx).data.welcomeGiftFirstCase).toBe(false);
-    expect(entry.mock.calls[0][3]).toMatchObject({ total: 350 });
+    expect(entry.mock.calls[0][3]).toMatchObject({ total: 416.5 });
     expect(tx.user.updateMany).toHaveBeenCalledTimes(1);
   });
 
@@ -498,8 +502,8 @@ describe('WelcomeGiftService.applyOnSubmit', () => {
     await expect(apply(service, tx)).resolves.toBe(true);
     expect(entry.mock.calls[0][3]).toEqual({
       treatmentFee: 0,
-      cbctFee: 50,
-      total: 50,
+      cbctFee: 59.5,
+      total: 59.5,
       currency: 'TND',
       firstCase: true,
     });
@@ -600,6 +604,11 @@ describe('WelcomeGiftService.getStatus', () => {
       cbctFee: 50,
       cbctOffered: true,
       total: 350,
+      // HT above; each with the 19 % TVA on top here.
+      tvaRate: 19,
+      treatmentFeeTtc: 357,
+      cbctFeeTtc: 59.5,
+      totalTtc: 416.5,
       giftOrderId: null,
     });
     expect(findUnique).toHaveBeenCalledWith({
@@ -750,6 +759,10 @@ describe('WelcomeGiftService.getStatus', () => {
       cbctFee: 0,
       cbctOffered: false,
       total: 0,
+      tvaRate: 19,
+      treatmentFeeTtc: 0,
+      cbctFeeTtc: 0,
+      totalTtc: 0,
       giftOrderId: null,
     });
   });

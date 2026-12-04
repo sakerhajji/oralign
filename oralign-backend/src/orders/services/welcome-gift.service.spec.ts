@@ -459,7 +459,7 @@ describe('WelcomeGiftService.applyOnSubmit', () => {
     ],
   ])('keeps the normal flow for an order with %s', async (_label, over) => {
     const { service } = makeService();
-    const tx = makeTx({ order: draft(over as Partial<OrderRow>) });
+    const tx = makeTx({ order: draft(over) });
 
     await expect(apply(service, tx)).resolves.toBe(false);
     expectNothingWritten(tx);
@@ -699,7 +699,7 @@ describe('WelcomeGiftService.getStatus', () => {
     // giftOrderId = the doctor's MOST RECENT gift order (deterministic now
     // that a doctor may hold several).
     const giftQuery = findFirst.mock.calls
-      .map((c) => c[0] as { where: Prisma.DentalOrderWhereInput })
+      .map((c) => c[0])
       .find((a) => a.where.welcomeGiftAppliedAt);
     expect(giftQuery).toMatchObject({
       where: { doctorId: 'u-doc', welcomeGiftAppliedAt: { not: null } },

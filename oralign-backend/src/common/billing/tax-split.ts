@@ -30,7 +30,7 @@ export const dec = (value: NumLike): Prisma.Decimal => {
   if (value === null || value === undefined || value === '') {
     return new Prisma.Decimal(0);
   }
-  const d = new Prisma.Decimal(value as Prisma.Decimal.Value);
+  const d = new Prisma.Decimal(value);
   return d.isFinite() ? d : new Prisma.Decimal(0);
 };
 

@@ -504,8 +504,7 @@ export class InvoicePdfService implements OnModuleDestroy {
 
     const settings = await this.settingsService.requireActive();
     const lang: InvoiceLanguage =
-      language ??
-      ((invoice.language === 'en' ? 'en' : 'fr') as InvoiceLanguage);
+      language ?? (invoice.language === 'en' ? 'en' : 'fr');
     const labels = getInvoiceLabels(lang);
     const currency = invoice.currency || settings.defaultCurrency || 'TND';
     const n = (v: unknown): number => this.toNumber(v);
@@ -595,7 +594,7 @@ export class InvoicePdfService implements OnModuleDestroy {
         totalTtc: n(invoice.totalTtc),
         packName: null,
         companySnapshot: invoice.companySnapshot,
-        clinicSnapshot: clientSnapshot as unknown as Prisma.JsonValue,
+        clinicSnapshot: clientSnapshot,
         order: {
           // Real order code when the invoice is attached to one, empty
           // otherwise — never the invoice number dressed up as an order.
@@ -928,7 +927,7 @@ export class InvoicePdfService implements OnModuleDestroy {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
       return null;
     }
-    return value as JsonRecord;
+    return value;
   }
 
   // ─── Puppeteer plumbing (cloned from QuotationPdfService) ──────
@@ -1033,8 +1032,7 @@ export class InvoicePdfService implements OnModuleDestroy {
     const rows = payload.rows ?? this.buildLineItems(payload, labels);
     const totals = payload.totals ?? this.buildTotals(payload, labels);
     const legal = pickInvoiceTranslation(
-      (settings.legalTextTranslations as unknown) ??
-        companySnapshot?.legalTextTranslations,
+      settings.legalTextTranslations ?? companySnapshot?.legalTextTranslations,
       language,
     );
     const bank = ((settings.bankDetails as unknown) ??

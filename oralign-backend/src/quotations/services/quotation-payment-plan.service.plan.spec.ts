@@ -42,7 +42,8 @@ const baseQuote = {
   totalTtc: 2000,
   maxStepsPerArch: 40,
   isUnlimitedSteps: false,
-  paymentStatus: QuotationPaymentStatus.partially_paid as QuotationPaymentStatus,
+  paymentStatus:
+    QuotationPaymentStatus.partially_paid as QuotationPaymentStatus,
   pdfFilePath: null,
   companySnapshot: null,
 };
@@ -63,7 +64,10 @@ const installment = (
     batchNumber: n,
     fromStep: steps[0],
     toStep: steps[1],
-    status: status === InstallmentStatus.paid ? BatchStatus.unlocked : BatchStatus.locked,
+    status:
+      status === InstallmentStatus.paid
+        ? BatchStatus.unlocked
+        : BatchStatus.locked,
   },
   payments: inFlight ? [{ id: `pay-${n}` }] : [],
 });
@@ -233,16 +237,19 @@ describe('QuotationPaymentPlanService.configurePaymentPlan — paid installments
       where: { id: { in: ['i-2', 'i-3'] } },
     });
     const numbers = db.quoteInstallment.create.mock.calls.map(
-      ([a]) => (a as { data: { installmentNumber: number } }).data.installmentNumber,
+      ([a]) =>
+        (a as { data: { installmentNumber: number } }).data.installmentNumber,
     );
     expect(numbers).toEqual([2, 3, 4]);
     const batches = db.quoteStepBatch.create.mock.calls.map(
       ([a]) => (a as { data: { batchNumber: number } }).data.batchNumber,
     );
     expect(batches).toEqual([2, 3, 4]);
-    const data = (db.quotation.update.mock.calls[0][0] as {
-      data: Record<string, unknown>;
-    }).data;
+    const data = (
+      db.quotation.update.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      }
+    ).data;
     expect(data.paymentMode).toBe(PaymentMode.installments);
     expect((data.paidAmount as Prisma.Decimal).toFixed(3)).toBe('600.000');
     expect(data.paymentStatus).toBe(QuotationPaymentStatus.partially_paid);
@@ -469,9 +476,11 @@ describe('QuotationPaymentPlanService.configurePaymentPlan — paid installments
       data: { installmentNumber: number };
     };
     expect(created.data.installmentNumber).toBe(1);
-    const data = (db.quotation.update.mock.calls[0][0] as {
-      data: Record<string, unknown>;
-    }).data;
+    const data = (
+      db.quotation.update.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      }
+    ).data;
     expect(data.paymentMode).toBe(PaymentMode.full_payment);
     // A draft is not in the order history.
     expect(db.orderAuditLog.create).not.toHaveBeenCalled();
@@ -501,9 +510,11 @@ describe('QuotationPaymentPlanService.attachPack — HT price, TVA on top', () =
 
     const result = await service.attachPack('q-1', { packId: 'p-2' }, admin);
 
-    const data = (db.quotation.update.mock.calls[0][0] as {
-      data: Record<string, unknown>;
-    }).data;
+    const data = (
+      db.quotation.update.mock.calls[0][0] as {
+        data: Record<string, unknown>;
+      }
+    ).data;
     // 2 380 HT @ 19 % -> TVA 452.200 -> 2 832.200 TTC, the plan's total.
     expect(data).toMatchObject({
       tvaRate: 19,

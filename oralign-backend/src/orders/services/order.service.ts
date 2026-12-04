@@ -395,10 +395,7 @@ export class OrderService {
         ? { orderCode: updateOrderDto.orderCode }
         : {}),
     };
-    const changes = this.orderAudit.diff(
-      current as unknown as Record<string, unknown>,
-      data as unknown as Record<string, unknown>,
-    );
+    const changes = this.orderAudit.diff(current, data);
     const auditEntry = await this.orderAudit.entry(caller, 'updated', changes);
     const childAuditEntry = reassigned
       ? await this.orderAudit.entry(caller, 'updated', null, {

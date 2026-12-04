@@ -68,15 +68,21 @@ describe('readQuoteMoney', () => {
       },
     ]);
 
-    const money = await readQuoteMoney(
-      { payment: { groupBy } } as never,
-      ['q-1', 'q-2'],
-    );
+    const money = await readQuoteMoney({ payment: { groupBy } } as never, [
+      'q-1',
+      'q-2',
+    ]);
 
-    expect(money.get('q-1')).toMatchObject({ receivedCount: 1, inFlightCount: 1 });
+    expect(money.get('q-1')).toMatchObject({
+      receivedCount: 1,
+      inFlightCount: 1,
+    });
     expect(money.get('q-1')!.received.toFixed(3)).toBe('600.000');
     // Dead attempts move nothing and block nothing.
-    expect(money.get('q-2')).toMatchObject({ receivedCount: 0, inFlightCount: 0 });
+    expect(money.get('q-2')).toMatchObject({
+      receivedCount: 0,
+      inFlightCount: 0,
+    });
   });
 
   it('takes the stamps out: cash + retenue - stamp is what the installments settled', async () => {
@@ -99,7 +105,8 @@ describe('readQuoteMoney', () => {
       'q-1',
     ]);
 
-    expect(groupBy.mock.calls[0][0]._sum).toEqual({
+    const [[groupByArgs]] = groupBy.mock.calls as [[{ _sum: unknown }]];
+    expect(groupByArgs._sum).toEqual({
       amount: true,
       withholdingAmount: true,
       stampAmount: true,
@@ -389,7 +396,10 @@ describe('resolveQuoteDiscount — a remise typed as a percentage', () => {
   });
 
   it('uses the fees of the same edit', () => {
-    const r = resolveQuoteDiscount({ deliveryFees: 120, discountPercent: 5 }, stored);
+    const r = resolveQuoteDiscount(
+      { deliveryFees: 120, discountPercent: 5 },
+      stored,
+    );
     expect(r.amount).toBe(125);
   });
 
@@ -403,7 +413,10 @@ describe('resolveQuoteDiscount — a remise typed as a percentage', () => {
 
   it('an amount typed by hand clears the percentage', () => {
     expect(
-      resolveQuoteDiscount({ discountAmount: 50 }, { ...stored, discountPercent: D('10') }),
+      resolveQuoteDiscount(
+        { discountAmount: 50 },
+        { ...stored, discountPercent: D('10') },
+      ),
     ).toEqual({ amount: undefined, percent: null });
     expect(resolveQuoteDiscount({ discountPercent: null }, stored)).toEqual({
       amount: undefined,
@@ -542,9 +555,9 @@ describe('planRebalance', () => {
         row(4, '700'),
       ],
     });
-    expect(plan.changes.map((c) => [c.installmentNumber, c.to.toFixed(3)])).toEqual([
-      [2, '0.002'],
-    ]);
+    expect(
+      plan.changes.map((c) => [c.installmentNumber, c.to.toFixed(3)]),
+    ).toEqual([[2, '0.002']]);
     expect(plan.cancelled.map((c) => c.installmentNumber)).toEqual([3, 4]);
   });
 
@@ -558,9 +571,9 @@ describe('planRebalance', () => {
         row(3, '1000'),
       ],
     });
-    expect(plan.changes.map((c) => [c.installmentNumber, c.to.toFixed(3)])).toEqual([
-      [3, '1200.000'],
-    ]);
+    expect(
+      plan.changes.map((c) => [c.installmentNumber, c.to.toFixed(3)]),
+    ).toEqual([[3, '1200.000']]);
     expect(plan.cancelled).toEqual([]);
   });
 

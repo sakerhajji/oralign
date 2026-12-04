@@ -1390,9 +1390,7 @@ export class TreatmentFeeService {
    */
   private emitTreatmentFeeEvent(
     eventName: (typeof NotificationEvents)[
-      | 'TreatmentFeeDeclared'
-      | 'TreatmentFeePaid'
-      | 'TreatmentFeeConfirmed'],
+      'TreatmentFeeDeclared' | 'TreatmentFeePaid' | 'TreatmentFeeConfirmed'],
     order: OrderWithRelations,
     method: PaymentMethod,
   ): void {

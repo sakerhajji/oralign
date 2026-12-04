@@ -599,15 +599,9 @@ export class BillingSettingsAuditEntryDto {
   })
   field!: string;
   @ApiPropertyOptional({ nullable: true }) before!:
-    | string
-    | number
-    | boolean
-    | null;
+    string | number | boolean | null;
   @ApiPropertyOptional({ nullable: true }) after!:
-    | string
-    | number
-    | boolean
-    | null;
+    string | number | boolean | null;
   @ApiPropertyOptional({ type: String, nullable: true })
   actorName!: string | null;
   @ApiProperty() createdAt!: Date;

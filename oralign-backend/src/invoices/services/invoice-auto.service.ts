@@ -822,6 +822,6 @@ export class InvoiceAutoService {
       legalTextTranslations: settings.legalTextTranslations ?? null,
       footerTextTranslations: settings.footerTextTranslations ?? null,
       bankDetails: settings.bankDetails ?? null,
-    } as Prisma.InputJsonValue;
+    };
   }
 }

@@ -227,18 +227,27 @@ describe('order page wiring', () => {
     assert.doesNotMatch(badge, /order\.latestPlanStatus/);
   });
 
-  it('phones keep room under the support bubble and get 44 px plan buttons', () => {
-    // The bubble sits 16 px + the safe area above the bottom and is 56 px
-    // tall: 6rem (96 px) + the safe area clears it with 24 px to spare.
+  it('the page and the approve bar keep clear of the support bubble, and plan buttons are 44 px on phones', () => {
+    // The bubble sits 16 px (24 px from md) + the safe area above the bottom,
+    // 16 px (24 px from md) from the end edge, and is 56 px square.
     const bubble = readFileSync(
       new URL('../../components/support/support-bubble.tsx', import.meta.url),
       'utf8',
     );
     assert.match(bubble, /fixed bottom-\[calc\(16px\+env\(safe-area-inset-bottom\)\)\] right-4 z-40 grid size-14/);
+    assert.match(bubble, /md:bottom-\[calc\(24px\+env\(safe-area-inset-bottom\)\)\] md:right-6 md:size-\[56px\]/);
+    // Page bottom: 6rem (96 px) + the safe area at every width clears the
+    // 72 px (80 px from md) the bubble takes.
     assert.match(
       page,
-      /className="@container\/main flex flex-1 flex-col gap-6 p-4 pb-\[calc\(6rem\+env\(safe-area-inset-bottom\)\)\] md:pb-8 lg:p-6"/,
+      /className="@container\/main flex flex-1 flex-col gap-6 p-4 pb-\[calc\(6rem\+env\(safe-area-inset-bottom\)\)\] lg:p-6 lg:pb-\[calc\(6rem\+env\(safe-area-inset-bottom\)\)\]"/,
     );
+    // The pinned approve / reject bar, edge to edge like the page padding:
+    // its buttons end 80 px (88 px from md) before the edge, 8 px clear of
+    // the 72 px (80 px) the bubble takes.
+    const bar = review.slice(review.indexOf('<div className="sticky bottom-0'));
+    assert.match(bar, /^<div className="sticky bottom-0 -mx-4 [^"]*\bps-4 pe-20\b[^"]*\bmd:pe-\[5\.5rem\] lg:-mx-6 lg:ps-6"/);
+    assert.doesNotMatch(bar.slice(0, bar.indexOf('>')), /\bpx-|\bsm:/);
     // Plan pills, « Nouveau plan » and « Créer le premier plan ».
     assert.match(page, /const PLAN_TAB_TAP = 'h-11 sm:h-7 pointer-coarse:h-12';/);
     const section = page.slice(

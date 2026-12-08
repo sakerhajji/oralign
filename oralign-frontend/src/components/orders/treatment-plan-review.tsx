@@ -2243,7 +2243,12 @@ function ApprovalActions({
 
   return (
     <>
-      <div className="sticky bottom-0 -mx-4 mt-4 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:-mx-6 sm:px-6">
+      {/* Edge to edge: the negative margins follow the order page's padding
+          (p-4, lg:p-6). The end padding keeps both buttons 8 px clear of
+          the doctor's support bubble (fixed, 16 px from the edge then 24 px
+          from md, 56 px wide), which would otherwise sit on the end of
+          « Approuver » while this bar is pinned. */}
+      <div className="sticky bottom-0 -mx-4 mt-4 border-t bg-background/95 py-3 ps-4 pe-20 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:pe-[5.5rem] lg:-mx-6 lg:ps-6">
         <div className="mx-auto grid max-w-3xl gap-3 sm:grid-cols-2">
           <Button
             type="button"

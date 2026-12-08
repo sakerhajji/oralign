@@ -587,9 +587,10 @@ export default function OrderDetailPage() {
   // Each is a borderless card with a coloured icon + clear heading.
 
   return (
-    // Bottom room on phones: the doctor's support bubble floats there
-    // (16 px + 56 px + the safe area), over the end of the last card.
-    <div className="@container/main flex flex-1 flex-col gap-6 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 lg:p-6">
+    // Bottom room at every width: the doctor's support bubble floats there
+    // (16 px, or 24 px from md, + 56 px + the safe area), over the end of
+    // the last card.
+    <div className="@container/main flex flex-1 flex-col gap-6 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:p-6 lg:pb-[calc(6rem+env(safe-area-inset-bottom))]">
       {/* ─── Sticky-ish header with the order code, status, and actions ─── */}
       <header className="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:flex-row sm:items-start sm:justify-between sm:p-6">
         <div className="min-w-0">

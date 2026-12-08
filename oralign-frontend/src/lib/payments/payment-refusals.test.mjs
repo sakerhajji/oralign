@@ -7,12 +7,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  cardChargeChangedKey,
   inFlightPaymentOf,
   inFlightRefusalKey,
   isPaymentAttemptInProgress,
   thresholdOfBody,
   withholdingRefusalText,
 } from './payment-refusals.ts';
+import { transfersDomainDict } from '../i18n/dict.transfers-domain.ts';
 
 // A translator that shows the key and its variables.
 const t = (key, vars) => (vars ? `${key}|${JSON.stringify(vars)}` : key);
@@ -100,5 +102,47 @@ describe('isPaymentAttemptInProgress', () => {
     assert.equal(isPaymentAttemptInProgress('PAYMENT_ATTEMPT_IN_PROGRESS'), true);
     assert.equal(isPaymentAttemptInProgress('WITHHOLDING_CHOICE_CONFLICT'), false);
     assert.equal(isPaymentAttemptInProgress(null), false);
+  });
+});
+
+describe('cardChargeChangedKey', () => {
+  // A card start refused because an attempt still open charges the old
+  // figure: reloading cannot clear it, so the copy says to finish the open
+  // payment or wait for it to expire, never « Rechargez la page ».
+  it('words an open card attempt at the previous amount for each reader', () => {
+    assert.equal(
+      cardChargeChangedKey('PAYMENT_CHARGE_CHANGED', 'doctor'),
+      'transfers.inFlight.doctor.cardChargeChanged',
+    );
+    assert.equal(
+      cardChargeChangedKey('PAYMENT_CHARGE_CHANGED', 'admin'),
+      'transfers.inFlight.admin.cardChargeChanged',
+    );
+  });
+
+  it('leaves every other refusal to its own handling', () => {
+    for (const code of [
+      'PAYMENT_ATTEMPT_IN_PROGRESS',
+      'WITHHOLDING_CHOICE_CONFLICT',
+      'SUPPLEMENTAL_CHARGE_NOT_SET',
+      null,
+      undefined,
+    ]) {
+      assert.equal(cardChargeChangedKey(code, 'doctor'), null);
+      assert.equal(cardChargeChangedKey(code, 'admin'), null);
+    }
+  });
+
+  it('points at keys the dictionary has, in both languages', () => {
+    for (const audience of ['doctor', 'admin']) {
+      const path = cardChargeChangedKey('PAYMENT_CHARGE_CHANGED', audience).split('.');
+      const leaf = path.reduce((node, part) => node?.[part], transfersDomainDict);
+      assert.ok(leaf?.fr?.trim() && leaf?.en?.trim(), path.join('.'));
+      // Never the stale-screen copy: a reload changes nothing here.
+      assert.doesNotMatch(leaf.fr, /Rechargez/);
+      assert.doesNotMatch(leaf.en, /Reload/);
+      assert.match(leaf.fr, /quinzaine de minutes/);
+      assert.match(leaf.en, /fifteen minutes/);
+    }
   });
 });

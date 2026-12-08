@@ -114,7 +114,21 @@ describe('childChargeTotals', () => {
       }),
     ],
     ['an abandoned unpaid child', child({ status: OrderStatus.canceled })],
-    ['an abandoned paid child', paid({ status: OrderStatus.rejected })],
+    [
+      'an abandoned child whose transfer was refused',
+      child({
+        status: OrderStatus.canceled,
+        treatmentFeePaymentStatus: PaymentRecordStatus.rejected,
+        treatmentFeeRejectedAt: new Date('2026-12-04T09:00:00.000Z'),
+      }),
+    ],
+    [
+      'an abandoned child whose transfer awaits the admin',
+      child({
+        status: OrderStatus.canceled,
+        treatmentFeePaymentStatus: PaymentRecordStatus.awaiting_confirmation,
+      }),
+    ],
     [
       'an included refinement',
       child({
@@ -131,6 +145,14 @@ describe('childChargeTotals', () => {
       outstanding: 0,
       collected: 0,
     });
+  });
+
+  it('still collects what an abandoned child had paid (money received wins, no refund)', () => {
+    // Paid, then canceled by an admin: the FACTURE and the admin figures
+    // keep the 142.8, so does the doctor's card.
+    expect(
+      childChargeTotals([paid({ status: OrderStatus.canceled })], 19),
+    ).toEqual({ outstanding: 0, collected: 142.8 });
   });
 
   it('sums several children at the rate given (7 %)', () => {
@@ -484,14 +506,17 @@ describe('DoctorDashboardService money popups — supplemental charges', () => {
     expect(popup.count).toBe(1);
   });
 
-  it('leaves due, awaiting and abandoned paid charges out of the paid popup', async () => {
+  it('leaves due and awaiting charges out of the paid popup', async () => {
     const { card, popup } = await paidBoth({
       children: [
         child(),
         child({
           treatmentFeePaymentStatus: PaymentRecordStatus.awaiting_confirmation,
         }),
-        paid({ status: OrderStatus.rejected }),
+        child({
+          status: OrderStatus.canceled,
+          treatmentFeePaymentStatus: PaymentRecordStatus.awaiting_confirmation,
+        }),
       ],
     });
 
@@ -502,6 +527,18 @@ describe('DoctorDashboardService money popups — supplemental charges', () => {
       currency: 'TND',
       data: [],
     });
+  });
+
+  it('lists a paid child canceled since: card collected = popup totalCollected', async () => {
+    const { card, popup } = await paidBoth({
+      children: [paid({ status: OrderStatus.canceled })],
+    });
+
+    expect(card).toBe(142.8);
+    expect(popup.totalCollected).toBe(card);
+    expect(popup.data.map((r) => [r.orderId, r.source, r.paidAmount])).toEqual([
+      ['o-child', 'supplemental_charge', 142.8],
+    ]);
   });
 
   it('caps the list at 100 rows, newest first, but sums every row', async () => {

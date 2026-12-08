@@ -23,10 +23,11 @@ import { WithholdingSettingsCard } from '@/components/billing/withholding-settin
 import { companyBillingService } from '@/lib/api/company-billing.service';
 import {
   billingRuleChanges,
-  parseAmount,
+  MAX_PRICE_HT,
   parseInactivityMonths,
   parseNextNumber,
   parseRate,
+  parseSettingsAmounts,
   parseWithholdingRate,
   type BillingRuleChange,
   type BillingRuleValues,
@@ -207,22 +208,19 @@ function draftFromSettings(settings: CompanyBillingSettings | null): Draft {
 
 // ─── Number parsing (lib/billing/billing-settings-rules: the DTO limits) ──
 
-const AMOUNT_KEYS: readonly AmountKey[] = [
-  'defaultTreatmentFee',
-  'stampDuty',
-  'withholdingThreshold',
-  'cbctSupplementFee',
-  'refinementTwoArchesFee',
-  'refinementSingleArchFee',
-  'replacementAlignerFee',
-  'transferTemplateFee',
-  'retainersFee',
-];
-
-type NumberError = 'amount' | 'rate' | 'percent' | 'rateRequired' | 'months' | 'nextNumber';
+type NumberError =
+  | 'amount'
+  | 'price'
+  | 'rate'
+  | 'percent'
+  | 'rateRequired'
+  | 'months'
+  | 'nextNumber';
 
 const NUMBER_ERROR_KEYS: Record<NumberError, string> = {
   amount: 'settingsDesk.billing.invalidAmount',
+  // Names the ceiling ({max}): the server refuses a price above it (400).
+  price: 'settingsDesk.billing.invalidPrice',
   rate: 'settingsDesk.billing.invalidRate',
   percent: 'settingsDesk.billing.invalidWithholdingRate',
   // The server refuses to switch the retenue on at 0 % (400).
@@ -232,15 +230,12 @@ const NUMBER_ERROR_KEYS: Record<NumberError, string> = {
 };
 
 function parseNumbers(fields: FormFields) {
-  const values: Partial<Record<NumberKey, number>> = {};
-  const errors: Partial<Record<NumberKey, NumberError>> = {};
-  for (const key of AMOUNT_KEYS) {
-    const value = parseAmount(fields[key]);
-    if (value !== null) values[key] = value;
-    // A disabled CBCT fee is not saved when invalid (see handleSave), so
-    // it never blocks the save either.
-    else if (key !== 'cbctSupplementFee' || fields.cbctSupplementEnabled) errors[key] = 'amount';
-  }
+  // The 8 prices up to MAX_PRICE_HT, the retenue threshold up to the
+  // Decimal(12,3) bound. A disabled CBCT fee is not saved when invalid
+  // (see handleSave), so it never blocks the save either.
+  const amounts = parseSettingsAmounts(fields, fields.cbctSupplementEnabled);
+  const values: Partial<Record<NumberKey, number>> = { ...amounts.values };
+  const errors: Partial<Record<NumberKey, NumberError>> = { ...amounts.errors };
   const rate = parseRate(fields.defaultTvaRate);
   if (rate !== null) values.defaultTvaRate = rate;
   else errors.defaultTvaRate = 'rate';
@@ -415,7 +410,9 @@ function BillingSettingsEditor({
 
   const numberError = (key: NumberKey): string | undefined => {
     const error = numbers.errors[key];
-    return error ? t(NUMBER_ERROR_KEYS[error]) : undefined;
+    return error
+      ? t(NUMBER_ERROR_KEYS[error], { max: formatAmount(MAX_PRICE_HT, { fractionDigits: 0 }) })
+      : undefined;
   };
 
   const currency = form.defaultCurrency.trim() || 'TND';
@@ -701,8 +698,9 @@ function BillingSettingsEditor({
 
               {/* ── Loyalty program master switch ──────────────────────────
                   Off = attachPack never applies a loyalty discount; closed
-                  quarters and issued quotes keep their snapshots. */}
-              <div className="border-t pt-4">
+                  quarters and issued quotes keep their snapshots. The row
+                  draws its own divider (border-t pt-4): one hairline. */}
+              <div>
                 <SettingsSwitchRow
                   id={`${idPrefix}-loyalty`}
                   label={t('accountBillingSettings.loyaltyEnabledLabel')}
@@ -924,15 +922,19 @@ function BillingSettingsEditor({
         {/* ─── Right: numbering, rules, translations, bank ──────────────────── */}
         <div className="flex min-w-0 flex-col gap-4 @5xl/main:gap-6">
           {/* ─── Quote numbering ───────────────────────────────────────────── */}
-          {/* The TVA, the stamp and every tariff moved to « TVA et tarifs ». */}
-          <Card>
+          {/* The TVA, the stamp and every tariff moved to « TVA et tarifs ».
+              Its three short fields share one row once the card is wide
+              (a half-width card at 1440 px): the two stacks then end
+              level (REMAINDER-SPEC §F, ≤ 60 px apart). One column on a
+              phone, two in a narrower card. */}
+          <Card className="@container">
             <CardHeader>
               <CardTitle className="text-base font-semibold">{t('accountBillingSettings.quoteDefaultsTitle')}</CardTitle>
               <p className="text-sm text-muted-foreground">
                 {t('accountBillingSettings.quoteDefaultsBody')}
               </p>
             </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2">
+            <CardContent className="grid gap-4 @md:grid-cols-2 @xl:grid-cols-3">
               <Field
                 name="devisPrefix"
                 label={t('accountBillingSettings.devisPrefixLabel')}

@@ -87,8 +87,12 @@ services:
       CLICTOPAY_TIMEOUT_MS: ${CLICTOPAY_TIMEOUT_MS:-15000}
       PRODUCTION_NOTICE_DELAY_MINUTES: ${PRODUCTION_NOTICE_DELAY_MINUTES:-10}
       # HT switch follow-up (quotations/services/ht-switch-followup.service.ts):
-      # "true" turns off the re-pricing sweep and its one-time doctor bells.
+      # HT_SWITCH_DISABLED "true" turns off the re-pricing sweep and its
+      # doctor bells (it only defers the switch-day bells: the first boot
+      # with it "false" sends them); HT_SWITCH_BELLS_DISABLED "true" keeps
+      # the sweep and sends no bell at all.
       HT_SWITCH_DISABLED: ${HT_SWITCH_DISABLED:-false}
+      HT_SWITCH_BELLS_DISABLED: ${HT_SWITCH_BELLS_DISABLED:-false}
       HT_SWITCH_BOOT_DELAY_MS: ${HT_SWITCH_BOOT_DELAY_MS:-20000}
       HT_SWITCH_RETRY_MS: ${HT_SWITCH_RETRY_MS:-600000}
 

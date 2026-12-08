@@ -15,6 +15,7 @@ import {
   SupplementalToothPurpose,
   type SupplementalOrderRequest,
 } from '@prisma/client';
+import { MAX_PRICE_HT } from '../../common/billing/money-limits';
 import { ORDER_KIND_ERROR } from '../order-kind';
 import { CLOSED_ORDER_STATUSES } from '../order-status-groups';
 import { SUPPLEMENTAL_CHARGE_ERROR } from './supplemental-charge.rules';
@@ -322,9 +323,15 @@ export const CLINICAL_TEXT_MAX = 3000;
 
 /**
  * The HT price an admin sets on a chargeable request (TND, 3 decimals):
- * above 0 (free work is the « incluse » coverage), within Decimal(12,3).
+ * above 0 (free work is the « incluse » coverage). The ceiling is the
+ * business one shared with the settings tariffs (MAX_PRICE_HT), far above
+ * any real request, chosen so that the TTC the doctor pays (HT + TVA, even
+ * at a 100 % rate, + the stamp) still fits the Decimal(12,3) money columns
+ * it is written to (treatmentFeeAmount, Payment.amount): a mistyped
+ * 900000000 is a 400, never a 500 at payment. The frontend price field
+ * holds the same ceiling.
  */
-export const CHARGE_HT_RANGE = { min: 0.001, max: 999999999.999 } as const;
+export const CHARGE_HT_RANGE = { min: 0.001, max: MAX_PRICE_HT } as const;
 export const CHARGE_NOTE_MAX = 500;
 
 // ── Idempotency ───────────────────────────────────────────────────────

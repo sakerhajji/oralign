@@ -57,6 +57,11 @@ import {
   useRecordTreatmentFeeTransfer,
   useUploadTreatmentFeeProof,
 } from '@/lib/hooks';
+import {
+  feeMethodCopy,
+  refusedPreviousKey,
+  type FeeMethodKey,
+} from '@/lib/payments/fee-dialog-copy';
 import { newIdempotencyKey } from '@/lib/payments/idempotency';
 import type { ReceiptErrorView } from '@/lib/payments/receipt-errors';
 import {
@@ -68,7 +73,7 @@ import {
 import { formatBusinessDay } from '@/lib/utils/business-day';
 import type { DentalOrder, FeeRecordAmountSource, OrderChargeLine } from '@/lib/types';
 
-export type MethodKey = 'card' | 'bank_transfer' | 'record_transfer' | 'cash' | 'cheque';
+export type MethodKey = FeeMethodKey;
 
 /** 44 px on a narrow screen, 48 px under a finger, compact with a mouse. */
 const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
@@ -88,16 +93,7 @@ interface MethodConfig {
   key: MethodKey;
   icon: typeof CreditCard;
   adminOnly?: boolean;
-  /** Its copy, when not under `feeUi.methods.<key>`. */
-  copy?: { label: string; description: string };
 }
-
-/** The dictionary keys of a method's label and description. */
-const methodCopy = (method: MethodConfig) =>
-  method.copy ?? {
-    label: `feeUi.methods.${method.key}.label`,
-    description: `feeUi.methods.${method.key}.description`,
-  };
 
 /**
  * The options visible inside the dialog. Order matches the user
@@ -105,23 +101,15 @@ const methodCopy = (method: MethodConfig) =>
  * admin-only and are filtered out for the doctor view because they are
  * collected in-clinic and recorded by the admin.
  *
- * Labels + descriptions live in the dictionary under
- * `feeUi.methods.<key>` and are resolved with t() at render time
- * (module scope can't call hooks).
+ * Labels + descriptions are dictionary keys (feeMethodCopy: under
+ * `feeUi.methods.<key>`, worded for a supplemental request on a child)
+ * resolved with t() at render time (module scope can't call hooks).
  */
 const METHODS: MethodConfig[] = [
   { key: 'bank_transfer', icon: Landmark },
   // An admin records a transfer already on the statement: paid at once.
   // A statement, not a "verified" badge.
-  {
-    key: 'record_transfer',
-    icon: ReceiptText,
-    adminOnly: true,
-    copy: {
-      label: 'transfers.record.method.label',
-      description: 'transfers.record.method.description',
-    },
-  },
+  { key: 'record_transfer', icon: ReceiptText, adminOnly: true },
   { key: 'card', icon: CreditCard },
   { key: 'cash', icon: Banknote, adminOnly: true },
   { key: 'cheque', icon: FilePen, adminOnly: true },
@@ -679,7 +667,8 @@ export function TreatmentFeePaymentDialog({
                 >
                   <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <span>
-                    <span className="block font-semibold">{t('transfers.refused.previous')}</span>
+                    {/* An admin recording the payment reads « du praticien ». */}
+                    <span className="block font-semibold">{t(refusedPreviousKey(isAdmin))}</span>
                     {t('transfers.refused.reason', {
                       reason:
                         refusalReason ??
@@ -712,6 +701,7 @@ export function TreatmentFeePaymentDialog({
               {selectedMethodConfig ? (
                 <SelectedMethodStrip
                   method={selectedMethodConfig}
+                  isChild={isChild}
                   disabled={busy}
                   canChange={!replacing}
                   onChange={() => setSelected(null)}
@@ -745,9 +735,11 @@ export function TreatmentFeePaymentDialog({
                             className="mt-0.5 size-5 shrink-0 text-muted-foreground"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium">{t(methodCopy(m).label)}</p>
+                            <p className="text-sm font-medium">
+                              {t(feeMethodCopy(m.key, isChild).label)}
+                            </p>
                             <p className="mt-0.5 text-xs text-muted-foreground">
-                              {t(methodCopy(m).description)}
+                              {t(feeMethodCopy(m.key, isChild).description)}
                             </p>
                           </div>
                         </button>
@@ -1126,11 +1118,14 @@ function FeeNotes({
  */
 function SelectedMethodStrip({
   method,
+  isChild,
   disabled,
   canChange = true,
   onChange,
 }: {
   method: MethodConfig;
+  /** A paid supplemental request: its description names no fee. */
+  isChild: boolean;
   disabled?: boolean;
   /** false when the method is fixed (replacing a transfer's receipt). */
   canChange?: boolean;
@@ -1138,13 +1133,14 @@ function SelectedMethodStrip({
 }) {
   const { t } = useT();
   const Icon = method.icon;
+  const copy = feeMethodCopy(method.key, isChild);
   return (
     // « Changer » sits on the title line; the description gets the full
     // width under it instead of a narrow, clamped column.
     <div className="rounded-lg border px-3 py-2.5">
       <div className="flex min-h-9 items-center gap-3">
         <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        <p className="min-w-0 flex-1 text-sm font-medium">{t(methodCopy(method).label)}</p>
+        <p className="min-w-0 flex-1 text-sm font-medium">{t(copy.label)}</p>
         {canChange ? (
           <Button
             type="button"
@@ -1157,9 +1153,7 @@ function SelectedMethodStrip({
           </Button>
         ) : null}
       </div>
-      <p className="mt-1 pl-7 text-sm text-muted-foreground">
-        {t(methodCopy(method).description)}
-      </p>
+      <p className="mt-1 pl-7 text-sm text-muted-foreground">{t(copy.description)}</p>
     </div>
   );
 }

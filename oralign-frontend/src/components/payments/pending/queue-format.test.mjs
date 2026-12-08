@@ -23,12 +23,15 @@ import {
   reviewStartState,
   reviewStep,
   rowInstant,
+  feeReceiptDescription,
   feeSubjectLabel,
+  feeWithdrawDescription,
   rowSplit,
   rowSubjectLabel,
   subjectLabelText,
   transferRefOf,
 } from './queue-format.ts';
+import { transfersDomainDict } from '../../../lib/i18n/dict.transfers-domain.ts';
 
 const PAYMENT_KEY = 'installment:2b9c1f9e-6a43-4c1e-8a57-0b1c1d2e3f40';
 const FEE_KEY = 'treatment_fee:7d0e5a21-1f2b-4c3d-9e8f-001122334455:1795777200000';
@@ -370,5 +373,42 @@ describe('receipt file', () => {
     assert.equal(receiptDisplayKind('image/svg+xml'), 'other');
     assert.equal(receiptDisplayKind('application/octet-stream'), 'other');
     assert.equal(receiptDisplayKind(null), 'other');
+  });
+});
+
+describe('the receipt viewer and withdraw copy of a fee-rails transfer', () => {
+  const t = (path, vars) => `${path}${vars ? JSON.stringify(vars) : ''}`;
+
+  it('names a child request by its kind, never « Frais de traitement »', () => {
+    const child = { orderType: 'replacement', orderCode: 'R-0042' };
+    assert.equal(
+      subjectLabelText(feeReceiptDescription(child), t),
+      'pendingDesk.kind.supplemental{"code":"R-0042","kind":"supplemental.type.replacement"}',
+    );
+    assert.equal(
+      subjectLabelText(feeWithdrawDescription(child), t),
+      'transfers.withdrawDialog.descSupplemental{"kind":"supplemental.type.replacement"}',
+    );
+  });
+
+  it('keeps the treatment-fee copy on an initial order or an older API', () => {
+    for (const orderType of ['initial', null, undefined]) {
+      assert.deepEqual(feeReceiptDescription({ orderType, orderCode: 'C-1' }), {
+        key: 'transfers.viewer.descFee',
+        vars: { code: 'C-1' },
+      });
+      assert.deepEqual(feeWithdrawDescription({ orderType }), {
+        key: 'transfers.withdrawDialog.descFee',
+      });
+    }
+  });
+
+  it('has the child withdraw copy in both languages, with the kind and without the fee', () => {
+    const leaf = transfersDomainDict.transfers.withdrawDialog.descSupplemental;
+    assert.deepEqual(Object.keys(leaf).sort(), ['en', 'fr']);
+    assert.match(leaf.fr, /\{kind\}/);
+    assert.match(leaf.en, /\{kind\}/);
+    assert.doesNotMatch(leaf.fr, /frais de traitement|honoraires/i);
+    assert.doesNotMatch(leaf.en, /treatment.fee/i);
   });
 });

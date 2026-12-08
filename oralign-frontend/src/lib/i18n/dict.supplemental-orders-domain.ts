@@ -1022,8 +1022,8 @@ export const supplementalOrdersDomainDict = {
         fr: 'Prérempli depuis les tarifs des Réglages de facturation ; modifiable.',
       } as T,
       amountInvalid: {
-        en: 'Enter an amount excl. VAT above 0, with at most 3 decimals.',
-        fr: 'Saisissez un montant HT supérieur à 0, avec 3 décimales au plus.',
+        en: 'Enter an amount excl. VAT above 0 and up to {max}, with at most 3 decimals.',
+        fr: 'Saisissez un montant HT supérieur à 0 et d’au plus {max}, avec 3 décimales au plus.',
       } as T,
       picksLabel: { en: 'Suggested prices', fr: 'Tarifs proposés' } as T,
       pick: {

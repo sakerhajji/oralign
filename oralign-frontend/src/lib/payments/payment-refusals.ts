@@ -12,7 +12,13 @@
  *     is open. A card start is refused only for a bank transfer awaiting
  *     the admin (assertNoOtherPaymentInFlight, the fee's card session);
  *     cash / cheque for that transfer OR for a card attempt not yet
- *     decided, which the caller tells apart from the data read afresh.
+ *     decided, which the caller tells apart from the data read afresh;
+ *   • 409 PAYMENT_CHARGE_CHANGED on a card start: a card attempt still
+ *     open charges another figure than a new one would (it was opened
+ *     before the fee, the TVA, the stamp or the retenue rate changed). The
+ *     card routes never take `expectedCash`, so the code means only that
+ *     there, and reloading the page cannot clear it: the attempt is
+ *     finished or expires (about 15 minutes) first.
  *
  * Pure (no runtime import), so `node --test` runs it as is: see
  * payment-refusals.test.mjs. The caller classifies the error first.
@@ -30,6 +36,7 @@ export type InFlightPayment = 'transfer' | 'card' | 'unknown';
 export type RefusedMethod = 'card' | 'cash' | 'cheque';
 
 export const PAYMENT_ATTEMPT_IN_PROGRESS = 'PAYMENT_ATTEMPT_IN_PROGRESS';
+const PAYMENT_CHARGE_CHANGED = 'PAYMENT_CHARGE_CHANGED';
 const WITHHOLDING_DISABLED = 'WITHHOLDING_DISABLED';
 const WITHHOLDING_BELOW_THRESHOLD = 'WITHHOLDING_BELOW_THRESHOLD';
 
@@ -87,4 +94,20 @@ export function inFlightRefusalKey(audience: RefusalAudience, payment: InFlightP
   return payment === 'unknown'
     ? 'transfers.inFlight.unknown'
     : `transfers.inFlight.${audience}.${payment}`;
+}
+
+/**
+ * Dictionary key of a card start refused with 409 PAYMENT_CHARGE_CHANGED
+ * (a card payment already open at the previous amount: finish it or wait
+ * for it to expire), worded for the reader; null for any other error. For
+ * the card routes only: elsewhere the code means a stale `expectedCash`,
+ * which a reload does fix (lib/payments/receipt-errors.ts).
+ */
+export function cardChargeChangedKey(
+  errorCode: string | null | undefined,
+  audience: RefusalAudience,
+): string | null {
+  return errorCode === PAYMENT_CHARGE_CHANGED
+    ? `transfers.inFlight.${audience}.cardChargeChanged`
+    : null;
 }

@@ -15,6 +15,7 @@ import {
 import { extractApiError, extractApiErrorMessage } from '@/lib/api/error';
 import { useT } from '@/lib/i18n/lang-context';
 import { orderKeys } from './use-orders';
+import { planStepRefusalKey, type PlanStep } from './plan-approval-refusal';
 import { supplementalErrorMessage } from './use-supplemental-orders';
 import {
   TREATMENT_PLAN_DOCUMENT_KINDS,
@@ -89,6 +90,40 @@ function invalidatePlan(queryClient: ReturnType<typeof useQueryClient>, plan: Tr
   queryClient.invalidateQueries({ queryKey: orderKeys.history(plan.orderId) });
 }
 
+/**
+ * A plan step refused because an admin closed the supplemental request
+ * (409 SUPPLEMENTAL_CHARGE_NOT_ALLOWED, English-only message): says it in
+ * the user's language and reloads the orders, so the page shows the
+ * request closed (read-only, its plan actions gone). False for any other
+ * error, which the caller words itself.
+ */
+function toastPlanRequestClosed(
+  queryClient: ReturnType<typeof useQueryClient>,
+  t: (path: string) => string,
+  step: PlanStep,
+  err: unknown,
+): boolean {
+  const key = planStepRefusalKey(step, extractApiError(err));
+  if (!key) return false;
+  queryClient.invalidateQueries({ queryKey: orderKeys.all });
+  toast.error(t(key));
+  return true;
+}
+
+/**
+ * The status of a plan as this tab last read it (its review, else its
+ * detail): a mark-ready on a rejected plan is a renewal, else a send.
+ */
+function cachedPlanStatus(
+  queryClient: ReturnType<typeof useQueryClient>,
+  id: string,
+): TreatmentPlanStatus | undefined {
+  return (
+    queryClient.getQueryData<TreatmentPlanReview>(treatmentPlanKeys.review(id))?.status ??
+    queryClient.getQueryData<TreatmentPlan>(treatmentPlanKeys.detail(id))?.status
+  );
+}
+
 export function useCreateTreatmentPlan(): UseMutationResult<
   TreatmentPlan,
   Error,
@@ -103,9 +138,14 @@ export function useCreateTreatmentPlan(): UseMutationResult<
       invalidatePlan(queryClient, plan);
       toast.success(t('toasts.treatmentPlans.created', { name: plan.name }));
     },
-    // A supplemental request may be refused by code (not quotable / no
-    // plan for its kind): show the translated reason.
-    onError: (err) => toast.error(supplementalErrorMessage(err, t)),
+    onError: (err) => {
+      // A closed request first: supplementalErrorMessage words the same
+      // code as an amount refusal, which is wrong here.
+      if (toastPlanRequestClosed(queryClient, t, 'create', err)) return;
+      // A supplemental request may be refused by code (not quotable / no
+      // plan for its kind): show the translated reason.
+      toast.error(supplementalErrorMessage(err, t));
+    },
   });
 }
 
@@ -191,7 +231,12 @@ export function useMarkTreatmentPlanReady(): UseMutationResult<
           : t('toasts.treatmentPlans.markedReady'),
       );
     },
-    onError: (err) => {
+    onError: (err, sourceId) => {
+      const step: PlanStep =
+        cachedPlanStatus(queryClient, sourceId) === TreatmentPlanStatus.REJECTED
+          ? 'renew'
+          : 'send';
+      if (toastPlanRequestClosed(queryClient, t, step, err)) return;
       // Missing aligner totals are shown on their fields by the form.
       if (extractApiError(err).errorCode === PLAN_TOTALS_REQUIRED) return;
       toast.error(extractApiErrorMessage(err));
@@ -213,7 +258,10 @@ export function useApproveTreatmentPlan(): UseMutationResult<
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       toast.success(t('toasts.treatmentPlans.approved'));
     },
-    onError: (err) => toast.error(extractApiErrorMessage(err)),
+    onError: (err) => {
+      if (toastPlanRequestClosed(queryClient, t, 'approve', err)) return;
+      toast.error(extractApiErrorMessage(err));
+    },
   });
 }
 
@@ -232,7 +280,11 @@ export function useRejectTreatmentPlan(): UseMutationResult<
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       toast.success(t('toasts.treatmentPlans.rejected'));
     },
-    onError: (err) => toast.error(extractApiErrorMessage(err)),
+    // The reject dialog closes itself on this refusal (ApprovalActions).
+    onError: (err) => {
+      if (toastPlanRequestClosed(queryClient, t, 'reject', err)) return;
+      toast.error(extractApiErrorMessage(err));
+    },
   });
 }
 

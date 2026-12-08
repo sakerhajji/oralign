@@ -5,7 +5,7 @@
 // status × initial case / child × admin / practitioner (REMAINDER-SPEC §E.4).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { chargeBannerState } from './charge-banner-state.ts';
+import { chargeBannerCanPay, chargeBannerState } from './charge-banner-state.ts';
 
 const STATUSES = ['none', 'waived', 'paid', 'awaiting', 'quoted', 'needs_amount', 'refused', 'payable'];
 const ADMIN = { canSetCharge: true, canPayCharge: true };
@@ -54,5 +54,40 @@ describe('chargeBannerState', () => {
 
   it('hides a status a newer API may add', () => {
     assert.equal(chargeBannerState(due('something_new'), true, ADMIN), 'hidden');
+  });
+});
+
+describe('chargeBannerCanPay', () => {
+  const OWNER = { canActAsAdmin: false, canActAsDoctor: true };
+  const ADMIN_ROLE = { canActAsAdmin: true, canActAsDoctor: false };
+  const OTHER = { canActAsAdmin: false, canActAsDoctor: false };
+  // The child's request view cached while the charge was awaiting or
+  // needs_amount, never refetched since: the server said « cannot pay ».
+  const STALE = { canSetCharge: false, canPayCharge: false };
+
+  it('offers to pay what the due shows payable or refused, whatever a stale request view says', () => {
+    for (const status of ['payable', 'refused']) {
+      const state = chargeBannerState(due(status), true, STALE);
+      assert.equal(chargeBannerCanPay(state, OWNER), true, `${status} owner`);
+      assert.equal(chargeBannerCanPay(state, ADMIN_ROLE), true, `${status} admin`);
+      // An initial case reads the same rule.
+      assert.equal(chargeBannerCanPay(chargeBannerState(due(status), false, undefined), OWNER), true);
+    }
+  });
+
+  it('never offers it to anyone else (a designer, another practitioner)', () => {
+    for (const status of ['payable', 'refused']) {
+      assert.equal(chargeBannerCanPay(chargeBannerState(due(status), true, STALE), OTHER), false);
+    }
+  });
+
+  it('never offers it in a state with nothing to pay', () => {
+    for (const status of ['awaiting', 'paid', 'needs_amount', 'none', 'waived', 'quoted']) {
+      for (const isChild of [true, false]) {
+        const state = chargeBannerState(due(status), isChild, DOCTOR);
+        assert.equal(chargeBannerCanPay(state, OWNER), false, `${status} child=${isChild}`);
+        assert.equal(chargeBannerCanPay(state, ADMIN_ROLE), false, `${status} child=${isChild}`);
+      }
+    }
   });
 });

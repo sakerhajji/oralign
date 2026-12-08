@@ -41,7 +41,9 @@ export function SupplementalChargeDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      {/* Never taller than the screen: the body scrolls between the
+          header and the footer on a short phone. */}
+      <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-w-lg">
         {/* Mounted per opening, so it starts from the stored price. */}
         {open && <ChargeForm view={view} onClose={() => onOpenChange(false)} />}
       </DialogContent>
@@ -101,7 +103,7 @@ function ChargeForm({ view, onClose }: { view: SupplementalOrderView; onClose: (
         </DialogDescription>
       </DialogHeader>
 
-      <div className="-mx-4 max-h-[70dvh] overflow-y-auto px-4 py-1">
+      <div className="-mx-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-1">
         <ChargeAmountField
           id="supplemental-charge"
           picks={picks}

@@ -1534,11 +1534,22 @@ export class InvoicePdfService implements OnModuleDestroy {
     // Treatment-fee invoice whose order snapshotted a CBCT supplement →
     // break the single billed amount into its two components so the
     // doctor sees what the supplement cost. The rows sum back to the
-    // same settled amount, so the totals section is untouched.
+    // same settled amount, so the totals section is untouched. A
+    // CBCT-only charge (a fee of 0) is one CBCT row, as on the FACTURE.
     // Installment / pack receipts never carry `cbctFeeAmount`.
     const cbctFee = Math.max(0, this.toNumber(payload.cbctFeeAmount ?? 0));
     if (!installment && cbctFee > 0) {
       const professionalFee = Math.max(0, amount - cbctFee);
+      if (professionalFee === 0) {
+        return [
+          {
+            description: labels.cbctSupplement,
+            quantity: 1,
+            unitPrice: amount,
+            amount,
+          },
+        ];
+      }
       return [
         {
           description: payload.feeLineLabel || labels.treatmentFee,
@@ -1875,11 +1886,14 @@ export class InvoicePdfService implements OnModuleDestroy {
     }
   }
 
-  /** 19 -> "19", 1.5 -> "1,5" (fr) / "1.5" (en). */
+  /**
+   * 19 -> "19", 1.5 -> "1,5" (fr) / "1.5" (en), 7.125 -> "7,125": the
+   * millième a TVA rate is stored and computed with (D13), as the devis.
+   */
   private formatRate(rate: number, language: InvoiceLanguage): string {
     const value = Number.isFinite(rate) ? rate : 0;
     return value.toLocaleString(language === 'en' ? 'en-GB' : 'fr-FR', {
-      maximumFractionDigits: 2,
+      maximumFractionDigits: 3,
     });
   }
 

@@ -553,9 +553,10 @@ export const PAYMENT_CHARGE_CHANGED_MESSAGE =
  * D4: the cash a transfer, cash or record route is about to store must be
  * the cash the client showed (`expectedCash`, compared to the millime),
  * else 409 PAYMENT_CHARGE_CHANGED before anything is written. Omitted
- * (null / undefined) = no check: a client built before the field. Never
- * on a kept declaration (its amounts are not re-priced) nor on the card
- * routes (the checkout has its own check).
+ * (null / undefined) = no check: a client built before the field. A kept
+ * declaration is checked against its stored cash instead
+ * (assertExpectedKeptCash); the card routes are not checked here (the
+ * checkout has its own check).
  */
 export function assertExpectedCash(
   expectedCash: number | null | undefined,
@@ -567,6 +568,53 @@ export function assertExpectedCash(
     PAYMENT_CHARGE_CHANGED_MESSAGE,
     PAYMENT_CHARGE_CHANGED,
   );
+}
+
+/**
+ * D4 on a KEPT fee declaration (an awaiting one superseded or recorded
+ * over, a refused one recorded with amountSource 'refused_declaration'):
+ * its amounts are not re-priced, but the cash the client showed must be
+ * the stored cash about to be kept, else 409 PAYMENT_CHARGE_CHANGED before
+ * anything is written. That is how a state flip under the client is
+ * caught: a payable fee declared meanwhile (the client showed the live
+ * cash), a declaration withdrawn and made again at another figure.
+ * Omitted `expectedCash` = no check (a client built before the field); a
+ * legacy declaration without a stored cash = no check (the client has no
+ * stored figure to send either).
+ */
+export function assertExpectedKeptCash(
+  expectedCash: number | null | undefined,
+  storedCash: NumLike,
+): void {
+  if (expectedCash === null || expectedCash === undefined) return;
+  if (storedCash === null || storedCash === undefined) return;
+  if (round3(expectedCash).equals(round3(storedCash))) return;
+  throw new ConflictException(
+    PAYMENT_CHARGE_CHANGED_MESSAGE,
+    PAYMENT_CHARGE_CHANGED,
+  );
+}
+
+/**
+ * A card charge that landed on a target another payment had already paid
+ * (an attempt expired locally, then paid late at the gateway while a
+ * replacement paid first): the money is taken, nothing is settled twice.
+ * The Payment row is flagged with this code for the admin, who refunds the
+ * practitioner (no refund flow in this release), and the admins get a
+ * DuplicateCharge bell.
+ */
+export const DUPLICATE_CHARGE = 'DUPLICATE_CHARGE';
+
+/** The flag a duplicate card charge's Payment row is written with. */
+export function duplicateChargeData(): {
+  providerErrorCode: string;
+  providerErrorMessage: string;
+} {
+  return {
+    providerErrorCode: DUPLICATE_CHARGE,
+    providerErrorMessage:
+      'Charged after this amount was already paid by another payment: refund the practitioner.',
+  };
 }
 
 export const CARD_IN_FLIGHT_MESSAGE =

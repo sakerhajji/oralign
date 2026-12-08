@@ -101,13 +101,13 @@ export function CompanyBillingSettingsSkeleton({ header }: { header?: ReactNode 
         </div>
 
         <div className="flex min-w-0 flex-col gap-4 @5xl/main:gap-6">
-          {/* Quote numbering card */}
-          <Card>
+          {/* Quote numbering card: the form's grid (one row when wide). */}
+          <Card className="@container">
             <CardHeader>
               <Skeleton className="h-5 w-40" />
               <Skeleton className="h-3 w-full max-w-md" />
             </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2">
+            <CardContent className="grid gap-4 @md:grid-cols-2 @xl:grid-cols-3">
               {Array.from({ length: 3 }, (_, i) => (
                 <FieldSkeleton key={i} />
               ))}

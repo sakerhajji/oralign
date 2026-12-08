@@ -52,7 +52,10 @@ export function ReviewDecisionDialog({
 }) {
   return (
     <Dialog open={decision !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      {/* Never taller than the screen (header + scrolling body + footer):
+          a short phone keeps the title, the close button and « Annuler »
+          in view. */}
+      <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col sm:max-w-lg">
         {/* Mounted per opening, so its choices start fresh each time. */}
         {decision && <DecisionForm view={view} kind={kind} decision={decision} onClose={onClose} />}
       </DialogContent>
@@ -137,8 +140,9 @@ function DecisionForm({
         </DialogDescription>
       </DialogHeader>
 
-      {/* Scrolls on a short phone screen; the footer stays in view. */}
-      <div className="-mx-4 max-h-[70dvh] space-y-4 overflow-y-auto px-4 py-1">
+      {/* Takes the height left between the header and the footer and
+          scrolls inside it on a short phone screen. */}
+      <div className="-mx-4 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-1">
         <CoverageExplanation
           status={current}
           reason={view.request.coverageReason}

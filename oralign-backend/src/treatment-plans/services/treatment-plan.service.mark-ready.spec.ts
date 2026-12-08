@@ -1,5 +1,10 @@
 import { type ArgumentMetadata, ValidationPipe } from '@nestjs/common';
-import { ArchTreatment, TreatmentPlanStatus, UserRole } from '@prisma/client';
+import {
+  ArchTreatment,
+  OrderStatus,
+  TreatmentPlanStatus,
+  UserRole,
+} from '@prisma/client';
 import type { Cache } from 'cache-manager';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -48,10 +53,23 @@ const pendingPlan = (over: {
   },
 });
 
-function makeService(plan: ReturnType<typeof pendingPlan>) {
+/** The order as lockFee reads it under the row lock (an initial case). */
+const openOrder = {
+  status: OrderStatus.treatment_planning,
+  parentOrderId: null as string | null,
+};
+
+function makeService(
+  plan: ReturnType<typeof pendingPlan>,
+  locked: { status: OrderStatus; parentOrderId: string | null } = openOrder,
+) {
   const tx = {
+    $queryRaw: jest.fn().mockResolvedValue([]),
     treatmentPlan: { update: jest.fn().mockResolvedValue({ id: 'plan-1' }) },
-    dentalOrder: { update: jest.fn().mockResolvedValue({}) },
+    dentalOrder: {
+      findUnique: jest.fn().mockResolvedValue(locked),
+      update: jest.fn().mockResolvedValue({}),
+    },
     treatmentMessage: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
@@ -167,5 +185,40 @@ describe('UpdateTreatmentPlanDto — PUT treatment-plans/:id totals', () => {
     ['text', { totalLowerAligners: 'twelve' }],
   ])('rejects %s with a 400', async (_label, raw) => {
     await expect(parse(raw)).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe('TreatmentPlanService.markReady — a closed request stays closed (D6)', () => {
+  it.each([OrderStatus.canceled, OrderStatus.rejected])(
+    'refuses to send the plan of a %s child: 409 under the lock, nothing written',
+    async (status) => {
+      const { service, tx } = makeService(
+        pendingPlan({ totalUpperAligners: 24, totalLowerAligners: 20 }),
+        { status, parentOrderId: 'parent-1' },
+      );
+
+      await expect(service.markReady('plan-1', admin)).rejects.toMatchObject({
+        statusCode: 409,
+        errorCode: 'SUPPLEMENTAL_CHARGE_NOT_ALLOWED',
+      });
+      expect((tx.$queryRaw.mock.calls as unknown[][])[0][1]).toBe('o-1');
+      expect(tx.treatmentPlan.update).not.toHaveBeenCalled();
+      expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+      expect(tx.treatmentMessage.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('an initial case is still sent (and moved to treatment_plan_ready)', async () => {
+    const { service, tx } = makeService(
+      pendingPlan({ totalUpperAligners: 24, totalLowerAligners: 20 }),
+      { status: OrderStatus.canceled, parentOrderId: null },
+    );
+
+    await service.markReady('plan-1', admin);
+
+    expect(tx.dentalOrder.update).toHaveBeenCalledWith({
+      where: { id: 'o-1' },
+      data: { status: OrderStatus.treatment_plan_ready },
+    });
   });
 });

@@ -11,7 +11,9 @@ import { NotificationEvents } from '../../notifications/events/notification-even
 import type { PrismaService } from '../../prisma/prisma.service';
 import { HT_SWITCH_FOLLOWUP_KEY } from '../ht-switch.rules';
 import {
+  bellMarkOf,
   HtSwitchFollowupService,
+  LATE_CARD_SETTLE_MS,
   numberFromEnv,
   reportLine,
 } from './ht-switch-followup.service';
@@ -29,6 +31,8 @@ interface FakePayment {
   purpose: 'installment' | 'treatment_fee';
   status: PaymentRecordStatus;
   amount: Prisma.Decimal;
+  provider: 'clictopay' | 'manual';
+  createdAt: Date;
 }
 
 /** A legacy pack quote nobody paid: 845 TTC in two rows of 422.5. */
@@ -92,6 +96,9 @@ const card = (
   purpose: 'installment',
   status,
   amount: d(422.5),
+  provider: 'clictopay',
+  // Opened long before the pass (a late settle is no longer possible).
+  createdAt: new Date(NOW.getTime() - 2 * 60 * 60 * 1000),
   ...over,
 });
 
@@ -100,7 +107,11 @@ interface World {
   htSince: Date | null;
   /** This instance wins the marker insert. */
   markerWon: boolean;
-  run: { startedAt: Date; finishedAt: Date | null } | null;
+  run: {
+    startedAt: Date;
+    finishedAt: Date | null;
+    report?: Record<string, unknown> | null;
+  } | null;
   quotes: Row[];
   payments: FakePayment[];
   /** Issued or paid non-fee invoices, by order id. */
@@ -149,7 +160,7 @@ function makeWorld(over: Partial<World> = {}) {
       update: jest.Mock;
     };
     quoteInstallment: { update: jest.Mock };
-    payment: { groupBy: jest.Mock; findMany: jest.Mock };
+    payment: { groupBy: jest.Mock; findMany: jest.Mock; count: jest.Mock };
     invoice: { count: jest.Mock };
     $transaction: jest.Mock;
   } = {
@@ -169,7 +180,7 @@ function makeWorld(over: Partial<World> = {}) {
     dataMigrationRun: {
       findUnique: jest.fn(() => Promise.resolve(world.run)),
       update: jest.fn(({ data }: { data: Row }) => {
-        world.run = { ...world.run!, finishedAt: data.finishedAt as Date };
+        world.run = { ...world.run!, ...data };
         return Promise.resolve({});
       }),
     },
@@ -260,6 +271,30 @@ function makeWorld(over: Partial<World> = {}) {
               .map((p) => ({ status: p.status })),
           ),
       ),
+      // The order's card attempts expired recently (a late settle).
+      count: jest.fn(
+        ({
+          where,
+        }: {
+          where: {
+            orderId: string;
+            purpose: string;
+            provider: string;
+            status: string;
+            createdAt: { gt: Date };
+          };
+        }) =>
+          Promise.resolve(
+            world.payments.filter(
+              (p) =>
+                p.orderId === where.orderId &&
+                p.purpose === where.purpose &&
+                p.provider === where.provider &&
+                p.status === where.status &&
+                p.createdAt.getTime() > where.createdAt.gt.getTime(),
+            ).length,
+          ),
+      ),
     },
     invoice: {
       count: jest.fn(({ where }: { where: { orderId: string } }) =>
@@ -316,7 +351,7 @@ describe('HtSwitchFollowupService — when it runs', () => {
     }
   });
 
-  it('reads its timer settings, a blank or too small value falling back', () => {
+  it('reads its timer settings, a blank, too small or too large value falling back', () => {
     const name = 'HT_SWITCH_TEST_MS';
     const read = (value: string | undefined, min?: number) => {
       if (value === undefined) delete process.env[name];
@@ -334,8 +369,32 @@ describe('HtSwitchFollowupService — when it runs', () => {
       expect(read('0', 1_000)).toBe(600_000);
       expect(read('999', 1_000)).toBe(600_000);
       expect(read('1000', 1_000)).toBe(1_000);
+      // A Node timer clamps a delay above 2^31 - 1 ms to 1 ms: a busy loop.
+      expect(read('2147483647', 1_000)).toBe(2_147_483_647);
+      expect(read('2147483648', 1_000)).toBe(600_000);
+      expect(read('3000000000')).toBe(600_000);
+      expect(read('1e10')).toBe(600_000);
     } finally {
       delete process.env[name];
+    }
+  });
+
+  it('a start that fails is retried after HT_SWITCH_RETRY_MS (the sweep is not lost until a restart)', async () => {
+    jest.useFakeTimers();
+    process.env.HT_SWITCH_RETRY_MS = '60000';
+    try {
+      const { service, prisma } = world();
+      prisma.billingSettingsAuditLog.findFirst.mockRejectedValueOnce(
+        new Error('pool timeout'),
+      );
+      await service.start(NOW);
+      expect(prisma.quotation.findMany).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(prisma.billingSettingsAuditLog.findFirst).toHaveBeenCalledTimes(2);
+      expect(prisma.quotation.findMany).toHaveBeenCalled();
+    } finally {
+      delete process.env.HT_SWITCH_RETRY_MS;
+      jest.useRealTimers();
     }
   });
 
@@ -401,16 +460,130 @@ describe('HtSwitchFollowupService — the switch-day bells', () => {
     ]);
   });
 
-  it('an instance that loses the marker sends none', async () => {
+  it('marks the bells sent in the run report', async () => {
+    const a = sqlRepriced();
+    const made = world({ quotes: [a.quote], auditRows: [a.audit] });
+    await made.service.start(NOW);
+    expect(made.world.run?.report).toEqual({
+      bells: 'sent',
+      bellsAt: NOW.toISOString(),
+    });
+  });
+
+  it('an instance that loses the marker sends none once they are marked', async () => {
     const a = sqlRepriced();
     const { service, events, prisma } = world({
       markerWon: false,
+      run: {
+        startedAt: new Date(NOW.getTime() - DAY),
+        finishedAt: null,
+        report: { bells: 'sent', bellsAt: NOW.toISOString() },
+      },
       quotes: [a.quote],
       auditRows: [a.audit],
     });
     await service.start(NOW);
     expect(prisma.orderAuditLog.findMany).not.toHaveBeenCalled();
     expect(repricedEvents(events)).toEqual([]);
+  });
+
+  it('a fresh claim without the mark: another instance is still sending them, none here', async () => {
+    const a = sqlRepriced();
+    const { service, events } = world({
+      markerWon: false,
+      run: { startedAt: new Date(NOW.getTime() - 60_000), finishedAt: null },
+      quotes: [a.quote],
+      auditRows: [a.audit],
+    });
+    await service.start(NOW);
+    expect(repricedEvents(events)).toEqual([]);
+  });
+
+  it('an older claim never marked (the winner failed or died first): a later boot sends them, once', async () => {
+    const a = sqlRepriced();
+    const made = world({
+      markerWon: false,
+      run: { startedAt: new Date(NOW.getTime() - DAY), finishedAt: null },
+      quotes: [a.quote],
+      auditRows: [a.audit],
+    });
+    await made.service.start(NOW);
+    expect(repricedEvents(made.events)).toEqual([
+      expect.objectContaining({ quotationId: 'q-1' }),
+    ]);
+    expect(made.world.run?.report).toMatchObject({ bells: 'sent' });
+    // The next pass does not send them again.
+    await made.service.tick(new Date(NOW.getTime() + 10 * 60_000));
+    expect(repricedEvents(made.events)).toHaveLength(1);
+  });
+
+  it('a failing bell read never stops the sweep; a later pass sends them', async () => {
+    const a = sqlRepriced({ id: 'q-1' });
+    const legacy = legacyQuote({ id: 'q-2' });
+    const made = world({
+      run: { startedAt: NOW, finishedAt: null },
+      quotes: [a.quote, legacy],
+      auditRows: [a.audit],
+    });
+    made.prisma.orderAuditLog.findMany.mockRejectedValueOnce(
+      new Error('connection reset'),
+    );
+
+    await made.service.start(NOW);
+    // The sweep ran and re-priced the legacy quote (its own bell).
+    expect(legacy.pricesIncludeTax).toBe(false);
+    expect(repricedEvents(made.events).map((e) => e.quotationId)).toEqual([
+      'q-2',
+    ]);
+    expect(made.world.run?.report ?? null).toBeNull();
+
+    // Ten minutes on, the claim is stale and unmarked: the pass sends them.
+    await made.service.tick(new Date(NOW.getTime() + 10 * 60_000));
+    expect(repricedEvents(made.events).map((e) => e.quotationId)).toEqual([
+      'q-2',
+      'q-1',
+    ]);
+    expect(made.world.run?.report).toMatchObject({ bells: 'sent' });
+  });
+
+  it('HT_SWITCH_BELLS_DISABLED=true: the marker claimed, the bells marked skipped, the sweep re-prices without a bell', async () => {
+    process.env.HT_SWITCH_BELLS_DISABLED = 'true';
+    try {
+      const a = sqlRepriced({ id: 'q-1' });
+      const legacy = legacyQuote({ id: 'q-2' });
+      const made = world({ quotes: [a.quote, legacy], auditRows: [a.audit] });
+      await made.service.start(NOW);
+      expect(made.prisma.$queryRaw).toHaveBeenCalled();
+      expect(made.prisma.orderAuditLog.findMany).not.toHaveBeenCalled();
+      expect(made.world.run?.report).toEqual({
+        bells: 'skipped',
+        bellsAt: NOW.toISOString(),
+      });
+      // The sweep still re-prices (and journals) the legacy quote.
+      expect(legacy.pricesIncludeTax).toBe(false);
+      expect(made.created).toHaveLength(1);
+      expect(repricedEvents(made.events)).toEqual([]);
+
+      // Turned back on later: the skipped switch-day bells never leave.
+      delete process.env.HT_SWITCH_BELLS_DISABLED;
+      const again = world({
+        markerWon: false,
+        run: made.world.run,
+        quotes: [a.quote],
+        auditRows: [a.audit],
+      });
+      await again.service.start(new Date(NOW.getTime() + DAY));
+      expect(again.prisma.orderAuditLog.findMany).not.toHaveBeenCalled();
+      expect(repricedEvents(again.events)).toEqual([]);
+    } finally {
+      delete process.env.HT_SWITCH_BELLS_DISABLED;
+    }
+  });
+
+  it('reads HT_SWITCH_BELLS_DISABLED as true only', () => {
+    expect(HtSwitchFollowupService.bellsOff('true')).toBe(true);
+    expect(HtSwitchFollowupService.bellsOff('false')).toBe(false);
+    expect(HtSwitchFollowupService.bellsOff(undefined)).toBe(false);
   });
 
   it('filters the rows: draft, stale and the sweep’s own are not belled', async () => {
@@ -501,6 +674,41 @@ describe('HtSwitchFollowupService — the sweep', () => {
         tvaRate: 19,
       }),
     ]);
+  });
+
+  it('a card attempt expired less than LATE_CARD_SETTLE_MS ago may still settle at the gateway: in flight, retried, re-priced once it is old enough', async () => {
+    const quote = legacyQuote();
+    const late = card(quote, PaymentRecordStatus.expired, {
+      // Opened 20 min ago, expired locally at 15: still payable at ClicToPay.
+      createdAt: new Date(NOW.getTime() - 20 * 60_000),
+    });
+    const made = world({ quotes: [quote], payments: [late] });
+
+    const report = await made.service.sweep(NOW);
+    expect(report.skipped).toEqual({ payment_in_flight: 1 });
+    expect(made.prisma.quotation.update).not.toHaveBeenCalled();
+    expect(quote.pricesIncludeTax).toBeNull();
+
+    await made.service.sweep(
+      new Date(late.createdAt.getTime() + LATE_CARD_SETTLE_MS + 1),
+    );
+    expect(made.prisma.quotation.update).toHaveBeenCalledTimes(1);
+    expect(quote.totalTtc).toBe(1005.55);
+  });
+
+  it('a recently expired attempt that is not a card (or not an installment) does not hold the quote', async () => {
+    const quote = legacyQuote();
+    const made = world({
+      quotes: [quote],
+      payments: [
+        card(quote, PaymentRecordStatus.expired, {
+          provider: 'manual',
+          createdAt: new Date(NOW.getTime() - 60_000),
+        }),
+      ],
+    });
+    await made.service.sweep(NOW);
+    expect(made.prisma.quotation.update).toHaveBeenCalledTimes(1);
   });
 
   it('re-prices a draft quietly: no audit row, no bell', async () => {
@@ -676,11 +884,15 @@ describe('HtSwitchFollowupService — the window', () => {
     await service.start(NOW);
 
     expect(prisma.quotation.findUnique).not.toHaveBeenCalled();
+    // The stale, unmarked bells are sent and marked first; the closing
+    // report keeps that mark.
     expect(prisma.dataMigrationRun.update).toHaveBeenCalledWith({
       where: { key: HT_SWITCH_FOLLOWUP_KEY },
       data: {
         finishedAt: NOW,
         report: {
+          bells: 'sent',
+          bellsAt: NOW.toISOString(),
           closedAt: NOW.toISOString(),
           legacy: [
             {
@@ -692,6 +904,54 @@ describe('HtSwitchFollowupService — the window', () => {
         },
       },
     });
+  });
+
+  it('keeps the bells mark (skipped, and when) in the closing report, sends nothing', async () => {
+    const quote = legacyQuote();
+    const skippedAt = new Date(NOW.getTime() - 8 * DAY + 60_000).toISOString();
+    const {
+      service,
+      prisma,
+      events,
+      world: state,
+    } = world({
+      quotes: [quote],
+      markerWon: false,
+      run: {
+        startedAt: new Date(NOW.getTime() - 8 * DAY),
+        finishedAt: null,
+        report: { bells: 'skipped', bellsAt: skippedAt },
+      },
+    });
+
+    await service.start(NOW);
+
+    expect(prisma.dataMigrationRun.update).toHaveBeenCalledTimes(1);
+    expect(state.run).toMatchObject({ finishedAt: NOW });
+    expect(state.run?.report).toEqual({
+      bells: 'skipped',
+      bellsAt: skippedAt,
+      closedAt: NOW.toISOString(),
+      legacy: [
+        { quotationId: 'q-1', quotationNumber: 'DEV-q-1', reason: 'unknown' },
+      ],
+    });
+    // Marked: the switch-day bells are neither read nor sent again.
+    expect(prisma.orderAuditLog.findMany).not.toHaveBeenCalled();
+    expect(repricedEvents(events)).toEqual([]);
+  });
+
+  it('bellMarkOf: the mark only, empty without one', () => {
+    expect(
+      bellMarkOf({ bells: 'sent', bellsAt: '2026-12-04T08:00:00.000Z' }),
+    ).toEqual({ bells: 'sent', bellsAt: '2026-12-04T08:00:00.000Z' });
+    expect(bellMarkOf({ bells: 'skipped' })).toEqual({
+      bells: 'skipped',
+      bellsAt: null,
+    });
+    expect(bellMarkOf(null)).toEqual({});
+    expect(bellMarkOf({ closedAt: 'x', legacy: [] })).toEqual({});
+    expect(bellMarkOf([])).toEqual({});
   });
 
   it('names the reason the last pass gave in the closing report', async () => {

@@ -2,8 +2,10 @@
  * The billing settings form's number parsing and its "rules" fields: the
  * fiscal and rollout settings the backend journals in
  * BillingSettingsAuditLog (quotations/services/billing-settings-audit.ts).
- * Pure functions, mirrored on the backend DTO limits, so what the form
- * accepts is what the server stores.
+ * Pure functions, mirrored on the backend DTO limits
+ * (quotations/dto/company-billing-settings.dto.ts), so what the form
+ * accepts is what the server stores: the prices (the HT tariffs and the
+ * stamp) up to MAX_PRICE_HT, the retenue threshold up to MAX_AMOUNT.
  */
 
 // ─── Number parsing (mirrors the backend DTO limits) ─────────────────────
@@ -18,6 +20,87 @@ export function parseAmount(raw: string): number | null {
   if (!AMOUNT_RE.test(text)) return null;
   const value = Number(text);
   return value <= MAX_AMOUNT ? value : null;
+}
+
+/**
+ * Highest HT price an admin types (backend MAX_PRICE_HT,
+ * common/billing/money-limits.ts): every tariff of the billing settings,
+ * the stamp, and the price of a paid supplemental request
+ * (CHARGE_HT_RANGE.max). A business ceiling, so that the TTC and the
+ * stamp written at payment (Payment.amount, treatmentFeeAmount: also
+ * Decimal(12,3)) always fit, whatever the TVA rate (≤ 100 %).
+ */
+export const MAX_PRICE_HT = 1_000_000;
+
+/** The same ceiling, as the paid-request price field names it. */
+export const MAX_CHARGE_HT = MAX_PRICE_HT;
+
+/** A settings price: an amount from 0 to MAX_PRICE_HT, 3 decimals at most; null otherwise. */
+export function parsePrice(raw: string): number | null {
+  const value = parseAmount(raw);
+  return value !== null && value <= MAX_PRICE_HT ? value : null;
+}
+
+/**
+ * The settings prices the backend DTO caps at MAX_PRICE_HT: the treatment
+ * fee, the stamp, the CBCT supplement and the 5 beyond-the-pack tariffs.
+ * The retenue threshold (`withholdingThreshold`) is not a price: it keeps
+ * the Decimal(12,3) bound (MAX_AMOUNT).
+ */
+export const SETTINGS_PRICE_FIELDS = [
+  'defaultTreatmentFee',
+  'stampDuty',
+  'cbctSupplementFee',
+  'refinementTwoArchesFee',
+  'refinementSingleArchFee',
+  'replacementAlignerFee',
+  'transferTemplateFee',
+  'retainersFee',
+] as const;
+
+export type SettingsPriceField = (typeof SETTINGS_PRICE_FIELDS)[number];
+export type SettingsAmountField = SettingsPriceField | 'withholdingThreshold';
+
+/**
+ * Why a settings amount was refused: `price` = not an amount from 0 to
+ * MAX_PRICE_HT (a price), `amount` = not an amount ≥ 0 (the threshold).
+ */
+export type SettingsAmountError = 'price' | 'amount';
+
+/**
+ * The settings amounts as the form saves them: each price through
+ * parsePrice, the retenue threshold through parseAmount. A disabled CBCT
+ * supplement whose fee is not a valid price is neither read nor refused
+ * (the form leaves it unchanged on save).
+ */
+export function parseSettingsAmounts(
+  fields: Record<SettingsAmountField, string>,
+  cbctSupplementEnabled: boolean,
+): {
+  values: Partial<Record<SettingsAmountField, number>>;
+  errors: Partial<Record<SettingsAmountField, SettingsAmountError>>;
+} {
+  const values: Partial<Record<SettingsAmountField, number>> = {};
+  const errors: Partial<Record<SettingsAmountField, SettingsAmountError>> = {};
+  for (const key of SETTINGS_PRICE_FIELDS) {
+    const value = parsePrice(fields[key]);
+    if (value !== null) values[key] = value;
+    else if (key !== 'cbctSupplementFee' || cbctSupplementEnabled) errors[key] = 'price';
+  }
+  const threshold = parseAmount(fields.withholdingThreshold);
+  if (threshold !== null) values.withholdingThreshold = threshold;
+  else errors.withholdingThreshold = 'amount';
+  return { values, errors };
+}
+
+/**
+ * A paid request's HT price: strictly above 0 (a chargeable request is
+ * never free: « incluse » covers free work), at most MAX_CHARGE_HT, 3
+ * decimals at most; null otherwise.
+ */
+export function parseChargeHt(raw: string): number | null {
+  const value = parseAmount(raw);
+  return value !== null && value > 0 && value <= MAX_CHARGE_HT ? value : null;
 }
 
 /** A TVA rate: an amount from 0 to 100. */

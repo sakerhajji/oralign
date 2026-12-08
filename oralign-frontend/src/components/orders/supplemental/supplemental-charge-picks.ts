@@ -153,3 +153,12 @@ export function sameChargeAmount(a: number | null, b: number | null): boolean {
   if (a === null || b === null) return false;
   return Math.round(a * 1000) === Math.round(b * 1000);
 }
+
+/**
+ * Whether the field holds one of the picks' amounts (the pick then shows
+ * pressed): only then does « Prérempli depuis les tarifs… » describe it,
+ * never for a stored price or an amount typed by hand.
+ */
+export function holdsChargePick(parsed: number | null, picks: readonly Pick<ChargePick, 'amount'>[]): boolean {
+  return picks.some((candidate) => sameChargeAmount(parsed, candidate.amount));
+}

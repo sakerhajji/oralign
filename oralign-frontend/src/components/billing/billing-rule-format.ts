@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback } from 'react';
-import { formatRate } from '@/components/payments/withholding';
+import { formatPercent } from '@/lib/billing/format-rate';
 import {
   billingRuleKind,
   isBillingRuleField,
@@ -48,7 +48,8 @@ export function useBillingRuleFormat(currency: string) {
           }
           return t(value === true ? 'withholdingRules.history.on' : 'withholdingRules.history.off');
         case 'percent':
-          return `${formatRate(Number(value), lang)} %`;
+          // Shown outside t(): the no-break space is ours to put (D17).
+          return formatPercent(Number(value), lang);
         case 'amount':
           return formatPrice(Number(value), currency);
         case 'months':

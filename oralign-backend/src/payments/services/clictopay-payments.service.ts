@@ -24,6 +24,7 @@ import {
   NotFoundException,
 } from '../../common/exceptions/app.exception';
 import {
+  type DuplicateChargeEvent,
   NotificationEvents,
   type TreatmentFeeEvent,
 } from '../../notifications/events/notification-events';
@@ -47,6 +48,7 @@ import {
   appliesWithholding,
   assertNoOtherPaymentInFlight,
   chargesTheSame,
+  duplicateChargeData,
   expectedCharge,
   PAYMENT_ATTEMPT_IN_PROGRESS,
   PAYMENT_CHARGE_CHANGED,
@@ -839,19 +841,25 @@ export class ClicToPayPaymentsService {
       });
       if (!payment || !order) throw new NotFoundException('Payment not found.');
       if (payment.status === PaymentRecordStatus.success) {
-        return { payment, order, notify: false };
+        return { payment, order, notify: false, duplicate: false };
       }
       const now = new Date();
+      // Paid already by another payment (this attempt expired locally,
+      // then was paid late on the still-open hosted page): the money is
+      // taken and recorded, nothing is settled twice, the row is flagged
+      // for the admin to refund the practitioner.
+      const duplicate = order.treatmentFeePaidAt !== null;
       const settled = await tx.payment.update({
         where: { id: payment.id },
         data: {
           status: PaymentRecordStatus.success,
           paidAt: now,
           transactionId: payment.providerOrderId ?? payment.merchantOrderNumber,
+          ...(duplicate ? duplicateChargeData() : {}),
         },
       });
-      if (order.treatmentFeePaidAt) {
-        return { payment: settled, order, notify: false };
+      if (duplicate) {
+        return { payment: settled, order, notify: false, duplicate: true };
       }
       if (isAwaitingFee(order)) {
         // Not reachable through the guards (a declaration refuses a live
@@ -904,9 +912,35 @@ export class ClicToPayPaymentsService {
           metadata: { reason: CHARGE_PAID_REASON },
         });
       }
-      return { payment: settled, order: updatedOrder, notify: true };
+      return {
+        payment: settled,
+        order: updatedOrder,
+        notify: true,
+        duplicate: false,
+      };
     });
 
+    if (result.duplicate) {
+      this.logger.error(
+        `Card payment ${result.payment.id} was charged after the fee of order ${result.order.id} was already paid: refund the practitioner.`,
+      );
+      this.events.emit(NotificationEvents.DuplicateCharge, {
+        paymentId: result.payment.id,
+        orderId: result.order.id,
+        orderCode: result.order.orderCode,
+        doctorId: result.order.doctorId,
+        doctorName: result.order.doctor?.fullName ?? null,
+        patientName: result.order.patient?.fullName ?? null,
+        amount: result.payment.amount.toString(),
+        currency: result.payment.currency,
+        purpose: 'treatment_fee',
+        installmentNumber: null,
+        // A supplemental child's charge is named by kind in the bell.
+        orderType: result.order.orderType,
+        parentOrderId: result.order.parentOrderId ?? null,
+        parentOrderCode: result.order.parentOrder?.orderCode ?? null,
+      } satisfies DuplicateChargeEvent);
+    }
     if (result.notify) {
       this.events.emit(NotificationEvents.TreatmentFeePaid, {
         orderId: result.order.id,

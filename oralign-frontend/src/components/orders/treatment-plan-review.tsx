@@ -41,7 +41,7 @@ import { cn } from '@/lib/utils';
 import { useT } from '@/lib/i18n/lang-context';
 import { authedFetch } from '@/lib/api/authed-fetch';
 import { inertBlob } from '@/lib/api/blob-download';
-import { extractApiErrorMessage } from '@/lib/api/error';
+import { extractApiError, extractApiErrorMessage } from '@/lib/api/error';
 import { ordersService } from '@/lib/api/orders.service';
 import { treatmentPlansService } from '@/lib/api/treatment-plans.service';
 import {
@@ -59,6 +59,7 @@ import {
   useUploadMovementTableImage,
   useUpsertTreatmentPlanIpr,
 } from '@/lib/hooks/use-treatment-plans';
+import { isPlanRequestClosed } from '@/lib/hooks/plan-approval-refusal';
 import { orderKeys, useUpdateToothInstructions } from '@/lib/hooks/use-orders';
 import { useAuth } from '@/lib/providers/auth-provider';
 import { dateLocaleOf, PatientLinkPanel } from './treatment-plan-patient-link';
@@ -152,6 +153,15 @@ interface Props {
   socketConnected?: boolean;
   /** Selects the editable vNext draft created from a rejected plan. */
   onPlanCreated?: (planId: string) => void;
+  /**
+   * The order is a supplemental request an admin closed (canceled,
+   * cancelled, rejected: lib/orders/closed-request.ts). The API refuses
+   * every plan step on it, so the send / renew and approve / reject
+   * actions give way to a read-only « Demande clôturée » card under the
+   * plan header, and the approved banner no longer says the order is in
+   * manufacturing.
+   */
+  requestClosed?: boolean;
 }
 
 /**
@@ -168,6 +178,7 @@ export function TreatmentPlanReview({
   role,
   socketConnected = false,
   onPlanCreated,
+  requestClosed = false,
 }: Props) {
   const { t, lang } = useT();
   const reviewQuery = useTreatmentPlanReview(treatmentPlanId);
@@ -192,15 +203,23 @@ export function TreatmentPlanReview({
   const isApproved = review.status === TreatmentPlanStatus.APPROVED;
   // Approve / Reject is a DOCTOR-only action. It becomes actionable only
   // while the plan is READY; final states render a read-only decision card
-  // so doctors do not see dead approval buttons after a decision.
-  const showApproval = isDoctor;
+  // so doctors do not see dead approval buttons after a decision. On a
+  // closed request every plan step is refused: the closed card replaces it.
+  const showApproval = isDoctor && !requestClosed;
 
   return (
     <div className="space-y-6">
       <PlanHeader review={review} role={role} isDoctor={isDoctor} />
 
+      {/* A closed request is read first, right under the plan header: it
+          explains why no action follows, and it stays clear of the
+          doctor's support bubble at the bottom of a phone screen. */}
+      {requestClosed && <ClosedRequestCard />}
+
       {/* Persistent celebration banner once the plan is approved — gives
-          everyone a clear "this is locked in" signal at the top. */}
+          everyone a clear "this is locked in" signal at the top. A closed
+          request never goes to manufacturing: the banner keeps the
+          approval and its date only. */}
       {isApproved && (
         <Card className="border-2 border-emerald-300 bg-emerald-50 shadow-sm">
           <CardContent className="flex items-center gap-3 p-4 text-sm text-emerald-900">
@@ -220,7 +239,9 @@ export function TreatmentPlanReview({
                       }),
                     })}`
                   : ''}
-                . {t('treatmentReview.approvedBanner.inManufacturing')}
+                .
+                {!requestClosed &&
+                  ` ${t('treatmentReview.approvedBanner.inManufacturing')}`}
               </p>
             </div>
           </CardContent>
@@ -279,6 +300,7 @@ export function TreatmentPlanReview({
       </Card>
 
       {isPlanner &&
+        !requestClosed &&
         (review.status === TreatmentPlanStatus.PENDING ||
           review.status === TreatmentPlanStatus.REJECTED) && (
           <ReadyAction review={review} onPlanCreated={onPlanCreated} />
@@ -290,6 +312,30 @@ export function TreatmentPlanReview({
             of disabled buttons. */}
       {showApproval && <ApprovalActions review={review} />}
     </div>
+  );
+}
+
+/**
+ * A supplemental request an admin closed: no plan step can move it any
+ * more (the API answers 409), so every role reads this instead of the
+ * send / renew or approve / reject actions.
+ */
+function ClosedRequestCard() {
+  const { t } = useT();
+  return (
+    <Card className="border-muted bg-muted/30 shadow-sm">
+      <CardContent className="flex items-start gap-3 p-4">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-background text-muted-foreground">
+          <Lock className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{t('treatmentReview.closedRequest.title')}</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+            {t('treatmentReview.closedRequest.body')}
+          </p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -2100,6 +2146,14 @@ function ApprovalActions({
       { id: review.id, rejectionReason: normalizedRejectReason },
       {
         onSuccess: () => {
+          setRejectOpen(false);
+          setRejectReason('');
+        },
+        // The request was closed meanwhile: no reason can be sent any
+        // more (the hook says so and reloads the order). Any other error
+        // keeps the dialog and the typed reason for another try.
+        onError: (error) => {
+          if (!isPlanRequestClosed(extractApiError(error))) return;
           setRejectOpen(false);
           setRejectReason('');
         },

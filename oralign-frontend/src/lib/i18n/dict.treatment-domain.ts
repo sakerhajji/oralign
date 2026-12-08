@@ -598,6 +598,42 @@ export const treatmentDomainDict = {
       reject: { en: 'Reject', fr: 'Rejeter' } as T,
       approve: { en: 'Approve', fr: 'Approuver' } as T,
     },
+
+    // ─── Closed supplemental request (canceled, cancelled, rejected) ──
+    // lib/orders/closed-request.ts: the read-only card shown instead of
+    // the plan actions; lib/hooks/plan-approval-refusal.ts: the toast of
+    // each step the API refuses with 409 SUPPLEMENTAL_CHARGE_NOT_ALLOWED.
+    // FR: a no-break space before « : », so a wrapped line (the card on a
+    // phone, a toast) never starts with the colon.
+    closedRequest: {
+      title: { en: 'Request closed', fr: 'Demande clôturée' } as T,
+      body: {
+        en: 'This request was canceled or rejected: its treatment plan can no longer be sent, approved or rejected, and no new plan can be created.',
+        fr: 'Cette demande a été annulée ou refusée\u00a0: son plan de traitement ne peut plus être envoyé, approuvé ni rejeté, et aucun nouveau plan ne peut être créé.',
+      } as T,
+      refusals: {
+        create: {
+          en: 'This request is closed: no treatment plan can be created.',
+          fr: 'Cette demande est clôturée\u00a0: aucun plan ne peut être créé.',
+        } as T,
+        send: {
+          en: 'This request is closed: its plan can no longer be sent.',
+          fr: 'Cette demande est clôturée\u00a0: son plan ne peut plus être envoyé.',
+        } as T,
+        renew: {
+          en: 'This request is closed: no new plan version can be created.',
+          fr: 'Cette demande est clôturée\u00a0: aucune nouvelle version du plan ne peut être créée.',
+        } as T,
+        approve: {
+          en: 'This request is closed: its plan can no longer be approved.',
+          fr: 'Cette demande est clôturée\u00a0: son plan ne peut plus être approuvé.',
+        } as T,
+        reject: {
+          en: 'This request is closed: its plan can no longer be rejected.',
+          fr: 'Cette demande est clôturée\u00a0: son plan ne peut plus être rejeté.',
+        } as T,
+      },
+    },
   },
 
   // ════════════════════════════════════════════════════════════════════

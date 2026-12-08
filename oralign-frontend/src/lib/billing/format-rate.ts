@@ -15,3 +15,15 @@ export function formatRate(rate: number | string | null | undefined, lang: Lang)
     maximumFractionDigits: 3,
   });
 }
+
+// String.fromCharCode, not a typed escape (memory: oralign-frontend-preview).
+const NBSP = String.fromCharCode(0xa0);
+
+/**
+ * "19 %" with a no-break space, for a rate shown OUTSIDE t() (the rules
+ * history, the save confirmation), which keepPercentWithNumber never sees:
+ * « 19 » never ends a line with « % » starting the next (D17).
+ */
+export function formatPercent(rate: number | string | null | undefined, lang: Lang): string {
+  return `${formatRate(rate, lang)}${NBSP}%`;
+}

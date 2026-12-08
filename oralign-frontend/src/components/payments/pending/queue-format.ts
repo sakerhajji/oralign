@@ -219,6 +219,37 @@ export function feeSubjectLabel(row: {
 }
 
 /**
+ * The receipt viewer's subtitle of a fee-rails transfer: « Frais de
+ * traitement · ORD-12 » on an initial order (or an older API without the
+ * type), the child's label (« Supplément — Remplacement d'aligneurs —
+ * ORD-12-S1 ») on a paid supplemental request, as the desks name it.
+ */
+export function feeReceiptDescription(row: {
+  orderType?: string | null;
+  orderCode?: string | null;
+}): SubjectLabel {
+  if (!row.orderType || row.orderType === 'initial') {
+    return { key: 'transfers.viewer.descFee', vars: { code: row.orderCode ?? '' } };
+  }
+  return feeSubjectLabel(row);
+}
+
+/**
+ * What withdrawing a fee-rails declaration cancels: the treatment fee's
+ * on an initial order, the request's (« Remplacement d'aligneurs ») on a
+ * paid supplemental request.
+ */
+export function feeWithdrawDescription(row: { orderType?: string | null }): SubjectLabel {
+  if (!row.orderType || row.orderType === 'initial') {
+    return { key: 'transfers.withdrawDialog.descFee' };
+  }
+  return {
+    key: 'transfers.withdrawDialog.descSupplemental',
+    kindKey: `supplemental.type.${row.orderType}`,
+  };
+}
+
+/**
  * What a row is for, as a dictionary key and its variables: "Échéance
  * n°2", "Échéance de forfait" (rank unknown), "Honoraires de traitement",
  * or a child's "Supplément — {kind} — {code}".

@@ -8,7 +8,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { supplementalOrdersDomainDict } from '../../../lib/i18n/dict.supplemental-orders-domain.ts';
-import { chargeAmountInput, chargePicks, sameChargeAmount } from './supplemental-charge-picks.ts';
+import {
+  chargeAmountInput,
+  chargePicks,
+  holdsChargePick,
+  sameChargeAmount,
+} from './supplemental-charge-picks.ts';
 
 const TARIFFS = {
   refinementTwoArchesFee: 600,
@@ -143,6 +148,37 @@ describe('prefill helpers', () => {
     assert.equal(sameChargeAmount(360, 360.0004), true);
     assert.equal(sameChargeAmount(360, 360.001), false);
     assert.equal(sameChargeAmount(null, 360), false);
+  });
+});
+
+describe('holdsChargePick', () => {
+  // « Prérempli depuis les tarifs… » shows only while the field holds a
+  // pick's amount, never under a stored price or a hand-typed one.
+  const picks = chargePicks(replacement(), TARIFFS); // 360, 60, 150
+
+  it('is true while the field holds a pick, to the millime', () => {
+    assert.equal(holdsChargePick(360, picks), true);
+    assert.equal(holdsChargePick(150, picks), true);
+    assert.equal(holdsChargePick(360.0004, picks), true);
+  });
+
+  it('is false for a stored price or a custom amount that matches no pick', () => {
+    // « Modifier le montant » on a request priced 200 HT.
+    assert.equal(holdsChargePick(200, picks), false);
+    assert.equal(holdsChargePick(360.001, picks), false);
+  });
+
+  it('is false with nothing parsed or no pick configured', () => {
+    assert.equal(holdsChargePick(null, picks), false);
+    assert.equal(holdsChargePick(360, []), false);
+  });
+});
+
+describe('the amount copy', () => {
+  it('names the highest price the field accepts', () => {
+    const leaf = supplementalOrdersDomainDict.supplemental.charge.amountInvalid;
+    assert.match(leaf.fr, /\{max\}/);
+    assert.match(leaf.en, /\{max\}/);
   });
 });
 

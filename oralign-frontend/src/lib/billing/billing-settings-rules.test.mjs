@@ -4,6 +4,7 @@
 // The billing settings form's parsing (mirrors the backend DTO limits) and
 // its rules fields (the fiscal and rollout settings the server journals).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
   BILLING_RULE_FIELDS,
@@ -12,13 +13,21 @@ import {
   inactivityRuleChanged,
   isActivation,
   isBillingRuleField,
+  MAX_AMOUNT,
+  MAX_CHARGE_HT,
+  MAX_PRICE_HT,
   parseAmount,
+  parseChargeHt,
   parseInactivityMonths,
   parseNextNumber,
+  parsePrice,
   parseRate,
+  parseSettingsAmounts,
   parseWithholdingRate,
   readRuleValue,
+  SETTINGS_PRICE_FIELDS,
 } from './billing-settings-rules.ts';
+import { settingsDeskDomainDict } from '../i18n/dict.settings-desk-domain.ts';
 
 describe('parsing', () => {
   it('reads amounts with up to 3 decimals, comma or point', () => {
@@ -147,6 +156,140 @@ describe('rules values', () => {
     assert.equal(readRuleValue(''), null);
     assert.equal(readRuleValue('abc'), null);
     assert.equal(readRuleValue({}), null);
+  });
+});
+
+describe('parseChargeHt', () => {
+  // A paid request's HT price becomes TTC + stamp at payment, written to
+  // Decimal(12,3) columns: the field caps it at a business ceiling (the
+  // backend's CHARGE_HT_RANGE.max) so that sum always fits.
+  it('accepts a price above 0 up to the ceiling', () => {
+    assert.equal(MAX_CHARGE_HT, 1_000_000);
+    assert.equal(parseChargeHt('1000000'), 1_000_000);
+    assert.equal(parseChargeHt('360'), 360);
+    assert.equal(parseChargeHt('142,5'), 142.5);
+    assert.equal(parseChargeHt('0,001'), 0.001);
+  });
+
+  it('refuses a price over the ceiling, 0, or malformed', () => {
+    // The typo of 900.000 typed 900000000: 1 071 000 001 TTC would not fit.
+    assert.equal(parseChargeHt('900000000'), null);
+    assert.equal(parseChargeHt('1000000.001'), null);
+    assert.equal(parseChargeHt('0'), null);
+    assert.equal(parseChargeHt(''), null);
+    assert.equal(parseChargeHt('12.3456'), null);
+  });
+
+  it('keeps the TTC and stamp of the highest price inside Decimal(12,3)', () => {
+    // TVA up to 100 % (parseRate) and a generous stamp.
+    const ttc = MAX_CHARGE_HT * 2 + 1_000;
+    assert.ok(ttc <= 999_999_999.999);
+  });
+});
+
+describe('settings prices (backend MAX_PRICE_HT)', () => {
+  // The backend DTO caps the 8 settings prices at MAX_PRICE_HT
+  // (common/billing/money-limits.ts) and answers 400 above it, in English:
+  // the form refuses them on the field first.
+  const FIELDS = {
+    defaultTreatmentFee: '300',
+    stampDuty: '1',
+    withholdingThreshold: '1000',
+    cbctSupplementFee: '50',
+    refinementTwoArchesFee: '0',
+    refinementSingleArchFee: '0',
+    replacementAlignerFee: '0',
+    transferTemplateFee: '30',
+    retainersFee: '0',
+  };
+
+  it('is the paid-request ceiling, 1 000 000', () => {
+    assert.equal(MAX_PRICE_HT, 1_000_000);
+    assert.equal(MAX_CHARGE_HT, MAX_PRICE_HT);
+  });
+
+  it('parsePrice accepts 0 up to the ceiling, 3 decimals at most', () => {
+    assert.equal(parsePrice('0'), 0);
+    assert.equal(parsePrice('300'), 300);
+    assert.equal(parsePrice(' 1000000 '), 1_000_000);
+    assert.equal(parsePrice('999999,999'), 999_999.999);
+    assert.equal(parsePrice('1000000.001'), null);
+    assert.equal(parsePrice('2000000'), null);
+    assert.equal(parsePrice('900000000'), null);
+    assert.equal(parsePrice('12.3456'), null);
+    assert.equal(parsePrice('-1'), null);
+    assert.equal(parsePrice(''), null);
+  });
+
+  it('caps exactly the 8 prices, never the retenue threshold', () => {
+    assert.deepEqual([...SETTINGS_PRICE_FIELDS].sort(), [
+      'cbctSupplementFee',
+      'defaultTreatmentFee',
+      'refinementSingleArchFee',
+      'refinementTwoArchesFee',
+      'replacementAlignerFee',
+      'retainersFee',
+      'stampDuty',
+      'transferTemplateFee',
+    ]);
+    assert.ok(!SETTINGS_PRICE_FIELDS.includes('withholdingThreshold'));
+  });
+
+  it('refuses each price over the ceiling with the price error', () => {
+    for (const key of SETTINGS_PRICE_FIELDS) {
+      const { values, errors } = parseSettingsAmounts({ ...FIELDS, [key]: '2000000' }, true);
+      assert.equal(errors[key], 'price', key);
+      assert.equal(values[key], undefined, key);
+      assert.deepEqual(Object.keys(errors), [key], key);
+      const atCeiling = parseSettingsAmounts({ ...FIELDS, [key]: '1000000' }, true);
+      assert.equal(atCeiling.values[key], 1_000_000, key);
+      assert.deepEqual(atCeiling.errors, {}, key);
+    }
+  });
+
+  it('keeps the retenue threshold up to the Decimal(12,3) bound', () => {
+    const big = parseSettingsAmounts({ ...FIELDS, withholdingThreshold: '900000000' }, true);
+    assert.equal(big.values.withholdingThreshold, 900_000_000);
+    assert.deepEqual(big.errors, {});
+    const top = parseSettingsAmounts({ ...FIELDS, withholdingThreshold: String(MAX_AMOUNT) }, true);
+    assert.equal(top.values.withholdingThreshold, MAX_AMOUNT);
+    const bad = parseSettingsAmounts({ ...FIELDS, withholdingThreshold: '1000000000' }, true);
+    assert.equal(bad.errors.withholdingThreshold, 'amount');
+  });
+
+  it('reads the valid amounts as numbers', () => {
+    const { values, errors } = parseSettingsAmounts(FIELDS, true);
+    assert.deepEqual(errors, {});
+    assert.equal(values.defaultTreatmentFee, 300);
+    assert.equal(values.stampDuty, 1);
+    assert.equal(values.withholdingThreshold, 1000);
+    assert.equal(values.transferTemplateFee, 30);
+  });
+
+  it('never blocks the save on a disabled CBCT supplement', () => {
+    const off = parseSettingsAmounts({ ...FIELDS, cbctSupplementFee: '2000000' }, false);
+    assert.deepEqual(off.errors, {});
+    assert.equal(off.values.cbctSupplementFee, undefined);
+    const on = parseSettingsAmounts({ ...FIELDS, cbctSupplementFee: '2000000' }, true);
+    assert.equal(on.errors.cbctSupplementFee, 'price');
+  });
+
+  it('names the ceiling in the field error, in French and English', () => {
+    const leaf = settingsDeskDomainDict.settingsDesk.billing.invalidPrice;
+    assert.deepEqual(Object.keys(leaf).sort(), ['en', 'fr']);
+    assert.equal(leaf.fr, 'Saisissez un montant de 0 à {max} (3 décimales au plus).');
+    assert.equal(leaf.en, 'Enter an amount from 0 to {max} (up to 3 decimals).');
+  });
+
+  it('the settings form parses its amounts here and fills {max} with the ceiling', () => {
+    const form = readFileSync(
+      new URL('../../components/billing/company-billing-settings-form.tsx', import.meta.url),
+      'utf8',
+    );
+    assert.match(form, /parseSettingsAmounts\(fields, fields\.cbctSupplementEnabled\)/);
+    assert.match(form, /price: 'settingsDesk\.billing\.invalidPrice'/);
+    assert.match(form, /max: formatAmount\(MAX_PRICE_HT, \{ fractionDigits: 0 \}\)/);
+    assert.doesNotMatch(form, /parseAmount\(/);
   });
 });
 

@@ -192,6 +192,12 @@ export const transfersDomainDict = {
           en: 'A card payment is under way for this amount. Wait until it succeeds or expires (about fifteen minutes), then try again.',
           fr: 'Un paiement par carte est en cours pour ce montant. Attendez qu’il aboutisse ou expire (une quinzaine de minutes), puis réessayez.',
         } as T,
+        // 409 PAYMENT_CHARGE_CHANGED on a card start (cardChargeChangedKey):
+        // an attempt opened before a price or rate changed is still open.
+        cardChargeChanged: {
+          en: 'A card payment is already open at the previous amount. Finish it on the payment page already opened, or wait for it to expire (about fifteen minutes), then try again.',
+          fr: 'Un paiement par carte est déjà ouvert à l’ancien montant. Terminez-le sur la page de paiement déjà ouverte, ou attendez son expiration (une quinzaine de minutes), puis réessayez.',
+        } as T,
       },
       doctor: {
         transfer: {
@@ -201,6 +207,10 @@ export const transfersDomainDict = {
         card: {
           en: 'A card payment is already under way for this amount. Finish it, or wait for it to expire (about fifteen minutes), before paying another way.',
           fr: 'Un paiement par carte est déjà en cours pour ce montant. Terminez-le, ou attendez son expiration (une quinzaine de minutes), avant de payer autrement.',
+        } as T,
+        cardChargeChanged: {
+          en: 'A card payment is already open at the previous amount. Finish it on the payment page you opened, or wait for it to expire (about fifteen minutes), then try again.',
+          fr: 'Un paiement par carte est déjà ouvert à l’ancien montant. Terminez-le sur la page de paiement déjà ouverte, ou attendez son expiration (une quinzaine de minutes), puis réessayez.',
         } as T,
       },
       unknown: {
@@ -229,6 +239,11 @@ export const transfersDomainDict = {
         en: 'The treatment-fee declaration is cancelled: the Oralign team will not check it. The receipt stays archived. You can then declare a new transfer or pay by card.',
         fr: 'La déclaration des frais de traitement est annulée : l’équipe Oralign ne la vérifiera pas. Le reçu reste archivé. Vous pourrez ensuite déclarer un nouveau virement ou payer par carte.',
       } as T,
+      // A paid supplemental request (a child order) on the fee rails.
+      descSupplemental: {
+        en: 'The declaration for « {kind} » is cancelled: the Oralign team will not check it. The receipt stays archived. You can then declare a new transfer or pay by card.',
+        fr: 'La déclaration du paiement « {kind} » est annulée : l’équipe Oralign ne la vérifiera pas. Le reçu reste archivé. Vous pourrez ensuite déclarer un nouveau virement ou payer par carte.',
+      } as T,
       confirm: { en: 'Withdraw', fr: 'Retirer' } as T,
       cancel: { en: 'Keep it', fr: 'Garder' } as T,
     },
@@ -242,6 +257,11 @@ export const transfersDomainDict = {
       previous: {
         en: 'Your previous transfer was refused.',
         fr: 'Votre précédent virement a été refusé.',
+      } as T,
+      // The same note read by an admin recording the payment.
+      previousAdmin: {
+        en: 'The practitioner’s previous transfer was refused.',
+        fr: 'Le précédent virement du praticien a été refusé.',
       } as T,
     },
 
@@ -420,6 +440,11 @@ export const transfersDomainDict = {
         description: {
           en: 'The transfer is already on the account statement: the fee is paid at once.',
           fr: 'Le virement figure déjà sur le relevé : les honoraires sont payés aussitôt.',
+        } as T,
+        // On a paid supplemental request (a child order).
+        descriptionSupplemental: {
+          en: 'The transfer is already on the account statement: the request is paid at once.',
+          fr: 'Le virement figure déjà sur le relevé : la demande est payée aussitôt.',
         } as T,
       },
       errors: {

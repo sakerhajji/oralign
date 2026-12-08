@@ -59,3 +59,25 @@ export function feeVersion(order: Partial<FeeVersionInput>): string {
     charge?.ht ?? '',
   ].join('|');
 }
+
+/** Which order's charge, at which feeVersion. */
+export interface ChargeVersionRef {
+  id: string;
+  version: string;
+}
+
+/**
+ * Whether the charge of the order on screen moved since the page last saw
+ * it (the same order, another feeVersion). A child's request view is read
+ * once (no poll, no focus refetch) while its order is polled: the order
+ * page reads the view again then, so the request card and the price dialog
+ * follow the banner (a refused transfer, a price set from another
+ * screen). Never on the first sight of an order, nor on a switch to
+ * another one (its own query loads it).
+ */
+export function chargeVersionMoved(
+  previous: ChargeVersionRef | null,
+  next: ChargeVersionRef,
+): boolean {
+  return previous !== null && previous.id === next.id && previous.version !== next.version;
+}

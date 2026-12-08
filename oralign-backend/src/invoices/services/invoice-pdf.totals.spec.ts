@@ -448,6 +448,12 @@ describe('InvoicePdfService — stored invoice rendered as a FACTURE (HTML)', ()
     expect(issued).not.toContain('Montant payé');
   });
 
+  it('prints a millième TVA rate whole (7,125 %), never rounded to 7,13', async () => {
+    const out = await html({ tvaRate: D('7.125') });
+    expect(out).toContain('TVA (7,125 %)');
+    expect(out).not.toContain('7,13 %');
+  });
+
   // Rows written before "the customer is the practitioner": a manual
   // invoice billed to a PATIENT (doctorId = the patient's dentist), or an
   // old automatic one billed to the clinic name.
@@ -658,6 +664,43 @@ describe('InvoicePdfService — legacy on-the-fly renderer (no stored invoice)',
       'final',
     ]);
   });
+
+  it('a CBCT-only charge (no fee): one CBCT row for the whole settled amount', () => {
+    const p = payload(
+      {
+        amount: D('51.000'),
+        withholdingAmount: D('0'),
+        stampAmount: D('1.000'),
+      },
+      { installment: null, cbctFeeAmount: 50 },
+    );
+    expect(
+      internals.buildLineItems(p, fr).map((l) => [l.description, l.amount]),
+    ).toEqual([['Supplément CBCT', 50]]);
+  });
+
+  it('prints a millième TVA rate whole: 7,125 % in fr, 7.125 % in en', () => {
+    const p = payload(
+      {
+        amount: D('1001.000'),
+        withholdingAmount: D('0'),
+        stampAmount: D('1.000'),
+      },
+      {
+        quotation: {
+          currency: 'TND',
+          tvaRate: 7.125,
+          packName: 'Pack Confort',
+        },
+      },
+    );
+    const labelsFr = plain(internals.buildTotals(p, fr)).map(([l]) => l);
+    expect(labelsFr).toContain('TVA (7,125 %)');
+    const labelsEn = plain(
+      internals.buildTotals({ ...p, language: 'en' }, en),
+    ).map(([l]) => l);
+    expect(labelsEn.some((l) => l.includes('(7.125 %)'))).toBe(true);
+  });
 });
 
 describe('InvoicePdfService — treatment-fee fallback receipt (the FAC split rule)', () => {
@@ -752,6 +795,21 @@ describe('InvoicePdfService — treatment-fee fallback receipt (the FAC split ru
       ['Honoraires de traitement', 300],
       ['Supplément CBCT', 50],
     ]);
+  });
+
+  it('a CBCT-only snapshot (fee HT 0): one CBCT row, as on the FACTURE', async () => {
+    const internals = load(
+      feeOrder({
+        // 0 + 59.5 = 59.5 due, + 1 stamp.
+        treatmentFeeAmount: D('60.500'),
+        treatmentFeeHt: D('0.000'),
+        treatmentFeeCbctHt: D('50.000'),
+      }),
+    );
+    const p = await internals.loadTreatmentFeeForRender('o-1', 'fr');
+    expect(
+      internals.buildLineItems(p, fr).map((l) => [l.description, l.amount]),
+    ).toEqual([['Supplément CBCT', 59.5]]);
   });
 
   it('a supplemental child: one line named after its kind and code', async () => {

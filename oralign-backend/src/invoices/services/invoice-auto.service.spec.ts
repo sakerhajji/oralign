@@ -743,6 +743,59 @@ describe('InvoiceAutoService — treatment fee (+ CBCT)', () => {
     ]);
   });
 
+  it('a CBCT-only charge (fee HT 0 + CBCT 50 HT): one line named the CBCT supplement, never the treatment fee', async () => {
+    const { service, prisma } = makeService({
+      order: feeOrder({
+        // Due 0 + 59.5 TTC; + 1 stamp = 60.5 cash, no retenue.
+        treatmentFeeAmount: D('60.500'),
+        treatmentFeeWithholdingAmount: null,
+        treatmentFeeWithholdingRate: null,
+        treatmentFeeStampAmount: D('1.000'),
+        cbctFeeAmount: D('50.000'),
+        treatmentFeeTvaRate: D('19.000'),
+        treatmentFeeHt: D('0.000'),
+        treatmentFeeCbctHt: D('50.000'),
+      }),
+    });
+    await service.generateForTreatmentFee('o-1');
+    const data = createdData(prisma);
+    expect(data).toMatchObject({
+      tvaRate: 19,
+      subTotalHt: 50,
+      tvaAmount: 9.5,
+      stampDuty: 1,
+      totalTtc: 60.5,
+      netPayable: 60.5,
+    });
+    expect(data.lines.create).toEqual([
+      expect.objectContaining({
+        description: 'Supplément CBCT',
+        unitPriceTtc: 59.5,
+        lineHt: 50,
+      }),
+    ]);
+  });
+
+  it('a legacy CBCT-only fee (no snapshot, stored CBCT = the whole due): one CBCT line', async () => {
+    const { service, prisma } = makeService({
+      order: feeOrder({
+        treatmentFeeAmount: D('51.000'),
+        treatmentFeeWithholdingAmount: null,
+        treatmentFeeWithholdingRate: null,
+        treatmentFeeStampAmount: D('1.000'),
+        cbctFeeAmount: D('50.000'),
+      }),
+    });
+    await service.generateForTreatmentFee('o-1');
+    const data = createdData(prisma);
+    expect(data.lines.create).toEqual([
+      expect.objectContaining({
+        description: 'Supplément CBCT',
+        unitPriceTtc: 50,
+      }),
+    ]);
+  });
+
   it('one line without CBCT', async () => {
     const { service, prisma } = makeService({
       order: feeOrder({

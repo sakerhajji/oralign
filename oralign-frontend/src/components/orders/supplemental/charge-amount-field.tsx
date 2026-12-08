@@ -4,25 +4,30 @@ import { TextAreaField } from '@/components/orders/wizard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { parseAmount } from '@/lib/billing/billing-settings-rules';
+import { MAX_CHARGE_HT, parseChargeHt } from '@/lib/billing/billing-settings-rules';
 import { formatRate } from '@/lib/billing/format-rate';
 import { previewExclusiveSplit } from '@/lib/billing/tax-split';
 import { useT } from '@/lib/i18n/lang-context';
 import { cn } from '@/lib/utils';
 import { formatAmount } from '@/lib/utils/currency';
-import { chargeAmountInput, sameChargeAmount, type ChargePick } from './supplemental-charge-picks';
+import {
+  chargeAmountInput,
+  holdsChargePick,
+  sameChargeAmount,
+  type ChargePick,
+} from './supplemental-charge-picks';
 
 /** Server limit of the price note (DTO @MaxLength(500)). */
 export const CHARGE_NOTE_MAX = 500;
 
 /**
  * The HT price typed in the field, or null when it is not a valid charge:
- * a decimal ≥ 0 with at most 3 decimals (comma or point), strictly above 0
- * (a chargeable request is never free: « incluse » covers free work).
+ * a decimal with at most 3 decimals (comma or point), strictly above 0 (a
+ * chargeable request is never free: « incluse » covers free work) and at
+ * most MAX_CHARGE_HT (its TTC and stamp must fit the payment columns).
  */
 export function parseChargeAmount(raw: string): number | null {
-  const value = parseAmount(raw);
-  return value !== null && value > 0 ? value : null;
+  return parseChargeHt(raw);
 }
 
 /**
@@ -78,7 +83,10 @@ export function ChargeAmountField({
   const previewId = `${id}-amount-preview`;
   const parsed = parseChargeAmount(amount);
   const invalid = amount.trim() !== '' && parsed === null;
-  const showHint = !invalid && picks.length > 0;
+  // « Prérempli depuis les tarifs… » only while the field holds a pick's
+  // amount (the pick shown pressed): never under a stored price or a
+  // custom amount, which did not come from the tariffs.
+  const showHint = !invalid && holdsChargePick(parsed, picks);
 
   const preview =
     parsed !== null && tvaRate !== null
@@ -146,7 +154,9 @@ export function ChargeAmountField({
         />
         {invalid ? (
           <p id={errorId} className="text-sm text-destructive">
-            {t('supplemental.charge.amountInvalid')}
+            {t('supplemental.charge.amountInvalid', {
+              max: formatAmount(MAX_CHARGE_HT, { fractionDigits: 0 }),
+            })}
           </p>
         ) : showHint ? (
           <p id={hintId} className="text-xs text-muted-foreground">

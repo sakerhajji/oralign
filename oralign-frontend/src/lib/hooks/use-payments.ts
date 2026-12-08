@@ -25,6 +25,7 @@ import {
 } from '@/lib/api/error';
 import { receiptUploadError, type ReceiptErrorView } from '@/lib/payments/receipt-errors';
 import {
+  cardChargeChangedKey,
   inFlightPaymentOf,
   inFlightRefusalKey,
   isPaymentAttemptInProgress,
@@ -405,10 +406,12 @@ export interface CardPaymentOptions {
 
 /**
  * Start a ClicToPay card payment of an installment. Refusals are toasted:
- * a retenue that no longer applies and « a transfer awaits the admin »
+ * a retenue that no longer applies, « a transfer awaits the admin »
  * (409 PAYMENT_ATTEMPT_IN_PROGRESS, the only reason a card start is
- * refused for another payment in flight) in the user's language; any
- * other one in the server's words.
+ * refused for another payment in flight) and « a card payment is already
+ * open at the previous amount » (409 PAYMENT_CHARGE_CHANGED: a reload
+ * cannot clear it, the attempt is finished or expires first) in the
+ * user's language; any other one in the server's words.
  */
 export function usePayByCard({ audience = 'doctor' }: CardPaymentOptions = {}): UseMutationResult<
   HostedPaymentSession,
@@ -439,7 +442,14 @@ export function usePayByCard({ audience = 'doctor' }: CardPaymentOptions = {}): 
     onSuccess: () => invalidatePaymentViews(queryClient),
     onError: (err, { quotationId, installmentId, orderId }) => {
       if (toastWithholdingRefusal(queryClient, t, err)) return;
-      if (isPaymentAttemptInProgress(extractApiError(err).errorCode)) {
+      const { errorCode } = extractApiError(err);
+      const chargeChanged = cardChargeChangedKey(errorCode, audience);
+      if (chargeChanged) {
+        refreshQuotePlan(queryClient, quotationId, orderId);
+        toast.error(t(chargeChanged), { duration: REFUSAL_TOAST_MS });
+        return;
+      }
+      if (isPaymentAttemptInProgress(errorCode)) {
         toastInstallmentInFlight(queryClient, t, {
           audience,
           method: 'card',
@@ -455,9 +465,12 @@ export function usePayByCard({ audience = 'doctor' }: CardPaymentOptions = {}): 
 }
 
 /**
- * Start a ClicToPay card payment of a treatment fee; refusals as for
- * `usePayByCard` (409 PAYMENT_ATTEMPT_IN_PROGRESS: the fee's transfer
- * awaits the admin, and the order is read again to show it).
+ * Start a ClicToPay card payment of a treatment fee or of a paid
+ * supplemental request; refusals as for `usePayByCard` (409
+ * PAYMENT_ATTEMPT_IN_PROGRESS: the fee's transfer awaits the admin, and
+ * the order is read again to show it; 409 PAYMENT_CHARGE_CHANGED: a card
+ * payment already open at the previous amount, never « reload the page »,
+ * which would not clear it).
  */
 export function useCreateTreatmentFeeCardSession({
   audience = 'doctor',
@@ -492,9 +505,17 @@ export function useCreateTreatmentFeeCardSession({
         return;
       }
       if (toastWithholdingRefusal(queryClient, t, err)) return;
-      // The charge moved since the dialog opened, or a child without an
-      // amount, with a live quote, or abandoned: the order, its due (under
-      // its detail key) and its request show why.
+      // A card attempt still open charges the old figure (the card route
+      // takes no expectedCash, so the code means only that here): say to
+      // finish it or wait for it to expire, the due read again meanwhile.
+      const chargeChanged = cardChargeChangedKey(extractApiError(err).errorCode, audience);
+      if (chargeChanged) {
+        void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderId) });
+        toast.error(t(chargeChanged), { duration: REFUSAL_TOAST_MS });
+        return;
+      }
+      // A child without an amount, with a live quote, or abandoned: the
+      // order, its due (under its detail key) and its request show why.
       if (
         toastChargeRefusal(t, err, () => {
           void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderId) });

@@ -70,7 +70,12 @@ function makeService(locked: Record<string, unknown>) {
         return Promise.resolve({ id: 'plan-1' });
       }),
     },
-    treatmentMessage: { create: jest.fn().mockResolvedValue({}) },
+    treatmentMessage: {
+      create: jest.fn(() => {
+        order.push('message.create');
+        return Promise.resolve({});
+      }),
+    },
     orderAuditLog: { create: jest.fn().mockResolvedValue({ id: 'a-1' }) },
     user: { findUnique: jest.fn().mockResolvedValue({ fullName: 'Admin' }) },
   };
@@ -93,7 +98,10 @@ function makeService(locked: Record<string, unknown>) {
     prisma as unknown as PrismaService,
     {} as OrderAccessPolicy,
     {} as Cache,
-    { broadcastPlanChanged: jest.fn() } as unknown as TreatmentChatGateway,
+    {
+      broadcastPlanChanged: jest.fn(),
+      broadcastNewMessage: jest.fn(),
+    } as unknown as TreatmentChatGateway,
     { emit: jest.fn() } as unknown as EventEmitter2,
   );
   return { service, tx, order };
@@ -177,5 +185,118 @@ describe('TreatmentPlanService.approve — a paid refinement (D7)', () => {
 
     expect(statusWritten(tx)).toBe(OrderStatus.treatment_approved);
     expect(tx.orderAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('a paid refinement already in fabrication: stays there, no fabrication -> fabrication audit', async () => {
+    const { service, tx } = makeService(
+      lockedOrder({
+        ...paid,
+        parentOrderId: 'parent-1',
+        status: OrderStatus.fabrication,
+      }),
+    );
+
+    await service.approve('plan-1', admin);
+
+    expect(statusWritten(tx)).toBe(OrderStatus.fabrication);
+    expect(tx.orderAuditLog.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('TreatmentPlanService.approve — a closed request stays closed (D6)', () => {
+  it.each([
+    ['a paid child canceled by the admin', OrderStatus.canceled, paid],
+    ['a paid rejected child', OrderStatus.rejected, paid],
+    ['an unpaid canceled child', OrderStatus.canceled, {}],
+  ])('%s: 409, nothing written', async (_label, status, money) => {
+    const { service, tx } = makeService(
+      lockedOrder({ ...money, parentOrderId: 'parent-1', status }),
+    );
+
+    await expect(service.approve('plan-1', doctor)).rejects.toMatchObject({
+      statusCode: 409,
+      errorCode: 'SUPPLEMENTAL_CHARGE_NOT_ALLOWED',
+    });
+    expect(tx.$queryRaw).toHaveBeenCalled();
+    expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+    expect(tx.treatmentPlan.update).not.toHaveBeenCalled();
+    expect(tx.orderAuditLog.create).not.toHaveBeenCalled();
+    expect(tx.treatmentMessage.create).not.toHaveBeenCalled();
+  });
+
+  it('an initial case keeps the old behaviour (approval reopens it)', async () => {
+    const { service, tx } = makeService(
+      lockedOrder({
+        orderType: OrderType.initial,
+        supplementalRequest: null,
+        parentOrderId: null,
+        status: OrderStatus.canceled,
+      }),
+    );
+
+    await service.approve('plan-1', admin);
+
+    expect(statusWritten(tx)).toBe(OrderStatus.treatment_approved);
+  });
+});
+
+describe('TreatmentPlanService.reject — a closed request stays closed (D6)', () => {
+  it.each([
+    ['a paid child canceled by the admin', OrderStatus.canceled, paid, doctor],
+    ['a paid rejected child', OrderStatus.rejected, paid, doctor],
+    ['an unpaid canceled child', OrderStatus.canceled, {}, doctor],
+    ['a canceled child, rejected by an admin', OrderStatus.canceled, {}, admin],
+  ])(
+    '%s: 409 under the lock, the order stays closed, nothing written',
+    async (_label, status, money, caller) => {
+      const { service, tx } = makeService(
+        lockedOrder({ ...money, parentOrderId: 'parent-1', status }),
+      );
+
+      await expect(
+        service.reject('plan-1', 'Move tooth 11', caller),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        errorCode: 'SUPPLEMENTAL_CHARGE_NOT_ALLOWED',
+      });
+      expect((tx.$queryRaw.mock.calls as unknown[][])[0][1]).toBe('child-1');
+      expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+      expect(tx.treatmentPlan.update).not.toHaveBeenCalled();
+      expect(tx.treatmentMessage.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('an open child: the lock first, then the rejection as before', async () => {
+    const { service, tx, order } = makeService(
+      lockedOrder({
+        parentOrderId: 'parent-1',
+        status: OrderStatus.treatment_plan_ready,
+      }),
+    );
+
+    await service.reject('plan-1', 'Move tooth 11', doctor);
+
+    expect(order).toEqual([
+      'lock',
+      'plan.update',
+      'order.update',
+      'message.create',
+    ]);
+    expect(statusWritten(tx)).toBe(OrderStatus.revision_requested);
+  });
+
+  it('an initial case keeps the old behaviour (a rejection reopens it)', async () => {
+    const { service, tx } = makeService(
+      lockedOrder({
+        orderType: OrderType.initial,
+        supplementalRequest: null,
+        parentOrderId: null,
+        status: OrderStatus.canceled,
+      }),
+    );
+
+    await service.reject('plan-1', 'Move tooth 11', admin);
+
+    expect(statusWritten(tx)).toBe(OrderStatus.revision_requested);
   });
 });

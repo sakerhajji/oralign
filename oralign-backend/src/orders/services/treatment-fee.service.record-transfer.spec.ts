@@ -608,7 +608,7 @@ describe('TreatmentFeeService.recordTreatmentFeeTransfer', () => {
     expect(removed).toHaveBeenCalledWith(NEW_PROOF);
   });
 
-  it("over the doctor's awaiting declaration: its amounts and snapshot are kept even after a price change, expectedCash ignored", async () => {
+  it("over the doctor's awaiting declaration: its amounts and snapshot are kept even after a price change, expectedCash the stored cash", async () => {
     const { service, order, audits, settingsRow } = setup(
       awaitingFee({
         treatmentFeeTvaRate: d('19.000'),
@@ -622,7 +622,7 @@ describe('TreatmentFeeService.recordTreatmentFeeTransfer', () => {
     await service.recordTreatmentFeeTransfer('o-1', admin, {
       receipt,
       transferDate: PAST_DAY,
-      expectedCash: 1,
+      expectedCash: 417.5,
     });
     expect(order.treatmentFeePaymentStatus).toBe(PaymentRecordStatus.success);
     expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
@@ -649,7 +649,7 @@ describe('TreatmentFeeService.recordTreatmentFeeTransfer', () => {
     await service.recordTreatmentFeeTransfer('o-1', admin, {
       overrideNote: NOTE,
       amountSource: 'refused_declaration',
-      expectedCash: 1,
+      expectedCash: 351,
     });
     expect(order.treatmentFeePaymentStatus).toBe(PaymentRecordStatus.success);
     // The refused 351 (legacy, no snapshot), not a live re-price.
@@ -660,6 +660,71 @@ describe('TreatmentFeeService.recordTreatmentFeeTransfer', () => {
       keptDeclaredAmounts: true,
       amountSource: 'refused_declaration',
     });
+  });
+
+  // A kept declaration still checks expectedCash, against its STORED cash
+  // (the admin's screen priced one state, the fee is in another).
+
+  it('the live figures recorded over a declaration that arrived under the lock (other figures): 409 PAYMENT_CHARGE_CHANGED, nothing written, the file unlinked', async () => {
+    const { service, tx, order, audits, events } = setup({
+      treatmentFeePaymentMethod: PaymentMethod.bank_transfer,
+      treatmentFeePaymentStatus: PaymentRecordStatus.rejected,
+      treatmentFeeRejectedAt: new Date('2026-11-21T10:00:00.000Z'),
+    });
+    // The doctor re-declared, retenue ticked, while the admin's dialog
+    // showed the live cash 417.500 (no retenue).
+    tx.$queryRaw.mockImplementationOnce(() => {
+      Object.assign(
+        order,
+        awaitingFee({
+          treatmentFeeAmount: d('413.335'),
+          treatmentFeeWithholdingAmount: d('4.165'),
+          treatmentFeeRejectedAt: null,
+        }),
+      );
+      return Promise.resolve([]);
+    });
+    const error = await rejection(
+      service.recordTreatmentFeeTransfer('o-1', admin, {
+        receipt,
+        transferDate: PAST_DAY,
+        expectedCash: 417.5,
+        amountSource: 'live',
+      }),
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+    expect(order.treatmentFeePaidAt).toBeNull();
+    expect(order.treatmentFeePaymentStatus).toBe(
+      PaymentRecordStatus.awaiting_confirmation,
+    );
+    expect(audits).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+    expect(removed).toHaveBeenCalledWith(NEW_PROOF);
+  });
+
+  it("amountSource 'refused_declaration' with a cash that is not the declared one: 409 PAYMENT_CHARGE_CHANGED, nothing written", async () => {
+    const { service, tx, order, audits, events } = setup(
+      awaitingFee({
+        treatmentFeePaymentStatus: PaymentRecordStatus.rejected,
+        treatmentFeeRejectedAt: new Date('2026-11-21T10:00:00.000Z'),
+      }),
+    );
+    const error = await rejection(
+      service.recordTreatmentFeeTransfer('o-1', admin, {
+        overrideNote: NOTE,
+        amountSource: 'refused_declaration',
+        expectedCash: 417.5,
+      }),
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+    expect(order.treatmentFeePaidAt).toBeNull();
+    expect(order.treatmentFeePaymentStatus).toBe(PaymentRecordStatus.rejected);
+    expect(audits).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
   });
 
   it("amountSource 'live' over a refused declaration prices it now", async () => {

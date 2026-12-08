@@ -410,7 +410,7 @@ export class ReviewSupplementalOrderDto {
   @ApiPropertyOptional({
     example: 120,
     description:
-      'HT price (TND, 3 decimals, > 0) the doctor pays, TVA added at payment. Required when approving as chargeable; refused otherwise.',
+      'HT price (TND, 3 decimals, > 0, at most 1000000) the doctor pays, TVA added at payment. Required when approving as chargeable; refused otherwise.',
   })
   @IsOptional()
   @Type(() => Number)
@@ -434,7 +434,8 @@ export class ReviewSupplementalOrderDto {
 export class SetSupplementalChargeDto {
   @ApiProperty({
     example: 120,
-    description: 'HT price (TND, 3 decimals, > 0); TVA added at payment.',
+    description:
+      'HT price (TND, 3 decimals, > 0, at most 1000000); TVA added at payment.',
   })
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 3 })

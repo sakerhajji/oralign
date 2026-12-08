@@ -396,7 +396,7 @@ export class TreatmentFeeRecordDto extends RecordBankTransferDto {
     enum: FEE_AMOUNT_SOURCES,
     default: 'live',
     description:
-      'live (default): the charge as the settings stand, or the declaration awaiting the admin as it was declared. refused_declaration: the figures of the refused declaration (409 TRANSFER_ALREADY_PROCESSED when the fee no longer stands refused); expectedCash is then ignored.',
+      'live (default): the charge as the settings stand, or the declaration awaiting the admin as it was declared. refused_declaration: the figures of the refused declaration (409 TRANSFER_ALREADY_PROCESSED when the fee no longer stands refused). expectedCash, when sent, is checked against the cash about to be stored: the declared cash on a kept declaration (awaiting, or refused_declaration), the live cash otherwise (409 PAYMENT_CHARGE_CHANGED).',
   })
   @IsOptional()
   @IsIn(FEE_AMOUNT_SOURCES)

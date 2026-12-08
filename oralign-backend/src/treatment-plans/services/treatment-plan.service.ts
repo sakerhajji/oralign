@@ -18,6 +18,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { OrderAccessPolicy } from '../../common/access/order-access.policy';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '../../common/exceptions/app.exception';
@@ -34,10 +35,15 @@ import { PRODUCTION_ERROR } from '../../production/production.contract';
 import { PLAN_DOCUMENT_PUBLIC_SELECT } from '../dto/treatment-plan-document.dto';
 import { releasePlanFile } from '../documents/plan-file-store';
 import { writeOrderAudit } from '../../common/audit/order-audit-entry';
-import { lockFee } from '../../orders/services/treatment-fee-transfer';
+import {
+  lockFee,
+  type LockedFee,
+} from '../../orders/services/treatment-fee-transfer';
 import {
   CHARGE_PAID_REASON,
+  isAbandonedStatus,
   refinementChargePaid,
+  SUPPLEMENTAL_CHARGE_ERROR,
 } from '../../orders/supplemental/supplemental-charge.rules';
 
 const PLANNER_ROLES: UserRole[] = [
@@ -55,6 +61,28 @@ const CLINICAL_IMAGE_CATEGORIES: OrderFileCategory[] = [
 
 /** Uploads directory — mirrors the existing LocalStorageService convention. */
 const UPLOAD_ROOT = path.join(process.cwd(), 'uploads');
+
+/**
+ * Takes the order row lock (the one every settlement of the fee rails
+ * takes) and refuses a supplemental request the admin closed (canceled,
+ * cancelled, rejected) with a 409 SUPPLEMENTAL_CHARGE_NOT_ALLOWED, before
+ * any write. No plan step may move such a request out of its closed
+ * state: once out, its charge would be payable again, and a paid
+ * refinement would reach fabrication (D6). Only the admin status override
+ * reopens a request, with its own checks. An initial case is not checked:
+ * a plan step still reopens it, as before.
+ */
+async function lockOpenRequest(
+  tx: Parameters<typeof lockFee>[0],
+  orderId: string,
+  refusal: string,
+): Promise<LockedFee> {
+  const locked = await lockFee(tx, orderId);
+  if (locked.parentOrderId && isAbandonedStatus(locked.status)) {
+    throw new ConflictException(refusal, SUPPLEMENTAL_CHARGE_ERROR.NOT_ALLOWED);
+  }
+  return locked;
+}
 
 /**
  * TreatmentPlan service.
@@ -143,7 +171,7 @@ export class TreatmentPlanService {
   // ─── Lifecycle ────────────────────────────────────────────────────────────
 
   async create(orderId: string, dto: CreateTreatmentPlanDto, caller: Caller) {
-    const order = await this.assertOrderReadable(orderId, caller);
+    await this.assertOrderReadable(orderId, caller);
     if (!PLANNER_ROLES.includes(caller.role)) {
       throw new ForbiddenException('Only planners can create treatment plans.');
     }
@@ -205,36 +233,42 @@ export class TreatmentPlanService {
     const name = dto.name ?? `Treatment Plan ${version}`;
     const actorName = await lookupActorName(this.prisma, caller.userId);
 
-    const plan = await this.prisma.treatmentPlan.create({
-      data: {
-        orderId,
-        version,
-        name,
-        status: TreatmentPlanStatus.pending,
-        resultViewUrl: dto.resultViewUrl ?? null,
-        totalUpperAligners: dto.totalUpperAligners ?? null,
-        totalLowerAligners: dto.totalLowerAligners ?? null,
-        createdById: caller.userId,
-        createdByName: actorName,
-      },
-    });
-
     // Nudge the parent order into the planning phase if it isn't already.
     const planningPhases: OrderStatus[] = [
       OrderStatus.treatment_planning,
       OrderStatus.treatment_plan_ready,
       OrderStatus.treatment_approved,
     ];
-    const fresh = await this.prisma.dentalOrder.findUnique({
-      where: { id: orderId },
-      select: { status: true },
-    });
-    if (order && fresh && !planningPhases.includes(fresh.status)) {
-      await this.prisma.dentalOrder.update({
-        where: { id: orderId },
-        data: { status: OrderStatus.treatment_planning },
+    const plan = await this.prisma.$transaction(async (tx) => {
+      // The nudge would take a request the admin closed out of its closed
+      // state (D6): no plan is created on one. The status is read under
+      // the order row lock, so a cancel racing this creation is seen.
+      const locked = await lockOpenRequest(
+        tx,
+        orderId,
+        'This request is closed: no treatment plan can be created.',
+      );
+      const createdPlan = await tx.treatmentPlan.create({
+        data: {
+          orderId,
+          version,
+          name,
+          status: TreatmentPlanStatus.pending,
+          resultViewUrl: dto.resultViewUrl ?? null,
+          totalUpperAligners: dto.totalUpperAligners ?? null,
+          totalLowerAligners: dto.totalLowerAligners ?? null,
+          createdById: caller.userId,
+          createdByName: actorName,
+        },
       });
-    }
+      if (!planningPhases.includes(locked.status)) {
+        await tx.dentalOrder.update({
+          where: { id: orderId },
+          data: { status: OrderStatus.treatment_planning },
+        });
+      }
+      return createdPlan;
+    });
 
     // Real-time: tell any open doctor / admin / designer page that a new
     // plan was created for this order. Frontends invalidate their plan
@@ -363,6 +397,13 @@ export class TreatmentPlanService {
       }
       // ── First send → in-place transition ───────────────────────────────
       const updated = await this.prisma.$transaction(async (tx) => {
+        // The send moves the order to treatment_plan_ready: never over a
+        // request the admin closed (D6).
+        await lockOpenRequest(
+          tx,
+          plan.orderId,
+          'This request is closed: its plan can no longer be sent.',
+        );
         const u = await tx.treatmentPlan.update({
           where: { id },
           data: { status: TreatmentPlanStatus.ready },
@@ -411,6 +452,14 @@ export class TreatmentPlanService {
       const nextName = `Treatment Plan ${nextVersion}`;
 
       const created = await this.prisma.$transaction(async (tx) => {
+        // The renewal moves the order back to treatment_planning: never
+        // over a request the admin closed (D6). The order row first, then
+        // the plan row, the order every plan step locks in.
+        await lockOpenRequest(
+          tx,
+          plan.orderId,
+          'This request is closed: no new plan version can be created.',
+        );
         // The analysis PDFs are read under the plan row lock that their
         // writes take (TreatmentPlanDocumentService), so a replace or a
         // delete racing this renewal can never remove a file the copies
@@ -577,8 +626,15 @@ export class TreatmentPlanService {
       // takes: an extra refinement whose charge is already paid goes
       // straight to fabrication (D7), and a payment settling at the same
       // time waits for this commit (or this one for it), so either order
-      // ends in fabrication.
-      const locked = await lockFee(tx, plan.orderId);
+      // ends in fabrication. A request closed by the admin (canceled,
+      // rejected) stays closed: approving its leftover plan would send it
+      // back to production, a paid refinement straight to fabrication
+      // (D6, F-E10).
+      const locked = await lockOpenRequest(
+        tx,
+        plan.orderId,
+        'This request is closed: its plan can no longer be approved.',
+      );
       const nextStatus = refinementChargePaid(locked)
         ? OrderStatus.fabrication
         : OrderStatus.treatment_approved;
@@ -596,7 +652,12 @@ export class TreatmentPlanService {
           status: nextStatus,
         },
       });
-      if (nextStatus === OrderStatus.fabrication) {
+      // Audited only when the status really moves: an order an admin
+      // already put in fabrication gets no fabrication -> fabrication row.
+      if (
+        nextStatus === OrderStatus.fabrication &&
+        locked.status !== nextStatus
+      ) {
         await writeOrderAudit(tx, plan.orderId, caller, {
           action: 'status_changed',
           changes: { status: { from: locked.status, to: nextStatus } },
@@ -673,6 +734,15 @@ export class TreatmentPlanService {
 
     const actorName = await lookupActorName(this.prisma, caller.userId);
     const { rejected, message } = await this.prisma.$transaction(async (tx) => {
+      // A rejection moves the order to revision_requested: on a request
+      // closed by the admin that would reopen it, its charge payable again
+      // and, once paid, the next plan approval would send it to
+      // fabrication (D6). Same lock and refusal as the approval.
+      await lockOpenRequest(
+        tx,
+        plan.orderId,
+        'This request is closed: its plan can no longer be rejected.',
+      );
       const updated = await tx.treatmentPlan.update({
         where: { id },
         data: {

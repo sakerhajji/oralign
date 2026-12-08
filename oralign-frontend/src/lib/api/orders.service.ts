@@ -250,9 +250,10 @@ export const ordersService = {
    * WebP / PDF ≤ 10 MB, prepared by lib/payments/compress-receipt.ts): the
    * fee turns `awaiting_confirmation`. A receipt still awaiting
    * confirmation is REPLACED (its file and declared amounts kept); a
-   * refused one is cleared. `expectedCash`: the cash shown (409
-   * PAYMENT_CHARGE_CHANGED when the live charge moved; not checked on a
-   * replacement, whose amounts are kept).
+   * refused one is cleared. `expectedCash`: the cash shown, which is the
+   * live cash or, on a replacement of an awaiting declaration, its stored
+   * cash (409 PAYMENT_CHARGE_CHANGED when it differs; omitted = not
+   * checked).
    */
   uploadTreatmentFeeProof: async (
     id: string,
@@ -294,7 +295,9 @@ export const ordersService = {
    * one, `amountSource` says which figures to record. 409
    * TRANSFER_ALREADY_PROCESSED (also `refused_declaration` on a fee that
    * is not refused) / PAYMENT_ATTEMPT_IN_PROGRESS / PAYMENT_CHARGE_CHANGED
-   * (`expectedCash` is not the live cash), 400 TRANSFER_DATE_IN_FUTURE /
+   * (`expectedCash` differs from the cash being recorded: the live cash,
+   * or the stored or declared cash of a kept awaiting or
+   * `refused_declaration` declaration), 400 TRANSFER_DATE_IN_FUTURE /
    * TRANSFER_DATE_TOO_EARLY (before the order or quote existed).
    */
   recordTreatmentFeeTransfer: async (

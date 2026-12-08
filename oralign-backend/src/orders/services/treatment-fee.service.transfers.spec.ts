@@ -567,7 +567,7 @@ describe('TreatmentFeeService.uploadTreatmentFeeProof (the doctor declares)', ()
     );
   });
 
-  it('a replacement keeps the awaiting amounts and snapshot after a price change; retenue and expectedCash ignored', async () => {
+  it('a replacement keeps the awaiting amounts and snapshot after a price change; retenue ignored, expectedCash the stored cash', async () => {
     const { service, order, audits, settingsRow } = setup(
       awaitingFee({
         treatmentFeeTvaRate: d('19.000'),
@@ -583,7 +583,7 @@ describe('TreatmentFeeService.uploadTreatmentFeeProof (the doctor declares)', ()
       doctor,
       true,
       undefined,
-      1,
+      417.5,
     );
     expect(order.treatmentFeeProofPath).toBe(NEW_PROOF);
     expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
@@ -608,7 +608,7 @@ describe('TreatmentFeeService.uploadTreatmentFeeProof (the doctor declares)', ()
       admin,
       false,
       NOTE,
-      1,
+      351,
     );
     expect(order.treatmentFeeProofPath).toBeNull();
     // The legacy 351 declared, not a live re-price.
@@ -620,6 +620,110 @@ describe('TreatmentFeeService.uploadTreatmentFeeProof (the doctor declares)', ()
       action: ORDER_AUDIT_ACTION.TREATMENT_FEE_DECLARED,
       metadata: { keptDeclaredAmounts: true, overrideNote: NOTE },
     });
+  });
+
+  // A kept declaration still checks expectedCash, against its STORED cash:
+  // a state flip under the client (declared, or re-declared at another
+  // figure, between the page load and the submit) is a 409, never a
+  // silent write of figures nobody saw.
+
+  it('a replacement whose expectedCash is not the stored cash: 409 PAYMENT_CHARGE_CHANGED, nothing written, the file unlinked', async () => {
+    const { service, order, audits, events } = setup(
+      awaitingFee({ treatmentFeeAmount: d('354.430') }),
+    );
+    const error = await rejection(
+      service.uploadTreatmentFeeProof(
+        'o-1',
+        receipt,
+        doctor,
+        false,
+        undefined,
+        358,
+      ),
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(order.treatmentFeeProofPath).toBe(OLD_PROOF);
+    expect(order.treatmentFeeDeclaredAt).toBe(DECLARED);
+    expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
+      '354.430',
+    );
+    expect(audits).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+    expect(removed).toHaveBeenCalledWith(NEW_PROOF);
+  });
+
+  it('a declaration on the live figures that finds one awaiting under the lock (declared meanwhile, other figures): 409, nothing written', async () => {
+    const { service, tx, order, audits, events } = setup();
+    // The admin declared for the doctor, with the retenue, between the
+    // page load (live cash 417.500) and this submit.
+    tx.$queryRaw.mockImplementationOnce(() => {
+      Object.assign(
+        order,
+        awaitingFee({
+          treatmentFeeAmount: d('413.335'),
+          treatmentFeeWithholdingAmount: d('4.165'),
+        }),
+      );
+      return Promise.resolve([]);
+    });
+    const error = await rejection(
+      service.uploadTreatmentFeeProof(
+        'o-1',
+        receipt,
+        doctor,
+        false,
+        undefined,
+        417.5,
+      ),
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+    expect(order.treatmentFeeProofPath).toBe(OLD_PROOF);
+    expect(audits).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+    expect(removed).toHaveBeenCalledWith(NEW_PROOF);
+  });
+
+  it("an admin's declaration without receipt over one awaiting at another cash: 409, the doctor's receipt kept on the fee", async () => {
+    const { service, tx, order, audits, events } = setup(
+      awaitingFee({
+        treatmentFeeAmount: d('354.430'),
+        treatmentFeeWithholdingAmount: d('3.570'),
+      }),
+    );
+    const error = await rejection(
+      service.payTreatmentFee(
+        'o-1',
+        PaymentMethod.bank_transfer,
+        admin,
+        false,
+        NOTE,
+        358,
+      ),
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+    expect(order.treatmentFeeProofPath).toBe(OLD_PROOF);
+    expect(order.treatmentFeeDeclaredAt).toBe(DECLARED);
+    expect(audits).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('a legacy awaiting declaration without a stored cash: expectedCash not checked, kept as declared', async () => {
+    const { service, order } = setup(awaitingFee({ treatmentFeeAmount: null }));
+    await service.uploadTreatmentFeeProof(
+      'o-1',
+      receipt,
+      doctor,
+      false,
+      undefined,
+      0,
+    );
+    expect(order.treatmentFeeProofPath).toBe(NEW_PROOF);
+    expect(order.treatmentFeeAmount).toBeNull();
   });
 
   it('a repeat of the same Idempotency-Key answers the order as it stands, nothing written', async () => {

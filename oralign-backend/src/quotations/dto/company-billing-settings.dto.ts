@@ -14,12 +14,23 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { rawBoolean } from '../../common/dto/query-transforms';
+import { MAX_PRICE_HT } from '../../common/billing/money-limits';
 
 /** Bounds of the doctor inactivity period, in calendar months (spec §5). */
 export const INACTIVITY_MONTHS_MIN = 1;
 export const INACTIVITY_MONTHS_MAX = 24;
 /** Upper bound of a Decimal(12,3) amount. */
 const MAX_DECIMAL_12_3 = 999999999.999;
+/**
+ * A settings price (HT tariff, stamp): a finite number with at most 3
+ * decimals, the precision of its Decimal(12,3) column. Its ceiling is
+ * MAX_PRICE_HT, so a payment built from it never overflows that column.
+ */
+const PRICE_NUMBER = {
+  maxDecimalPlaces: 3,
+  allowNaN: false,
+  allowInfinity: false,
+} as const;
 
 /**
  * Optional text fields of the settings form: "" (or blanks) means "clear
@@ -218,13 +229,16 @@ export class UpsertCompanyBillingSettingsDto {
   // the API so the admin form can use a plain number input.
   @ApiPropertyOptional({
     minimum: 0,
+    maximum: MAX_PRICE_HT,
     default: 0,
     description:
-      'Default professional / treatment fee (HT; TVA added at payment), auto-applied to every new quotation.',
+      'Default professional / treatment fee (HT; TVA added at payment), auto-applied to every new quotation. Up to 3 decimals, at most 1000000.',
   })
   @IsOptional()
   @Type(() => Number)
+  @IsNumber(PRICE_NUMBER)
   @Min(0)
+  @Max(MAX_PRICE_HT)
   defaultTreatmentFee?: number;
 
   // "Droit de timbre" — the Tunisian fiscal stamp duty (typically
@@ -236,13 +250,16 @@ export class UpsertCompanyBillingSettingsDto {
   // form can use a plain number input (mirrors defaultTreatmentFee).
   @ApiPropertyOptional({
     minimum: 0,
+    maximum: MAX_PRICE_HT,
     default: 1,
     description:
-      'Fiscal stamp duty (Droit de timbre), ADDED on top of every payment (one facture per payment): an installment of 1000 is paid 1001. Not part of the TTC price; snapshotted onto each payment.',
+      'Fiscal stamp duty (Droit de timbre), ADDED on top of every payment (one facture per payment): an installment of 1000 is paid 1001. Not part of the TTC price; snapshotted onto each payment. Up to 3 decimals, at most 1000000.',
   })
   @IsOptional()
   @Type(() => Number)
+  @IsNumber(PRICE_NUMBER)
   @Min(0)
+  @Max(MAX_PRICE_HT)
   stampDuty?: number;
 
   // Retenue à la source: % of the amount due (TTC, stamp EXCLUDED) a
@@ -344,59 +361,62 @@ export class UpsertCompanyBillingSettingsDto {
 
   @ApiPropertyOptional({
     minimum: 0,
+    maximum: MAX_PRICE_HT,
     default: 0,
     description:
-      'CBCT supplement fee (HT; TVA added at payment) added to the professional fee when the doctor requests CBCT.',
+      'CBCT supplement fee (HT; TVA added at payment) added to the professional fee when the doctor requests CBCT. Up to 3 decimals, at most 1000000.',
   })
   @IsOptional()
   @Type(() => Number)
-  @IsNumber()
+  @IsNumber(PRICE_NUMBER)
   @Min(0)
+  @Max(MAX_PRICE_HT)
   cbctSupplementFee?: number;
 
   // ── Beyond-the-pack price list (grille 2026) ────────────────────
   // Informational tariffs shown to doctors, HT; 0 hides the line. Same
-  // Number-in / Decimal-in-DB treatment as the CBCT supplement.
-  @ApiPropertyOptional({ minimum: 0, maximum: 999999999.999, default: 0 })
+  // Number-in / Decimal-in-DB treatment and ceiling as the CBCT supplement
+  // (they also prefill the price of a paid supplemental request).
+  @ApiPropertyOptional({ minimum: 0, maximum: MAX_PRICE_HT, default: 0 })
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 3 })
+  @IsNumber(PRICE_NUMBER)
   @Min(0)
-  @Max(999999999.999)
+  @Max(MAX_PRICE_HT)
   refinementTwoArchesFee?: number;
 
-  @ApiPropertyOptional({ minimum: 0, maximum: 999999999.999, default: 0 })
+  @ApiPropertyOptional({ minimum: 0, maximum: MAX_PRICE_HT, default: 0 })
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 3 })
+  @IsNumber(PRICE_NUMBER)
   @Min(0)
-  @Max(999999999.999)
+  @Max(MAX_PRICE_HT)
   refinementSingleArchFee?: number;
 
-  @ApiPropertyOptional({ minimum: 0, maximum: 999999999.999, default: 0 })
+  @ApiPropertyOptional({ minimum: 0, maximum: MAX_PRICE_HT, default: 0 })
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 3 })
+  @IsNumber(PRICE_NUMBER)
   @Min(0)
-  @Max(999999999.999)
+  @Max(MAX_PRICE_HT)
   replacementAlignerFee?: number;
 
-  @ApiPropertyOptional({ minimum: 0, maximum: 999999999.999, default: 0 })
+  @ApiPropertyOptional({ minimum: 0, maximum: MAX_PRICE_HT, default: 0 })
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 3 })
+  @IsNumber(PRICE_NUMBER)
   @Min(0)
-  @Max(999999999.999)
+  @Max(MAX_PRICE_HT)
   retainersFee?: number;
 
   // Transfer template, per tray and per arch (HT). Prefills the price an
   // admin sets on a paid transfer-template request; 0 hides it.
-  @ApiPropertyOptional({ minimum: 0, maximum: 999999999.999, default: 0 })
+  @ApiPropertyOptional({ minimum: 0, maximum: MAX_PRICE_HT, default: 0 })
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 3 })
+  @IsNumber(PRICE_NUMBER)
   @Min(0)
-  @Max(999999999.999)
+  @Max(MAX_PRICE_HT)
   transferTemplateFee?: number;
 
   @ApiPropertyOptional({

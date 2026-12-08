@@ -440,6 +440,71 @@ describe('PaymentsService.handleSuccess with a retenue à la source and the stam
   });
 });
 
+describe('PaymentsService.handleSuccess on an installment already paid (a late card charge)', () => {
+  it('the charge is cancelled, flagged DUPLICATE_CHARGE, nothing settled twice, the admins told to refund', async () => {
+    const { service, tx, events } = setup({
+      installmentStatus: InstallmentStatus.paid,
+      payment: {
+        id: 'p-late',
+        amount: d('1001.000'),
+        stampAmount: d('1.000'),
+        currency: 'TND',
+        status: PaymentRecordStatus.expired,
+        paymentMethod: PaymentMethod.card,
+      },
+    });
+
+    const settled = await service.handleSuccess({
+      paymentId: 'p-late',
+      transactionId: 'provider-late',
+      actor: admin,
+    });
+
+    expect(settled).toMatchObject({
+      status: PaymentRecordStatus.cancelled,
+      providerErrorCode: 'DUPLICATE_CHARGE',
+    });
+    expect(tx.quoteInstallment.update).not.toHaveBeenCalled();
+    expect(tx.quotation.update).not.toHaveBeenCalled();
+    expect(events.emit.mock.calls.map(([name]) => name as string)).toEqual([
+      NotificationEvents.DuplicateCharge,
+    ]);
+    expect(events.emit).toHaveBeenCalledWith(
+      NotificationEvents.DuplicateCharge,
+      {
+        paymentId: 'p-late',
+        orderId: 'o-1',
+        orderCode: 'ORD-1',
+        doctorId: 'u-doc',
+        doctorName: 'Dr Salma',
+        patientName: 'Ines',
+        amount: '1001',
+        currency: 'TND',
+        purpose: 'installment',
+        installmentNumber: 1,
+      },
+    );
+  });
+
+  it('a payment already settled answers quietly: no duplicate bell', async () => {
+    const { service, tx, events } = setup({
+      payment: {
+        id: 'p-1',
+        amount: d('1001.000'),
+        status: PaymentRecordStatus.success,
+        paymentMethod: PaymentMethod.card,
+      },
+    });
+    await service.handleSuccess({
+      paymentId: 'p-1',
+      transactionId: 'provider-1',
+      actor: admin,
+    });
+    expect(tx.payment.update).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+});
+
 describe('order status after a payment (never moved back)', () => {
   // An extra installment (planRebalance after a total edit) is payable on
   // a case that already left the payment phase.

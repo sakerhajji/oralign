@@ -291,6 +291,127 @@ describe('NotificationsListener quotes re-priced at the switch to HT', () => {
   });
 });
 
+describe('NotificationsListener duplicate card charges (admins)', () => {
+  it('asks every admin to refund a fee charged twice, never the doctor', async () => {
+    const { listener, create, broadcastToAdmins } = makeListener();
+
+    await listener.onDuplicateCharge({
+      paymentId: 'pay-late',
+      orderId: 'order-1',
+      orderCode: 'ORD-1',
+      doctorId: 'u-doc',
+      doctorName: 'Amine',
+      patientName: 'Sarah',
+      amount: '417.5',
+      currency: 'TND',
+      purpose: 'treatment_fee',
+      installmentNumber: null,
+    });
+
+    expect(create).not.toHaveBeenCalled();
+    const [row] = broadcastToAdmins.mock.calls[0];
+    expect(row.type).toBe(NotificationType.system_message);
+    expect(row.link).toBe('/dashboard/orders/order-1');
+    expect(row.title).toEqual({
+      en: 'Card payment charged twice: refund needed',
+      fr: 'Paiement par carte encaissé en double : à rembourser',
+    });
+    expect(row.message).toEqual({
+      en: 'Dr. Amine · patient Sarah · order ORD-1 — 417.5 TND was charged by card for the treatment fee, already paid by another payment. Refund the practitioner.',
+      fr: 'Dr Amine · patient Sarah · commande ORD-1 — 417.5 TND encaissés par carte pour les honoraires de traitement, déjà réglés par un autre paiement. Remboursez le praticien.',
+    });
+    expect(row.metadata).toMatchObject({
+      paymentId: 'pay-late',
+      purpose: 'treatment_fee',
+      duplicateCharge: true,
+    });
+  });
+
+  it('names a paid supplemental charge by kind and code, never « the treatment fee »', async () => {
+    const { listener, broadcastToAdmins } = makeListener();
+
+    await listener.onDuplicateCharge({
+      paymentId: 'pay-late',
+      orderId: 'child-1',
+      orderCode: 'ORD-12-S1',
+      doctorId: 'u-doc',
+      doctorName: 'Amine',
+      patientName: 'Sarah',
+      amount: '143.8',
+      currency: 'TND',
+      purpose: 'treatment_fee',
+      installmentNumber: null,
+      orderType: OrderType.replacement,
+      parentOrderId: 'order-12',
+      parentOrderCode: 'ORD-12',
+    });
+
+    const [row] = broadcastToAdmins.mock.calls[0];
+    expect(row.link).toBe('/dashboard/orders/child-1');
+    expect(row.message).toEqual({
+      en: 'Dr. Amine · patient Sarah · order ORD-12-S1 — 143.8 TND was charged by card for the supplemental charge Replacement aligners — ORD-12-S1, already paid by another payment. Refund the practitioner.',
+      fr: "Dr Amine · patient Sarah · commande ORD-12-S1 — 143.8 TND encaissés par carte pour le supplément Remplacement d'aligneurs — ORD-12-S1, déjà réglé par un autre paiement. Remboursez le praticien.",
+    });
+    expect(JSON.stringify(row.message)).not.toContain('honoraires');
+    expect(row.metadata).toMatchObject({
+      paymentId: 'pay-late',
+      purpose: 'treatment_fee',
+      duplicateCharge: true,
+      orderType: OrderType.replacement,
+      parentOrderId: 'order-12',
+      parentOrderCode: 'ORD-12',
+    });
+  });
+
+  it('an initial case keeps « the treatment fee », no child metadata', async () => {
+    const { listener, broadcastToAdmins } = makeListener();
+
+    await listener.onDuplicateCharge({
+      paymentId: 'pay-late',
+      orderId: 'order-1',
+      orderCode: null,
+      doctorId: 'u-doc',
+      doctorName: null,
+      patientName: null,
+      amount: '417.5',
+      currency: 'TND',
+      purpose: 'treatment_fee',
+      installmentNumber: null,
+      orderType: OrderType.initial,
+      parentOrderId: null,
+      parentOrderCode: null,
+    });
+
+    const [row] = broadcastToAdmins.mock.calls[0];
+    expect(row.message).toEqual({
+      en: '417.5 TND was charged by card for the treatment fee, already paid by another payment. Refund the practitioner.',
+      fr: '417.5 TND encaissés par carte pour les honoraires de traitement, déjà réglés par un autre paiement. Remboursez le praticien.',
+    });
+    expect(row.metadata).not.toHaveProperty('orderType');
+  });
+
+  it('names the installment of a duplicate installment charge', async () => {
+    const { listener, broadcastToAdmins } = makeListener();
+    await listener.onDuplicateCharge({
+      paymentId: 'pay-late',
+      orderId: 'order-1',
+      orderCode: null,
+      doctorId: 'u-doc',
+      doctorName: null,
+      patientName: null,
+      amount: '1001',
+      currency: 'TND',
+      purpose: 'installment',
+      installmentNumber: 2,
+    });
+    const [row] = broadcastToAdmins.mock.calls[0];
+    expect(row.message).toEqual({
+      en: '1001 TND was charged by card for installment 2, already paid by another payment. Refund the practitioner.',
+      fr: "1001 TND encaissés par carte pour l'échéance 2, déjà réglée par un autre paiement. Remboursez le praticien.",
+    });
+  });
+});
+
 // ─── Bank transfers (spec §2) ─────────────────────────────────────────
 
 const PAYMENT_ID = 'pay-1';

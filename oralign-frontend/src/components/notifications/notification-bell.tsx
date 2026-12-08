@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { bellMessageClamp } from './bell-message-clamp';
 import {
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
@@ -70,24 +71,6 @@ const TYPE_ICON: Partial<Record<NotificationType, LucideIcon>> = {
   [NotificationType.QUOTATION_REPRICED]: Receipt,
   [NotificationType.SUPPLEMENTAL_CHARGE_SET]: CircleDollarSign,
 };
-
-/**
- * Messages whose END matters get room to show it: refusals end with
- * « Motif : … », a technician's act ends with « · patient … » (about
- * 105 characters, so 3 lines in the bell of a 375 px phone), a re-priced
- * quote with its new TTC total and rate (about 150), a priced request
- * with its amount, and an approved paid request's decision with
- * « Montant : … TTC (… HT + TVA … %) » (order_status_changed).
- */
-const ROOMY_TYPES: ReadonlySet<string> = new Set([
-  NotificationType.PAYMENT_REJECTED,
-  NotificationType.TREATMENT_FEE_REJECTED,
-  NotificationType.PRODUCTION_ACT_DECLARED,
-  NotificationType.PRODUCTION_ACT_CANCELLED,
-  NotificationType.QUOTATION_REPRICED,
-  NotificationType.SUPPLEMENTAL_CHARGE_SET,
-  NotificationType.ORDER_STATUS_CHANGED,
-]);
 
 /**
  * Header bell — unread badge + dropdown that lists the **20** most-
@@ -259,7 +242,6 @@ function NotificationRow({
   const isUnread = !notification.readAt;
   const createdAt = new Date(notification.createdAt);
   const Icon = TYPE_ICON[notification.type] ?? Bell;
-  const roomy = ROOMY_TYPES.has(notification.type);
   // When the backend provided a deep link we render the whole row as a
   // Next.js <Link>; otherwise it's just a clickable mark-read button.
   // Either way `onActivate` fires.
@@ -292,7 +274,8 @@ function NotificationRow({
         <p
           className={cn(
             'mt-0.5 text-sm leading-5 text-muted-foreground',
-            roomy ? 'line-clamp-4' : 'line-clamp-2',
+            // 6 lines where the end carries the amount or reason.
+            bellMessageClamp(notification.type),
           )}
         >
           {notification.message}

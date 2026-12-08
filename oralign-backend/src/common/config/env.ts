@@ -173,10 +173,11 @@ export const env = Object.freeze({
     failUrl: optionalUrl('CLICTOPAY_FAIL_URL'),
     timeoutMs: int('CLICTOPAY_TIMEOUT_MS', 15_000),
     /**
-     * How long we consider a hosted session usable. Deliberately shorter than
-     * ClicToPay's own limit (~20 min): retiring a session a little early only
-     * costs a fresh registration, while retiring it late hands the customer a
-     * dead formUrl.
+     * How long a hosted session is usable, here AND at the gateway: sent as
+     * register.do's sessionTimeoutSecs (ClicToPay's default is ~20 min), so
+     * an attempt retired locally can no longer be paid late on a still-open
+     * hosted page. Registered before our deadline is stamped, the gateway
+     * closes first, by the registration's round trip.
      */
     sessionTtlMs: int('CLICTOPAY_SESSION_TTL_MS', 15 * 60_000),
     /** How often the reconciliation sweep asks the gateway about live attempts. */

@@ -46,27 +46,37 @@ const child = (
   supplementalRequest: { reviewStatus },
 });
 
+type LockedOrder = { status: OrderStatus; parentOrderId: string | null };
+
 /** A tenant charging a 300 treatment fee: the gate is live. */
-function makeService(gate: PlanGateOrder) {
-  const prisma = {
+function makeService(
+  gate: PlanGateOrder,
+  locked: LockedOrder = { status: OrderStatus.submitted, parentOrderId: null },
+) {
+  const treatmentPlan = {
+    findFirst: jest.fn().mockResolvedValue(null),
+    create: jest.fn().mockResolvedValue({ id: 'plan-1', version: 1 }),
+  };
+  // The plan is created, and the order nudged, under the order row lock.
+  const tx = {
+    $queryRaw: jest.fn().mockResolvedValue([]),
     dentalOrder: {
-      // 1st read: the gate; 2nd read: the status nudge after creation.
-      findUnique: jest
-        .fn()
-        .mockResolvedValueOnce(gate)
-        .mockResolvedValueOnce({ status: OrderStatus.submitted }),
+      findUnique: jest.fn().mockResolvedValue(locked),
       update: jest.fn().mockResolvedValue({}),
     },
+    treatmentPlan,
+  };
+  const prisma = {
+    // The gate read.
+    dentalOrder: { findUnique: jest.fn().mockResolvedValue(gate) },
     companyBillingSettings: {
       findFirst: jest
         .fn()
         .mockResolvedValue({ defaultTreatmentFee: new Prisma.Decimal(300) }),
     },
-    treatmentPlan: {
-      findFirst: jest.fn().mockResolvedValue(null),
-      create: jest.fn().mockResolvedValue({ id: 'plan-1', version: 1 }),
-    },
+    treatmentPlan,
     user: { findUnique: jest.fn().mockResolvedValue({ fullName: 'Admin' }) },
+    $transaction: jest.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   };
   const service = new TreatmentPlanService(
     prisma as unknown as PrismaService,
@@ -77,7 +87,7 @@ function makeService(gate: PlanGateOrder) {
     { broadcastPlanChanged: jest.fn() } as unknown as TreatmentChatGateway,
     { emit: jest.fn() } as unknown as EventEmitter2,
   );
-  return { service, prisma };
+  return { service, prisma, tx };
 }
 
 describe('TreatmentPlanService.create — treatment-fee gate', () => {
@@ -167,5 +177,70 @@ describe('TreatmentPlanService.create — supplemental requests', () => {
       errorCode: TREATMENT_PLAN_GATE_ERROR.KIND_HAS_NO_PLAN,
     });
     expect(prisma.treatmentPlan.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('TreatmentPlanService.create — a closed request stays closed (D6)', () => {
+  const approvedRefinement = () =>
+    child(OrderType.additional_aligners, SupplementalReviewStatus.approved);
+
+  it.each([OrderStatus.canceled, OrderStatus.cancelled, OrderStatus.rejected])(
+    'an approved refinement now %s: 409 under the lock, no plan, the order stays closed',
+    async (status) => {
+      const { service, tx } = makeService(approvedRefinement(), {
+        status,
+        parentOrderId: 'parent-1',
+      });
+
+      await expect(service.create('o-1', {}, admin)).rejects.toMatchObject({
+        statusCode: 409,
+        errorCode: 'SUPPLEMENTAL_CHARGE_NOT_ALLOWED',
+      });
+      expect((tx.$queryRaw.mock.calls as unknown[][])[0][1]).toBe('o-1');
+      expect(tx.treatmentPlan.create).not.toHaveBeenCalled();
+      expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('an open refinement is nudged into planning, read under the lock', async () => {
+    const { service, tx } = makeService(approvedRefinement(), {
+      status: OrderStatus.under_review,
+      parentOrderId: 'parent-1',
+    });
+
+    await service.create('o-1', {}, admin);
+
+    expect(tx.$queryRaw).toHaveBeenCalled();
+    expect(tx.treatmentPlan.create).toHaveBeenCalled();
+    expect(tx.dentalOrder.update).toHaveBeenCalledWith({
+      where: { id: 'o-1' },
+      data: { status: OrderStatus.treatment_planning },
+    });
+  });
+
+  it('an order already planned is not nudged', async () => {
+    const { service, tx } = makeService(approvedRefinement(), {
+      status: OrderStatus.treatment_plan_ready,
+      parentOrderId: 'parent-1',
+    });
+
+    await service.create('o-1', {}, admin);
+
+    expect(tx.treatmentPlan.create).toHaveBeenCalled();
+    expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+  });
+
+  it('an initial case keeps the old behaviour (a new plan reopens it)', async () => {
+    const { service, tx } = makeService(
+      initialCase({ treatmentFeePaidAt: new Date('2026-11-01') }),
+      { status: OrderStatus.canceled, parentOrderId: null },
+    );
+
+    await service.create('o-1', {}, admin);
+
+    expect(tx.dentalOrder.update).toHaveBeenCalledWith({
+      where: { id: 'o-1' },
+      data: { status: OrderStatus.treatment_planning },
+    });
   });
 });

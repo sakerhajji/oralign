@@ -26,6 +26,7 @@ import { TRANSFER_ERROR } from '../../common/exceptions/domain-error-codes';
 import {
   appliesWithholding,
   assertExpectedCash,
+  assertExpectedKeptCash,
   expectedCharge,
   isAdminRecordedMethod,
   isWithholdingAllowed,
@@ -311,7 +312,8 @@ export class TreatmentFeeService {
    * An admin declares the doctor's transfer without a receipt, with his
    * override note (bank_transfer on POST /pay). A declaration still
    * awaiting is superseded with its amounts and TVA snapshot KEPT (D3:
-   * the money announced is the money expected; `expectedCash` ignored);
+   * the money announced is the money expected; `expectedCash`, when sent,
+   * must be its stored cash, 409 PAYMENT_CHARGE_CHANGED otherwise);
    * otherwise the charge is priced live under the lock. The new one has
    * no receipt (hasProof false), so confirming it will ask for an
    * override note again.
@@ -398,10 +400,11 @@ export class TreatmentFeeService {
    * 409 TRANSFER_IDEMPOTENCY_KEY_REUSED.
    *
    * Amounts (D3): a replacement over a declaration still awaiting KEEPS its
-   * amounts and TVA snapshot (`applyWithholding` and `expectedCash` are
-   * then ignored); any other declaration is priced live under the order
-   * lock, server-side (audit M-4), and `expectedCash` must match its cash
-   * (409 PAYMENT_CHARGE_CHANGED otherwise, nothing written).
+   * amounts and TVA snapshot (`applyWithholding` is then ignored and
+   * `expectedCash` must match the STORED cash); any other declaration is
+   * priced live under the order lock, server-side (audit M-4), and
+   * `expectedCash` must match its cash. Either mismatch: 409
+   * PAYMENT_CHARGE_CHANGED, nothing written, the receipt unlinked.
    */
   async uploadTreatmentFeeProof(
     id: string,
@@ -807,8 +810,9 @@ export class TreatmentFeeService {
    * and TVA snapshot are KEPT; over a refused one, kept only with
    * `amountSource: 'refused_declaration'` (409 TRANSFER_ALREADY_PROCESSED
    * when the fee does not stand refused); otherwise priced live under the
-   * lock, `expectedCash` checked (409 PAYMENT_CHARGE_CHANGED). The audit
-   * row says which (keptDeclaredAmounts, amountSource).
+   * lock. `expectedCash` is checked either way (409 PAYMENT_CHARGE_CHANGED):
+   * against the stored cash on a kept declaration, against the live cash
+   * otherwise. The audit row says which (keptDeclaredAmounts, amountSource).
    */
   async recordTreatmentFeeTransfer(
     id: string,
@@ -1275,8 +1279,11 @@ export class TreatmentFeeService {
    *           declaration without receipt, record over it), or a refused
    *           one recorded with amountSource 'refused_declaration': its
    *           amounts and TVA snapshot stay as they are (no amount column
-   *           is written), `applyWithholding` and `expectedCash` are
-   *           ignored, the guard runs at the 'settle' level;
+   *           is written), `applyWithholding` is ignored, `expectedCash`
+   *           checked against the STORED cash (409 PAYMENT_CHARGE_CHANGED:
+   *           the fee changed state under the client, e.g. declared
+   *           meanwhile while the client showed the live cash), the guard
+   *           runs at the 'settle' level;
    *   LIVE  - priced now (resolveOrderCharge), the guard at the 'pay'
    *           level, `expectedCash` checked against the cash (409
    *           PAYMENT_CHARGE_CHANGED), the amounts written with the
@@ -1295,6 +1302,7 @@ export class TreatmentFeeService {
     const kept = keptDeclaration(locked, args.amountSource);
     assertOrderChargeApplies(locked, kept ? 'settle' : 'pay');
     if (kept) {
+      assertExpectedKeptCash(args.expectedCash, locked.treatmentFeeAmount);
       return {
         data: {},
         metadata: {

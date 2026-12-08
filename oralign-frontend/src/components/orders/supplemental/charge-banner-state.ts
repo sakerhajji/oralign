@@ -56,3 +56,21 @@ export function chargeBannerState(
       return 'hidden';
   }
 }
+
+/**
+ * Whether the banner offers to pay (« Payer », « Payer autrement »,
+ * « Renvoyer un reçu », the admin's « Enregistrer un paiement »): in the
+ * 'pay' and 'refused' states, for the owner dentist or an admin, on a case
+ * and a child alike. Never from a child's cached request view: that view
+ * is not refetched when the charge moves (a refused transfer, a price set
+ * from another screen) while the order and its due are, so its
+ * `canPayCharge` would hide the buttons of the state the due now shows.
+ * The due itself is read by those two roles only (404 otherwise), and the
+ * server checks every payment.
+ */
+export function chargeBannerCanPay(
+  state: ChargeBannerState,
+  roles: { canActAsAdmin: boolean; canActAsDoctor: boolean },
+): boolean {
+  return (state === 'pay' || state === 'refused') && (roles.canActAsAdmin || roles.canActAsDoctor);
+}

@@ -1201,6 +1201,104 @@ describe('ClicToPayPaymentsService', () => {
     );
   });
 
+  it('an expired fee attempt paid late after another payment paid the fee: recorded success, flagged DUPLICATE_CHARGE, the order untouched, the admins told to refund', async () => {
+    const attempt = payment({
+      purpose: PaymentPurpose.treatment_fee,
+      installmentId: null,
+      quotationId: null,
+      status: PaymentRecordStatus.expired,
+      amount: new Prisma.Decimal('417.500'),
+      stampAmount: new Prisma.Decimal('1.000'),
+    });
+    const tx = settleFeeAttempt(attempt);
+    const paidAt = new Date('2026-12-08T09:00:00.000Z');
+    tx.dentalOrder.findUnique.mockResolvedValue({
+      id: 'order-1',
+      orderCode: 'ORD-1',
+      orderType: OrderType.initial,
+      parentOrderId: null,
+      parentOrder: null,
+      doctorId: 'doctor-1',
+      treatmentFeePaidAt: paidAt,
+      doctor: { fullName: 'Dr Salma' },
+      patient: { fullName: 'Ines' },
+    });
+
+    await service.verify('payment-1', admin);
+
+    expect(firstArg<DataArg>(tx.payment.update).data).toMatchObject({
+      status: PaymentRecordStatus.success,
+      providerErrorCode: 'DUPLICATE_CHARGE',
+    });
+    expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+    const names = (events.emit.mock.calls as [string, unknown][]).map(
+      ([name]) => name,
+    );
+    expect(names).toEqual([NotificationEvents.DuplicateCharge]);
+    expect(events.emit).toHaveBeenCalledWith(
+      NotificationEvents.DuplicateCharge,
+      {
+        paymentId: 'payment-1',
+        orderId: 'order-1',
+        orderCode: 'ORD-1',
+        doctorId: 'doctor-1',
+        doctorName: 'Dr Salma',
+        patientName: 'Ines',
+        amount: '417.5',
+        currency: 'TND',
+        purpose: 'treatment_fee',
+        installmentNumber: null,
+        orderType: OrderType.initial,
+        parentOrderId: null,
+        parentOrderCode: null,
+      },
+    );
+  });
+
+  it('a supplemental child charged twice: the bell event names the child (kind, parent) so it is not called the treatment fee', async () => {
+    const attempt = payment({
+      orderId: 'child-1',
+      purpose: PaymentPurpose.treatment_fee,
+      installmentId: null,
+      quotationId: null,
+      status: PaymentRecordStatus.expired,
+      amount: new Prisma.Decimal('143.800'),
+      stampAmount: new Prisma.Decimal('1.000'),
+    });
+    const tx = settleFeeAttempt(attempt);
+    tx.dentalOrder.findUnique.mockResolvedValue({
+      id: 'child-1',
+      orderCode: 'ORD-12-S1',
+      orderType: OrderType.replacement,
+      parentOrderId: 'order-12',
+      parentOrder: { orderCode: 'ORD-12' },
+      doctorId: 'doctor-1',
+      treatmentFeePaidAt: new Date('2026-12-08T09:00:00.000Z'),
+      doctor: { fullName: 'Dr Salma' },
+      patient: { fullName: 'Ines' },
+    });
+
+    await service.verify('payment-1', admin);
+
+    expect(firstArg<DataArg>(tx.payment.update).data).toMatchObject({
+      status: PaymentRecordStatus.success,
+      providerErrorCode: 'DUPLICATE_CHARGE',
+    });
+    expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+    expect(events.emit).toHaveBeenCalledWith(
+      NotificationEvents.DuplicateCharge,
+      expect.objectContaining({
+        orderId: 'child-1',
+        orderCode: 'ORD-12-S1',
+        amount: '143.8',
+        purpose: 'treatment_fee',
+        orderType: OrderType.replacement,
+        parentOrderId: 'order-12',
+        parentOrderCode: 'ORD-12',
+      }),
+    );
+  });
+
   it('a fee attempt opened before the stamp (stampAmount 0) settles with stamp 0 on the order', async () => {
     const tx = settleFeeAttempt(
       payment({

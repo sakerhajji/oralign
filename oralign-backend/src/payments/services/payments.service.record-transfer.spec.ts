@@ -820,8 +820,8 @@ describe('PaymentsService.recordBankTransfer (« Saisir un virement »)', () => 
     expect(payment.status).toBe(PaymentRecordStatus.success);
   });
 
-  it('expectedCash not the cash about to be stored: 409 PAYMENT_CHARGE_CHANGED, nothing written, the receipt unlinked', async () => {
-    const { service, tx, audits, settings } = setup();
+  it('expectedCash not the cash about to be stored: 409 PAYMENT_CHARGE_CHANGED before the quote is accepted, nothing written', async () => {
+    const { service, tx, audits, settings, quotations } = setup();
     settings.stampDuty = d('2');
     const error = await rejection(
       service.recordBankTransfer({
@@ -832,6 +832,27 @@ describe('PaymentsService.recordBankTransfer (« Saisir un virement »)', () => 
       }),
     );
     expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(quotations.approveOnFirstPayment).not.toHaveBeenCalled();
+    expect(written).not.toHaveBeenCalled();
+    expect(tx.payment.create).not.toHaveBeenCalled();
+    expect(audits).toHaveLength(0);
+  });
+
+  it('expectedCash changed between that first check and the lock: the locked check refuses, the receipt unlinked', async () => {
+    const { service, tx, audits, settings } = setup();
+    tx.$queryRaw.mockImplementationOnce(() => {
+      settings.stampDuty = d('2');
+      return Promise.resolve([]);
+    });
+    const error = await rejection(
+      service.recordBankTransfer({
+        installmentId: 'i-1',
+        caller: admin,
+        receipt,
+        expectedCash: 1001,
+      }),
+    );
     expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
     expect(tx.payment.create).not.toHaveBeenCalled();
     expect(audits).toHaveLength(0);
@@ -858,6 +879,7 @@ describe('PaymentsService.recordBankTransfer (« Saisir un virement »)', () => 
     );
     expect(error.statusCode).toBe(409);
     expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(changed.quotations.approveOnFirstPayment).not.toHaveBeenCalled();
     expect(changed.tx.payment.create).not.toHaveBeenCalled();
     expect(changed.audits).toHaveLength(0);
   });

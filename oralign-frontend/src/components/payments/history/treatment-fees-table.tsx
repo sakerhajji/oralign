@@ -18,7 +18,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { feeSubjectLabel, subjectLabelText } from '@/components/payments/pending/queue-format';
+import {
+  feeReceiptDescription,
+  feeSubjectLabel,
+  subjectLabelText,
+} from '@/components/payments/pending/queue-format';
 import type { TreatmentFeeRow } from '@/lib/api/orders.service';
 import { useT } from '@/lib/i18n/lang-context';
 import { treatmentFeeTransferState } from '@/lib/payments/transfer-state';
@@ -305,7 +309,8 @@ export function TreatmentFeesTable({
           source={{ kind: 'treatment_fee', orderId: proofRow.orderId }}
           // A replaced receipt is fetched again.
           version={proofRow.declaredAt ?? proofRow.updatedAt}
-          description={t('transfers.viewer.descFee', { code: proofRow.orderCode })}
+          // A child names its request, as its row does.
+          description={subjectLabelText(feeReceiptDescription(proofRow), t)}
           fileBaseName={proofRow.orderCode}
           details={
             <ReceiptSummary

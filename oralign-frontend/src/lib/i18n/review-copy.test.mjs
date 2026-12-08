@@ -31,6 +31,22 @@ describe('review copy', () => {
     assert.doesNotMatch(leaf.en, /Take a photo/);
   });
 
+  it('never says a new treatment fee waits for future cases (unpaid cases take it live)', () => {
+    const leaf = commerceDomainDict.taxBasis.settings.tariffsBody;
+    bothLanguages(leaf, 'taxBasis.settings.tariffsBody');
+    // The « future cases only » sentence names the CBCT and the grille, not the fee.
+    for (const [text, future, fee] of [
+      [leaf.fr, /ne concernent que les cas futurs/, /honoraires/i],
+      [leaf.en, /future cases only/, /treatment fee/i],
+    ]) {
+      const sentence = text.split(/[.;]/).find((part) => future.test(part));
+      assert.ok(sentence, text);
+      assert.doesNotMatch(sentence, fee, sentence);
+    }
+    assert.match(leaf.fr, /honoraires s’appliquent à tous les dossiers pas encore réglés/);
+    assert.match(leaf.en, /treatment fee applies to every case not yet paid/);
+  });
+
   it('explains a manually released tranche on a pack change or a re-plan', () => {
     const leaf = commerceDomainDict.quoteEditor.errors.QUOTE_PLAN_BATCH_RELEASED;
     bothLanguages(leaf, 'quoteEditor.errors.QUOTE_PLAN_BATCH_RELEASED');

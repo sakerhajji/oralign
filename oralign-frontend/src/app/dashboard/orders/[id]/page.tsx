@@ -52,6 +52,10 @@ import {
   useTreatmentPlansByOrder,
 } from '@/lib/hooks/use-treatment-plans';
 import { useTreatmentChatSocket } from '@/lib/hooks/use-treatment-chat-socket';
+import {
+  isClosedSupplementalRequest,
+  needsTreatmentAttention,
+} from '@/lib/orders/closed-request';
 import { FileText, PackageCheck, Plus, Sparkles } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -63,7 +67,12 @@ import {
   usePatient,
   useWithdrawTreatmentFeeProof,
 } from '@/lib/hooks';
-import { orderKeys } from '@/lib/hooks/order-keys';
+import {
+  chargeVersionMoved,
+  feeVersion,
+  orderKeys,
+  type ChargeVersionRef,
+} from '@/lib/hooks/order-keys';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useQuotationForOrder } from '@/lib/hooks/use-quotations';
 import { ordersService } from '@/lib/api/orders.service';
@@ -92,9 +101,13 @@ import {
   SupplementalOrdersPanel,
   SupplementalRequestCard,
 } from '@/components/orders/supplemental';
-import { chargeBannerState } from '@/components/orders/supplemental/charge-banner-state';
+import {
+  chargeBannerCanPay,
+  chargeBannerState,
+} from '@/components/orders/supplemental/charge-banner-state';
 import { OrderKindBadge } from '@/components/dashboard/order-kind-badge';
 import {
+  supplementalOrderKeys,
   useDeleteSupplementalOrder,
   useSupplementalOrder,
 } from '@/lib/hooks/use-supplemental-orders';
@@ -111,7 +124,6 @@ import {
   OrderType,
   QuotationStatus,
   SupplementalReviewStatus,
-  TreatmentPlanStatus,
   UserRole,
   type DentalOrder,
   type OrderChargeView,
@@ -131,6 +143,12 @@ import {
   orderKindLabelKey,
   safeDashboardReturnTo,
 } from '@/lib/orders/order-navigation';
+import { cbctMetadataFigure } from '@/lib/orders/cbct-figure';
+import {
+  feeReceiptDescription,
+  feeWithdrawDescription,
+  subjectLabelText,
+} from '@/components/payments/pending/queue-format';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /**
@@ -280,6 +298,24 @@ export default function OrderDetailPage() {
         seenMarkedForRef.current = null;
       });
   }, [orderQuery.data?.id, isAdmin, queryClient]);
+
+  // A child's request view is read once (no poll, no focus refetch) while
+  // its order is polled: when the charge moves under it (a transfer
+  // refused, a price set from another screen), read the view again so the
+  // request card and the price dialog follow the banner.
+  const childChargeVersion =
+    childOrderId && orderQuery.data ? feeVersion(orderQuery.data) : null;
+  const seenChargeRef = useRef<ChargeVersionRef | null>(null);
+  useEffect(() => {
+    if (!childOrderId || childChargeVersion === null) return;
+    const next = { id: childOrderId, version: childChargeVersion };
+    if (chargeVersionMoved(seenChargeRef.current, next)) {
+      void queryClient.invalidateQueries({
+        queryKey: supplementalOrderKeys.detail(childOrderId),
+      });
+    }
+    seenChargeRef.current = next;
+  }, [childOrderId, childChargeVersion, queryClient]);
 
   // Links to a case's supplemental requests (orders list, request card)
   // land before the order has loaded, so the browser finds no target:
@@ -537,6 +573,8 @@ export default function OrderDetailPage() {
     [extractionTeeth.join(', '), (order.extractions ?? '').trim()]
       .filter(Boolean)
       .join(' · ') || undefined;
+  // The « Supplément CBCT » line: one figure per waiver (lib/orders/cbct-figure).
+  const cbctFigure = cbctMetadataFigure(order);
 
   // ── View-page section layout ────────────────────────────────────────────
   // Mirrors the order-creation wizard but flattened into a single scrollable
@@ -549,7 +587,9 @@ export default function OrderDetailPage() {
   // Each is a borderless card with a coloured icon + clear heading.
 
   return (
-    <div className="@container/main flex flex-1 flex-col gap-6 p-4 lg:p-6">
+    // Bottom room on phones: the doctor's support bubble floats there
+    // (16 px + 56 px + the safe area), over the end of the last card.
+    <div className="@container/main flex flex-1 flex-col gap-6 p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 lg:p-6">
       {/* ─── Sticky-ish header with the order code, status, and actions ─── */}
       <header className="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-sm sm:flex-row sm:items-start sm:justify-between sm:p-6">
         <div className="min-w-0">
@@ -758,6 +798,7 @@ export default function OrderDetailPage() {
                 {needsTreatmentAttention({
                   role: user?.role,
                   latestPlanStatus: order.latestPlanStatus,
+                  requestClosed: isClosedSupplementalRequest(order),
                 }) && <AttentionDot />}
               </TabsTrigger>
             )}
@@ -911,38 +952,29 @@ export default function OrderDetailPage() {
             value={order.orderCode}
           />
           {/* CBCT paid supplement — the price snapshotted on THIS order
-              when CBCT was requested (config changes never reprice it). */}
-          {(order.cbctFeeAmount ?? 0) > 0 &&
-            ((order.welcomeGift?.cbctFee ?? 0) > 0 ? (
-              // Waived by the Oralign gift: the snapshot price struck,
-              // as in the gift card above — never a price to pay.
-              <Info label={t('orderDetail.metadata.cbctSupplement')}>
+              when CBCT was requested (config changes never reprice it),
+              labelled with its basis: HT, except on a fee settled while
+              prices were TTC (the server says which: cbctBasis). Waived by
+              the Oralign gift: the gift's own TTC amount struck, the same
+              figure as the gift card above — never a price to pay. */}
+          {cbctFigure ? (
+            <Info
+              label={t(cbctFigure.basis === 'ttc' ? 'taxBasis.ttcLabel' : 'taxBasis.htLabel', {
+                label: t('orderDetail.metadata.cbctSupplement'),
+              })}
+              value={formatPrice(cbctFigure.amount, cbctFigure.currency)}
+            >
+              {cbctFigure.waived ? (
                 <span className="inline-flex flex-wrap items-center gap-2">
                   <StruckAmount
-                    value={formatPrice(
-                      order.cbctFeeAmount ?? 0,
-                      order.cbctFeeCurrency ?? 'TND',
-                    )}
+                    value={formatPrice(cbctFigure.amount, cbctFigure.currency)}
                     className="text-muted-foreground"
                   />
                   <FreeBadge />
                 </span>
-              </Info>
-            ) : (
-              <Info
-                // The snapshot is HT, except on a fee settled while prices
-                // were TTC (the server says which: cbctBasis).
-                label={
-                  order.cbctBasis === 'ttc'
-                    ? t('taxBasis.ttcLabel', { label: t('orderDetail.metadata.cbctSupplement') })
-                    : t('taxBasis.htLabel', { label: t('orderDetail.metadata.cbctSupplement') })
-                }
-                value={formatPrice(
-                  order.cbctFeeAmount ?? 0,
-                  order.cbctFeeCurrency ?? 'TND',
-                )}
-              />
-            ))}
+              ) : null}
+            </Info>
+          ) : null}
           {/* CBCT delivery status, derived from the ZIP bundle files. */}
           {order.useCbctWithScans && (
             <Info
@@ -971,7 +1003,11 @@ export default function OrderDetailPage() {
           className="data-[state=inactive]:hidden"
         >
           {mountedTabs.has('treatment-plans') ? (
-            <TreatmentPlansSection orderId={order.id} role={user?.role as UserRole} />
+            <TreatmentPlansSection
+              orderId={order.id}
+              role={user?.role as UserRole}
+              requestClosed={isClosedSupplementalRequest(order)}
+            />
           ) : null}
         </TabsContent>
 
@@ -1170,33 +1206,10 @@ function showQuoteTab(args: {
   return args.isPlanner || args.hasQuotation;
 }
 
-/**
- * Does the treatment tab need the doctor / planner's attention?
- * – Doctor: a plan is "ready" → they should approve or reject.
- * – Planner: the doctor just reacted (approved / rejected).
- */
-function needsTreatmentAttention(args: {
-  role: UserRole | undefined;
-  latestPlanStatus?: TreatmentPlanStatus;
-}): boolean {
-  if (!args.latestPlanStatus) return false;
-  if (args.role === UserRole.DENTIST) {
-    return args.latestPlanStatus === TreatmentPlanStatus.READY;
-  }
-  if (
-    args.role === UserRole.ADMIN ||
-    args.role === UserRole.SUPER_ADMIN ||
-    args.role === UserRole.DESIGNER
-  ) {
-    return (
-      args.latestPlanStatus === TreatmentPlanStatus.APPROVED ||
-      args.latestPlanStatus === TreatmentPlanStatus.REJECTED
-    );
-  }
-  return false;
-}
+// The treatment tab's attention rule (needsTreatmentAttention) lives in
+// lib/orders/closed-request.ts: a closed supplemental request never lights it.
 
-/** Same logic but for the quotation lifecycle. */
+/** The quote tab's attention rule (the same idea, for the quotation lifecycle). */
 function needsQuoteAttention(args: {
   role: UserRole | undefined;
   status?: QuotationStatus;
@@ -1459,12 +1472,18 @@ function ageFromDob(dob: string | null | undefined, t: TFn): string | undefined 
 
 // ─── Treatment plans list + review ─────────────────────────────────────────
 
+/** Plan pills and create buttons: 44 px tall on phones, the compact sm size from sm: up. */
+const PLAN_TAB_TAP = 'h-11 sm:h-7 pointer-coarse:h-12';
+
 function TreatmentPlansSection({
   orderId,
   role,
+  requestClosed,
 }: {
   orderId: string;
   role: UserRole;
+  /** A supplemental request an admin closed: no plan can be created. */
+  requestClosed: boolean;
 }) {
   const plansQuery = useTreatmentPlansByOrder(orderId);
   const create = useCreateTreatmentPlan();
@@ -1483,6 +1502,8 @@ function TreatmentPlansSection({
     role === UserRole.ADMIN ||
     role === UserRole.SUPER_ADMIN ||
     role === UserRole.DESIGNER;
+  // The API refuses a new plan on a closed request (409): no button for it.
+  const canCreate = isPlanner && !requestClosed;
 
   if (plansQuery.isLoading) {
     return (
@@ -1503,7 +1524,7 @@ function TreatmentPlansSection({
               size="sm"
               variant={activeId === p.id ? 'default' : 'outline'}
               onClick={() => setSelectedId(p.id)}
-              className="gap-2"
+              className={`${PLAN_TAB_TAP} gap-2`}
             >
               {p.name}
               <span className="rounded-full bg-background/30 px-1.5 py-0.5 text-[10px] uppercase">
@@ -1511,14 +1532,14 @@ function TreatmentPlansSection({
               </span>
             </Button>
           ))}
-          {isPlanner && (
+          {canCreate && (
             <Button
               type="button"
               size="sm"
               variant="secondary"
               onClick={() => create.mutate({ orderId })}
               disabled={create.isPending}
-              className="gap-2"
+              className={`${PLAN_TAB_TAP} gap-2`}
             >
               <Plus className="h-4 w-4" />
               {t('orderDetail.plans.newPlan')}
@@ -1528,15 +1549,17 @@ function TreatmentPlansSection({
       )}
       {plans.length === 0 ? (
         <div className="rounded-md border border-dashed bg-muted/30 p-6 text-center text-sm text-muted-foreground">
-          {t('orderDetail.plans.empty')}
-          {isPlanner && (
+          {requestClosed
+            ? t('treatmentReview.closedRequest.refusals.create')
+            : t('orderDetail.plans.empty')}
+          {canCreate && (
             <div className="mt-3">
               <Button
                 type="button"
                 size="sm"
                 onClick={() => create.mutate({ orderId })}
                 disabled={create.isPending}
-                className="gap-2"
+                className={`${PLAN_TAB_TAP} gap-2`}
               >
                 <Plus className="h-4 w-4" />
                 {t('orderDetail.plans.createFirst')}
@@ -1550,6 +1573,7 @@ function TreatmentPlansSection({
           role={role}
           socketConnected={socketConnected}
           onPlanCreated={setSelectedId}
+          requestClosed={requestClosed}
         />
       ) : null}
     </div>
@@ -1716,11 +1740,10 @@ function TreatmentFeeGateBanner({
   const dueTtc = due?.due ?? 0;
   const kindKey = orderKindLabelKey(order);
   const kind = kindKey ? t(kindKey) : '';
-  // Paying a child is the server's call (permissions.canPayCharge); a
-  // case keeps its role rule.
-  const canPay = isChild
-    ? !!supplementalView?.permissions.canPayCharge
-    : canActAsAdmin || canActAsDoctor;
+  // The due decides (pay / refused), for the owner or an admin, on a case
+  // and a child alike: never the child's cached request view, which is not
+  // refetched when the charge moves (charge-banner-state.ts).
+  const canPay = chargeBannerCanPay(state, { canActAsAdmin, canActAsDoctor });
   // Phone-sized targets (48 px under a finger), compact from sm up.
   const bannerButton = 'h-11 w-full justify-center sm:h-8 sm:w-auto pointer-coarse:h-12';
 
@@ -1806,7 +1829,8 @@ function TreatmentFeeGateBanner({
         onOpenChange={setViewerOpen}
         source={{ kind: 'treatment_fee', orderId: order.id }}
         version={declaredAt}
-        description={t('transfers.viewer.descFee', { code: order.orderCode })}
+        // A child names its request (« Supplément — {kind} — {code} »).
+        description={subjectLabelText(feeReceiptDescription(order), t)}
         fileBaseName={order.orderCode}
         details={
           <ReceiptSummary
@@ -2021,7 +2045,7 @@ function TreatmentFeeGateBanner({
         <WithdrawTransferDialog
           open={withdrawOpen}
           onOpenChange={setWithdrawOpen}
-          description={t('transfers.withdrawDialog.descFee')}
+          description={subjectLabelText(feeWithdrawDescription(order), t)}
           pending={withdraw.isPending}
           onConfirm={() =>
             withdraw.mutate(order.id, { onSettled: () => setWithdrawOpen(false) })

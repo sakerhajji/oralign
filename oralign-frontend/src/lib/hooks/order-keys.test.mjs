@@ -6,7 +6,7 @@
 // depends on, so a new order payload never shows a stale figure.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SUPPLEMENTAL_ORDERS_KEY, feeVersion, orderKeys } from './order-keys.ts';
+import { SUPPLEMENTAL_ORDERS_KEY, chargeVersionMoved, feeVersion, orderKeys } from './order-keys.ts';
 
 const ORDER = {
   status: 'submitted',
@@ -72,5 +72,25 @@ describe('feeVersion', () => {
   it('reads a missing column like an empty one', () => {
     assert.equal(feeVersion({}), feeVersion({ status: undefined, supplementalCharge: null }));
     assert.equal(feeVersion({ supplementalCharge: { status: 'needs_amount', ht: null } }), '||||needs_amount|');
+  });
+});
+
+describe('chargeVersionMoved', () => {
+  const ref = (order, id = 'child-1') => ({ id, version: feeVersion(order) });
+  const NEEDS_AMOUNT = { ...ORDER, treatmentFeePaymentStatus: 'pending', treatmentFeeDeclaredAt: null, supplementalCharge: { status: 'needs_amount', ht: null } };
+
+  it('sees an admin refusing the transfer, or setting the price, from another screen', () => {
+    // awaiting → refused: the payment status moves.
+    const refused = { ...ORDER, treatmentFeePaymentStatus: 'rejected', supplementalCharge: { status: 'refused', ht: 120 } };
+    assert.equal(chargeVersionMoved(ref(ORDER), ref(refused)), true);
+    // needs_amount → payable at 120 HT.
+    const payable = { ...NEEDS_AMOUNT, supplementalCharge: { status: 'payable', ht: 120 } };
+    assert.equal(chargeVersionMoved(ref(NEEDS_AMOUNT), ref(payable)), true);
+  });
+
+  it('stays quiet on the first sight, an unchanged poll, or another order', () => {
+    assert.equal(chargeVersionMoved(null, ref(ORDER)), false);
+    assert.equal(chargeVersionMoved(ref(ORDER), ref({ ...ORDER, orderCode: 'X-2' })), false);
+    assert.equal(chargeVersionMoved(ref(ORDER, 'child-1'), ref(NEEDS_AMOUNT, 'child-2')), false);
   });
 });

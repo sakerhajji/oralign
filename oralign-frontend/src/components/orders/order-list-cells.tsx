@@ -9,6 +9,7 @@ import {
   AvatarImage,
 } from '@/components/ui/avatar';
 import { useT } from '@/lib/i18n/lang-context';
+import { actionablePlanStatus } from '@/lib/orders/closed-request';
 import {
   DentalOrder,
   TreatmentPlanStatus,
@@ -108,7 +109,9 @@ export function OrderReviewBadge({
   showEmpty?: boolean;
 }) {
   const { t } = useT();
-  const status = order.latestPlanStatus;
+  // A closed supplemental request shows no review badge: its plan is
+  // frozen, so « En attente de votre validation » could never clear.
+  const status = actionablePlanStatus(order);
   if (!status) {
     return showEmpty ? (
       <span className="text-xs text-muted-foreground">—</span>

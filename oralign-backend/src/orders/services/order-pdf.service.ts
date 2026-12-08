@@ -55,6 +55,10 @@ const SHEET_L10N = {
     yes: 'Oui',
     no: 'Non',
     cbctSupplement: 'Oui — supplément',
+    // The CBCT supplement's basis (D14): HT on a charge still to pay,
+    // TTC on a legacy settlement.
+    cbctBasisHt: '(HT)',
+    cbctBasisTtc: '(TTC)',
     cbctGift: 'Oui — offert (cadeau de bienvenue)',
     sectionOdontogram: 'Odontogramme',
     sectionClinical: 'Données cliniques',
@@ -117,6 +121,9 @@ const SHEET_L10N = {
     yes: 'Yes',
     no: 'No',
     cbctSupplement: 'Yes — supplement',
+    // As the English devis and invoices (quotation-i18n, invoice-i18n).
+    cbctBasisHt: '(excl. TVA)',
+    cbctBasisTtc: '(incl. TVA)',
     cbctGift: 'Yes — waived (welcome gift)',
     sectionOdontogram: 'Dental chart',
     sectionClinical: 'Clinical data',
@@ -696,8 +703,11 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
 
     // The welcome gift waived the supplement: say so instead
     // of printing a price nobody pays. The supplement is HT (TVA added
-    // at payment), TTC on a legacy settlement (cbctBasis, D14).
-    const cbctBasis = dto.cbctBasis ? ` (${dto.cbctBasis.toUpperCase()})` : '';
+    // at payment), TTC on a legacy settlement (cbctBasis, D14), in the
+    // sheet's language.
+    const cbctBasis = dto.cbctBasis
+      ? ` ${dto.cbctBasis === 'ttc' ? L.cbctBasisTtc : L.cbctBasisHt}`
+      : '';
     const cbctLine = dto.useCbctWithScans
       ? dto.cbctFeeAmount && dto.cbctFeeAmount > 0
         ? dto.welcomeGift

@@ -17,7 +17,6 @@ import { feeFacts } from '../../orders/services/treatment-fee-transfer';
 import {
   chargeStatusOf,
   hasLiveQuote,
-  isAbandonedStatus,
 } from '../../orders/supplemental/supplemental-charge.rules';
 import { treatmentFeeSettled } from '../../payments/services/payment-rules';
 import { PACK_DISPLAY_ORDER } from '../../packs/pack-order';
@@ -122,9 +121,12 @@ export interface ChildChargeEntry<R extends ChildChargeRow = ChildChargeRow> {
 /**
  * What the doctor's paid supplemental requests add to the money cards
  * (REMAINDER-SPEC D.2 task 9) AND to the popups behind them: the one rule
- * both read, so a card and its popup cannot drift. Abandoned children
- * (canceled, cancelled, rejected) never count, and a child still billed
- * through its quote is already in the quote figures:
+ * both read, so a card and its popup cannot drift. An abandoned child
+ * (canceled, cancelled, rejected) never adds an outstanding amount, but
+ * money it already received stays collected (chargeStatusOf: money
+ * received wins; no refund in this release), as the admin dashboard, the
+ * payments desk and the FACTURE count it. A child still billed through its
+ * quote is already in the quote figures:
  *   outstanding  the TTC (HT price + TVA at the live rate) of a charge set
  *                and still to pay (payable, or a refused transfer); stamp
  *                and retenue are the payment's, not the debt's;
@@ -138,7 +140,7 @@ export function childChargeEntries<R extends ChildChargeRow>(
 ): ChildChargeEntry<R>[] {
   const entries: ChildChargeEntry<R>[] = [];
   for (const row of rows) {
-    if (isAbandonedStatus(row.status)) continue;
+    // chargeStatusOf already gives an abandoned child no outstanding.
     const status = chargeStatusOf(
       row,
       feeFacts(row),

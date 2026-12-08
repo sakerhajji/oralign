@@ -441,8 +441,11 @@ export class InvoiceAutoService {
     const language: InvoiceLanguage = AUTOMATIC_INVOICE_LANGUAGE;
     const labels = getInvoiceLabels(language);
 
-    // Two TTC lines when the order carried a CBCT supplement, so the
-    // practitioner sees what the supplement cost; one line otherwise. The
+    // Two TTC lines when the order carried a CBCT supplement next to a
+    // fee, so the practitioner sees what the supplement cost; one line
+    // otherwise, named after what it is: the fee (or the child's charge)
+    // without a CBCT, the CBCT supplement when it is the whole due (a fee
+    // of 0, the CBCT-only charge getDue lists as one 'cbct' line). The
     // rate and the CBCT share come from the fee's TVA snapshot (each line
     // splits back to its exact HT), or, on a legacy fee, from the live
     // rate and the stored TTC supplement (feeInvoiceSplit).
@@ -451,13 +454,14 @@ export class InvoiceAutoService {
       settings.defaultTvaRate,
     );
     const mainLabel = feeLineLabel(order, labels.treatmentFee, language);
-    const lineInputs =
-      cbct.greaterThan(0) && cbct.lessThan(due)
+    const lineInputs = !cbct.greaterThan(0)
+      ? [{ description: mainLabel, ttc: due }]
+      : cbct.lessThan(due)
         ? [
             { description: mainLabel, ttc: due.minus(cbct) },
             { description: labels.cbctSupplement, ttc: cbct },
           ]
-        : [{ description: mainLabel, ttc: due }];
+        : [{ description: labels.cbctSupplement, ttc: due }];
     const totals = inclusiveInvoiceTotals(
       lineInputs.map((l) => ({ quantity: 1, unitPriceTtc: l.ttc })),
       tvaRate,

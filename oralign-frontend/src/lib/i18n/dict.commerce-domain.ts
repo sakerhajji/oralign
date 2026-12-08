@@ -1096,6 +1096,11 @@ export const commerceDomainDict = {
           en: 'Pay online on the secure ClicToPay page. The fee is marked paid as soon as the payment succeeds, and your invoice is e-mailed to you.',
           fr: 'Payez en ligne sur la page sécurisée ClicToPay. Les honoraires sont marqués payés dès la réussite du paiement, et votre facture vous est envoyée par e-mail.',
         } as T,
+        // On a paid supplemental request (a child order): no « honoraires ».
+        descriptionSupplemental: {
+          en: 'Pay online on the secure ClicToPay page. The request is marked paid as soon as the payment succeeds, and your invoice is e-mailed to you.',
+          fr: 'Payez en ligne sur la page sécurisée ClicToPay. La demande est marquée payée dès la réussite du paiement, et votre facture vous est envoyée par e-mail.',
+        } as T,
       },
       cash: {
         label: { en: 'Cash (admin)', fr: 'Espèces (admin)' } as T,
@@ -1103,12 +1108,20 @@ export const commerceDomainDict = {
           en: 'Recorded in-clinic by an admin. Stamps the fee as paid right away.',
           fr: 'Enregistré au cabinet par un administrateur. Marque immédiatement les honoraires comme payés.',
         } as T,
+        descriptionSupplemental: {
+          en: 'Recorded in-clinic by an admin. Stamps the request as paid right away.',
+          fr: 'Enregistré au cabinet par un administrateur. Marque immédiatement la demande comme payée.',
+        } as T,
       },
       cheque: {
         label: { en: 'Cheque (admin)', fr: 'Chèque (admin)' } as T,
         description: {
           en: 'A cheque received by the practice, recorded by an admin. Stamps the fee as paid right away.',
           fr: 'Chèque reçu au cabinet, enregistré par un administrateur. Marque immédiatement les honoraires comme payés.',
+        } as T,
+        descriptionSupplemental: {
+          en: 'A cheque received by the practice, recorded by an admin. Stamps the request as paid right away.',
+          fr: 'Chèque reçu au cabinet, enregistré par un administrateur. Marque immédiatement la demande comme payée.',
         } as T,
       },
     },
@@ -1841,9 +1854,11 @@ export const commerceDomainDict = {
         fr: 'Les prix sont HT : la TVA s’ajoute à chaque paiement (ex. {ht} HT → {ttc} TTC à {rate} %), puis le droit de timbre.',
       } as T,
       tariffsTitle: { en: 'Tariffs (excl. VAT)', fr: 'Tarifs (HT)' } as T,
+      // The fee is priced live until paid or declared (orderChargeDue);
+      // the CBCT is snapshotted on the order, a request keeps its price.
       tariffsBody: {
-        en: 'The treatment fee, the CBCT supplement and the grille 2026 extras shown to practitioners. New values apply to future cases only.',
-        fr: 'Les honoraires, le supplément CBCT et les suppléments de la grille 2026 affichés aux praticiens. Les nouvelles valeurs ne concernent que les cas futurs.',
+        en: 'The treatment fee, the CBCT supplement and the grille 2026 extras shown to practitioners. A new treatment fee applies to every case not yet paid or declared; the CBCT supplement and the grille extras apply to future cases only.',
+        fr: 'Les honoraires, le supplément CBCT et les suppléments de la grille 2026 affichés aux praticiens. Les nouveaux honoraires s’appliquent à tous les dossiers pas encore réglés ni déclarés ; le supplément CBCT et les suppléments de la grille ne concernent que les cas futurs.',
       } as T,
       treatmentFeeLabel: {
         en: 'Treatment fee, excl. VAT ({currency})',

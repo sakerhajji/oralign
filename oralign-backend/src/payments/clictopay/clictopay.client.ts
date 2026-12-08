@@ -11,6 +11,17 @@ import {
 
 type JsonObject = Record<string, unknown>;
 
+/**
+ * register.do's sessionTimeoutSecs: the local session TTL in whole
+ * seconds, at least 60 (a misconfigured tiny TTL must not make every
+ * hosted page dead on arrival).
+ */
+export function sessionTimeoutSecs(
+  ttlMs: number = env.clicToPay.sessionTtlMs,
+): number {
+  return Math.max(60, Math.floor(ttlMs / 1000));
+}
+
 @Injectable()
 export class ClicToPayClient {
   private readonly logger = new Logger(ClicToPayClient.name);
@@ -57,6 +68,13 @@ export class ClicToPayClient {
     // the only one they serve. Browsers still running an older bundle keep asking
     // for MOBILE, so the choice is pinned here, at the provider boundary.
     if (input.pageView) body.set('pageView', 'DESKTOP');
+    // The gateway's own order lifetime, set to our local deadline
+    // (CLICTOPAY_SESSION_TTL_MS; its default is ~20 min). Registered
+    // before expiresAt is stamped, the gateway closes first: an attempt
+    // retired locally can no longer be paid on a still-open hosted page,
+    // which used to settle late (a double charge when a replacement had
+    // paid meanwhile, or an old amount after a re-pricing).
+    body.set('sessionTimeoutSecs', String(sessionTimeoutSecs()));
 
     // Registration is intentionally never retried: the first request may
     // have reached ClicToPay even if its response was lost. Retrying could
@@ -132,7 +150,10 @@ export class ClicToPayClient {
     let lastError: unknown;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), env.clicToPay.timeoutMs);
+      const timeout = setTimeout(
+        () => controller.abort(),
+        env.clicToPay.timeoutMs,
+      );
       try {
         const response = await fetch(this.endpoint(path), {
           method: 'POST',
@@ -174,7 +195,9 @@ export class ClicToPayClient {
         clearTimeout(timeout);
       }
     }
-    this.logger.warn(`ClicToPay ${path} request ended without a definitive response.`);
+    this.logger.warn(
+      `ClicToPay ${path} request ended without a definitive response.`,
+    );
     throw new ClicToPayError(
       'ambiguous',
       'PAYMENT_PROVIDER_UNREACHABLE',
@@ -190,7 +213,11 @@ export class ClicToPayClient {
    * integration should be able to prove after the fact what it sent and
    * what came back. `userName` / `password` never leave this class.
    */
-  private logExchange(path: string, request: URLSearchParams, response: unknown): void {
+  private logExchange(
+    path: string,
+    request: URLSearchParams,
+    response: unknown,
+  ): void {
     const safeRequest = new URLSearchParams(request);
     safeRequest.delete('userName');
     safeRequest.delete('password');
@@ -234,7 +261,8 @@ export class ClicToPayClient {
 
   private stringField(data: JsonObject, key: string): string | undefined {
     const value = data[key];
-    if (typeof value !== 'string' && typeof value !== 'number') return undefined;
+    if (typeof value !== 'string' && typeof value !== 'number')
+      return undefined;
     const normalised = String(value).trim();
     return normalised || undefined;
   }
@@ -244,8 +272,12 @@ export class ClicToPayClient {
     return typeof value === 'number' ? value : Number(value);
   }
 
-  private optionalNumberField(data: JsonObject, key: string): number | undefined {
-    if (data[key] === undefined || data[key] === null || data[key] === '') return undefined;
+  private optionalNumberField(
+    data: JsonObject,
+    key: string,
+  ): number | undefined {
+    if (data[key] === undefined || data[key] === null || data[key] === '')
+      return undefined;
     const value = this.numberField(data, key);
     return Number.isFinite(value) ? value : undefined;
   }

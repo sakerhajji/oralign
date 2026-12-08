@@ -595,11 +595,12 @@ describe('PaymentsService.declareBankTransfer (spec §1)', () => {
       expect(tx.payment.create).toHaveBeenCalledTimes(1);
     });
 
-    it('the stamp changed since the page was loaded: 409 PAYMENT_CHARGE_CHANGED, nothing written, the receipt unlinked', async () => {
-      const { service, tx, audits, order, events, settings } = setup({
-        payments: [],
-        orderStatus: OrderStatus.payment_pending,
-      });
+    it('the stamp changed since the page was loaded: 409 PAYMENT_CHARGE_CHANGED before the quote is accepted, nothing written, no receipt written', async () => {
+      const { service, tx, audits, order, events, settings, quotations } =
+        setup({
+          payments: [],
+          orderStatus: OrderStatus.payment_pending,
+        });
       settings.stampDuty = d('2');
       const error = await rejection(
         service.declareBankTransfer({
@@ -611,10 +612,31 @@ describe('PaymentsService.declareBankTransfer (spec §1)', () => {
       );
       expect(error.statusCode).toBe(409);
       expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+      expect(quotations.approveOnFirstPayment).not.toHaveBeenCalled();
+      expect(written).not.toHaveBeenCalled();
       expect(tx.payment.create).not.toHaveBeenCalled();
       expect(audits).toHaveLength(0);
       expect(order.status).toBe(OrderStatus.payment_pending);
       expect(events.emit).not.toHaveBeenCalled();
+    });
+
+    it('changed between that first check and the installment lock: the locked check refuses, the receipt unlinked', async () => {
+      const { service, tx, audits, settings } = setup({ payments: [] });
+      tx.$queryRaw.mockImplementationOnce(() => {
+        settings.stampDuty = d('2');
+        return Promise.resolve([]);
+      });
+      const error = await rejection(
+        service.declareBankTransfer({
+          installmentId: 'i-1',
+          caller: doctor,
+          receipt,
+          expectedCash: 1001,
+        }),
+      );
+      expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+      expect(tx.payment.create).not.toHaveBeenCalled();
+      expect(audits).toHaveLength(0);
       expect(removed).toHaveBeenCalledWith(NEW_PROOF);
     });
 
@@ -629,8 +651,8 @@ describe('PaymentsService.declareBankTransfer (spec §1)', () => {
       expect(tx.payment.create).toHaveBeenCalledTimes(1);
     });
 
-    it('a receipt replacement (a declaration still awaiting) is not checked', async () => {
-      const { service, rows } = setup();
+    it('a receipt replacement (a declaration still awaiting) is not checked, neither before the quote is accepted nor under the lock', async () => {
+      const { service, rows, quotations } = setup();
       const payment = await service.declareBankTransfer({
         installmentId: 'i-1',
         caller: doctor,
@@ -639,6 +661,10 @@ describe('PaymentsService.declareBankTransfer (spec §1)', () => {
       });
       expect(rows.get('p-1')!.status).toBe(PaymentRecordStatus.cancelled);
       expect(payment.status).toBe(PaymentRecordStatus.awaiting_confirmation);
+      expect(quotations.approveOnFirstPayment).toHaveBeenCalledWith(
+        'q-1',
+        doctor,
+      );
     });
   });
 
@@ -809,6 +835,94 @@ describe('PaymentsService.declareBankTransfer (spec §1)', () => {
         'q-1',
         doctor,
       );
+    });
+
+    // The quote re-priced (HT switch sweep, an admin edit), the stamp or
+    // the retenue changed while the page was open: accepting the quote
+    // first would leave it approved, at a price never seen, with no
+    // payment behind it (and the doctor could no longer refuse it).
+    it('a declaration whose expectedCash is no longer the cash: 409 PAYMENT_CHARGE_CHANGED, the quote left as it was, no receipt written', async () => {
+      const { service, quotations, settings, tx } = setup({ payments: [] });
+      settings.stampDuty = d('2');
+      const error = await rejection(
+        service.declareBankTransfer({
+          installmentId: 'i-1',
+          caller: doctor,
+          receipt,
+          expectedCash: 1001,
+        }),
+      );
+      expect(error.statusCode).toBe(409);
+      expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+      expect(quotations.approveOnFirstPayment).not.toHaveBeenCalled();
+      expect(written).not.toHaveBeenCalled();
+      expect(tx.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('a declaration whose expectedCash matches (retenue ticked) goes through and the quote is accepted', async () => {
+      const { service, quotations } = setup({ payments: [] });
+      // 1 000 + 1 stamp - 10 retenue.
+      const payment = await service.declareBankTransfer({
+        installmentId: 'i-1',
+        caller: doctor,
+        receipt,
+        applyWithholding: true,
+        expectedCash: 991,
+      });
+      expect(payment.status).toBe(PaymentRecordStatus.awaiting_confirmation);
+      expect(quotations.approveOnFirstPayment).toHaveBeenCalledWith(
+        'q-1',
+        doctor,
+      );
+    });
+
+    it('recordCash with an expectedCash that is no longer the cash: 409 before accepting the quote', async () => {
+      const { service, quotations, settings, tx } = setup({ payments: [] });
+      settings.withholdingRate = d('2');
+      const error = await rejection(
+        service.recordCash({
+          installmentId: 'i-1',
+          caller: admin,
+          applyWithholding: true,
+          // 1 000 + 1 stamp - 10 retenue at the 1 % the page showed.
+          expectedCash: 991,
+        }),
+      );
+      expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+      expect(quotations.approveOnFirstPayment).not.toHaveBeenCalled();
+      expect(tx.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('recordBankTransfer with an expectedCash that is no longer the cash: 409 before accepting the quote, no receipt written', async () => {
+      const { service, quotations, settings, tx } = setup({ payments: [] });
+      settings.stampDuty = d('0.5');
+      const error = await rejection(
+        service.recordBankTransfer({
+          installmentId: 'i-1',
+          caller: admin,
+          receipt,
+          expectedCash: 1001,
+        }),
+      );
+      expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+      expect(quotations.approveOnFirstPayment).not.toHaveBeenCalled();
+      expect(written).not.toHaveBeenCalled();
+      expect(tx.payment.create).not.toHaveBeenCalled();
+    });
+
+    it('recordBankTransfer over a declaration still awaiting is cash-checked too (only a declaration replacement is exempt)', async () => {
+      const { service, quotations, settings } = setup();
+      settings.stampDuty = d('2');
+      const error = await rejection(
+        service.recordBankTransfer({
+          installmentId: 'i-1',
+          caller: admin,
+          receipt,
+          expectedCash: 1001,
+        }),
+      );
+      expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+      expect(quotations.approveOnFirstPayment).not.toHaveBeenCalled();
     });
 
     it('recordCash refuses an ineligible retenue before accepting the quote', async () => {

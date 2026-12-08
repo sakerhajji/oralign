@@ -44,6 +44,12 @@ export const settingsDeskDomainDict = {
         en: 'Enter an amount of 0 or more (up to 3 decimals).',
         fr: 'Saisissez un montant supérieur ou égal à 0 (3 décimales au plus).',
       } as T,
+      // The tariffs and the stamp: the backend caps them at MAX_PRICE_HT
+      // ({max} = 1 000 000, lib/billing/billing-settings-rules.ts).
+      invalidPrice: {
+        en: 'Enter an amount from 0 to {max} (up to 3 decimals).',
+        fr: 'Saisissez un montant de 0 à {max} (3 décimales au plus).',
+      } as T,
       invalidRate: {
         en: 'Enter a rate between 0 and 100.',
         fr: 'Saisissez un taux compris entre 0 et 100.',

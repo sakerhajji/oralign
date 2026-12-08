@@ -20,6 +20,7 @@ import { OutstandingBalanceDialog } from './outstanding-balance-dialog';
 import { PaidOrdersDialog } from './paid-orders-dialog';
 import { WelcomeGiftBanner } from '@/components/welcome-gift/welcome-gift-banner';
 import { DormantAccountBanner } from './dormant-account-banner';
+import { outstandingFooter, paidFooter } from './money-kpi-footers';
 import { useDashboardSocket, useDoctorDashboardKpis } from '@/lib/hooks';
 import { useCanOrder } from '@/lib/hooks/use-can-order';
 import { useT } from '@/lib/i18n/lang-context';
@@ -75,6 +76,17 @@ export function DoctorDashboard() {
   // its own mirrored dialog with an emerald "money collected" story.
   const [outstandingOpen, setOutstandingOpen] = useState(false);
   const [paidOpen, setPaidOpen] = useState(false);
+
+  // The money amounts include supplemental charges, the counts only
+  // cases: the footers never contradict them (money-kpi-footers.ts).
+  const outstandingFoot = outstandingFooter({
+    unpaidDebt: d?.revenue.unpaidDebt ?? 0,
+    unpaidCases: d?.orders.unpaid ?? 0,
+  });
+  const paidFoot = paidFooter({
+    collected: d?.revenue.collected ?? 0,
+    paidCases: d?.orders.paid ?? 0,
+  });
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-4 lg:p-6">
@@ -216,12 +228,15 @@ export function DoctorDashboard() {
               : undefined
           }
           onClick={() => setOutstandingOpen(true)}
+          // A charge owed alone has no case to count: no « 0 impayée(s) ».
           footerLabel={
-            (d?.revenue.unpaidDebt ?? 0) > 0
-              ? t('dashboard.kpi.outstandingClickForDetails', {
-                  count: N(d?.orders.unpaid ?? 0),
-                })
-              : t('dashboard.kpi.outstandingAllClear')
+            outstandingFoot === 'all_clear'
+              ? t('dashboard.kpi.outstandingAllClear')
+              : outstandingFoot === 'count'
+                ? t('dashboard.kpi.outstandingClickForDetails', {
+                    count: N(d?.orders.unpaid ?? 0),
+                  })
+                : t('dashboard.kpi.unpaidOrdersHint')
           }
           loading={loading}
         />
@@ -231,8 +246,10 @@ export function DoctorDashboard() {
           icon={CircleDollarSignIcon}
           tone="emerald"
           onClick={() => setPaidOpen(true)}
+          // What was collected, a paid supplemental charge included, even
+          // with no paid case (the popup lists it).
           footerLabel={
-            (d?.orders.paid ?? 0) > 0
+            paidFoot === 'collected'
               ? t('dashboard.kpi.paidOrdersCollected', {
                   amount: TND(d?.revenue.collected ?? 0),
                 })

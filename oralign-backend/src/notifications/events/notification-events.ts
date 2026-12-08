@@ -122,6 +122,15 @@ export const NotificationEvents = {
    */
   TreatmentFeePaid: 'treatmentFee.paid',
   /**
+   * A card payment settled at the gateway for a fee or an installment that
+   * another payment had already paid (an attempt expired locally, then
+   * paid late on the still-open hosted page): the money is taken, nothing
+   * is settled twice, the Payment row carries providerErrorCode
+   * DUPLICATE_CHARGE. Admins: in-app system_message asking for a refund
+   * (no e-mail). Payload: DuplicateChargeEvent.
+   */
+  DuplicateCharge: 'payment.duplicateCharge',
+  /**
    * Admin confirmed a previously-declared bank transfer for the
    * treatment fee. Notifies the doctor that the treatment plan can
    * now be prepared.
@@ -362,6 +371,37 @@ export interface PaymentEvent {
    * Payment event is installmentSubjectKey(paymentId).
    */
   rejectionReason?: string | null;
+}
+
+/**
+ * DuplicateCharge: a card payment taken for a target already paid. No
+ * subject key: it is not a desk item, only a bell for the admin to refund
+ * the practitioner.
+ */
+export interface DuplicateChargeEvent {
+  paymentId: string;
+  orderId: string;
+  orderCode?: string | null;
+  doctorId: string;
+  doctorName?: string | null;
+  patientName?: string | null;
+  /** The cash taken, Decimal-as-string. */
+  amount: string;
+  currency: string;
+  purpose: 'installment' | 'treatment_fee';
+  /** The installment number on an installment, else null. */
+  installmentNumber: number | null;
+  /**
+   * treatment_fee only: the order's kind. A paid supplemental child is
+   * charged on the fee rails too, and its bell names the charge by kind
+   * (« Remplacement d'aligneurs — ORD-12-S1 »), never « les honoraires de
+   * traitement ». Absent on an installment and on legacy emitters, read
+   * as initial.
+   */
+  orderType?: OrderType;
+  /** A child's initial case (id and code); null / absent on an initial. */
+  parentOrderId?: string | null;
+  parentOrderCode?: string | null;
 }
 
 /**

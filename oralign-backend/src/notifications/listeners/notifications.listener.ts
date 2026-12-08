@@ -14,6 +14,7 @@ import {
   BatchEvent,
   BatchUnlockedEvent,
   DentistOnboardingCompletedEvent,
+  DuplicateChargeEvent,
   NotificationEvents,
   OrderEvent,
   OrderStatusChangedEvent,
@@ -159,9 +160,11 @@ function patientTag(payload: { patientName?: string | null }): string {
 }
 
 /** The child fields a fee bell's metadata carries (absent on an initial). */
-function childChargeMetadata(
-  payload: TreatmentFeeEvent,
-): Record<string, string | null> {
+function childChargeMetadata(payload: {
+  orderType?: OrderType;
+  parentOrderId?: string | null;
+  parentOrderCode?: string | null;
+}): Record<string, string | null> {
   return payload.orderType && payload.orderType !== OrderType.initial
     ? {
         orderType: payload.orderType,
@@ -1284,6 +1287,66 @@ export class NotificationsListener {
           currency: payload.currency,
           method: payload.method,
           ...childChargeMetadata(payload),
+        },
+      });
+    });
+  }
+
+  /**
+   * A card payment taken for a fee or an installment another payment had
+   * already paid (the row is flagged DUPLICATE_CHARGE): every admin is
+   * asked to refund the practitioner. No refund flow exists in this
+   * release, so the bell is the only trace outside the payment list.
+   */
+  @OnEvent(NotificationEvents.DuplicateCharge, { async: true })
+  async onDuplicateCharge(payload: DuplicateChargeEvent): Promise<void> {
+    await this.safe('payment.duplicateCharge', async () => {
+      const byline = adminByline(payload);
+      const money = `${payload.amount} ${payload.currency}`;
+      const number = payload.installmentNumber ?? '';
+      // A paid supplemental child is charged on the fee rails too: named
+      // by kind and code, as the other fee bells do (D19).
+      const charge =
+        payload.purpose === 'treatment_fee' ? childCharge(payload) : null;
+      const what =
+        payload.purpose === 'installment'
+          ? {
+              en: `installment ${number}`.trim(),
+              fr: `l'échéance ${number}`.trim() + ', déjà réglée',
+            }
+          : charge
+            ? {
+                en: `the supplemental charge ${charge.line.en}`,
+                fr: `le supplément ${charge.line.fr}, déjà réglé`,
+              }
+            : {
+                en: 'the treatment fee',
+                fr: 'les honoraires de traitement, déjà réglés',
+              };
+      await this.notifications.broadcastToAdmins({
+        type: NotificationType.system_message,
+        title: {
+          en: 'Card payment charged twice: refund needed',
+          fr: 'Paiement par carte encaissé en double : à rembourser',
+        },
+        message: {
+          en: `${byline.en ? `${byline.en} — ` : ''}${money} was charged by card for ${what.en}, already paid by another payment. Refund the practitioner.`,
+          fr: `${byline.fr ? `${byline.fr} — ` : ''}${money} encaissés par carte pour ${what.fr} par un autre paiement. Remboursez le praticien.`,
+        },
+        link: `/dashboard/orders/${payload.orderId}`,
+        metadata: {
+          paymentId: payload.paymentId,
+          orderId: payload.orderId,
+          orderCode: payload.orderCode ?? null,
+          doctorId: payload.doctorId,
+          doctorName: payload.doctorName ?? null,
+          patientName: payload.patientName ?? null,
+          amount: payload.amount,
+          currency: payload.currency,
+          purpose: payload.purpose,
+          installmentNumber: payload.installmentNumber,
+          duplicateCharge: true,
+          ...(charge ? childChargeMetadata(payload) : {}),
         },
       });
     });

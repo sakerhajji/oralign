@@ -33,6 +33,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   type BatchUnlockedEvent,
+  type DuplicateChargeEvent,
   type NotificationEventName,
   NotificationEvents,
   type PaymentEvent,
@@ -66,6 +67,7 @@ import {
   assertExpectedCash,
   assertNoOtherPaymentInFlight,
   assertWithholdingAllowed,
+  duplicateChargeData,
   isAdminRecordedMethod,
   paymentChargeData,
   readChargeSettings,
@@ -191,6 +193,11 @@ interface Settlement {
   installmentNumber: number;
   batchUnlocked: StepBatch | null;
   skipNotify: boolean;
+  /**
+   * A card charge on an installment another payment had already paid:
+   * cancelled, flagged DUPLICATE_CHARGE, the admins told (DuplicateCharge).
+   */
+  duplicateCharge?: boolean;
 }
 
 /**
@@ -365,25 +372,60 @@ export class PaymentsService {
   /**
    * The refusals the locked transaction re-checks, raised BEFORE
    * approveOnFirstPayment accepts a `sent` quote in its own transaction
-   * (doctorApprovedAt, counted by loyalty): a retenue the rules refuse
-   * (400 WITHHOLDING_DISABLED / WITHHOLDING_BELOW_THRESHOLD) or another
-   * payment in flight on the installment (409 PAYMENT_ATTEMPT_IN_PROGRESS)
-   * must not leave the quote accepted with no payment behind it. Unlocked
-   * reads: the transaction stays the authority (resolvePaymentCharge and
+   * (status approved, doctorApprovedAt, the order to payment_pending): a
+   * retenue the rules refuse (400 WITHHOLDING_DISABLED /
+   * WITHHOLDING_BELOW_THRESHOLD), another payment in flight on the
+   * installment (409 PAYMENT_ATTEMPT_IN_PROGRESS) or an `expectedCash`
+   * that is no longer the cash about to be stored (409
+   * PAYMENT_CHARGE_CHANGED: the quote was re-priced, the stamp or the
+   * retenue changed since the page was loaded) must not leave the quote
+   * accepted, at a price the practitioner never saw, with no payment
+   * behind it. Unlocked reads: the transaction stays the authority
+   * (resolvePaymentCharge, assertExpectedCash and
    * assertNoOtherPaymentInFlight run again under the installment lock).
+   *
+   * `cash.skipWhenReplacing`: a declaration that replaces one still
+   * awaiting (the receipt replacement) is not cash-checked, as under the
+   * lock.
    */
   private async assertPaymentAcceptable(
     installment: { id: string; amount: Prisma.Decimal },
     method: PaymentMethod,
     applyWithholding: boolean | undefined,
+    cash: { expected?: number; skipWhenReplacing?: boolean } = {},
   ): Promise<void> {
     await assertNoOtherPaymentInFlight(this.prisma, installment.id, method);
+    const checksCash = cash.expected !== undefined && cash.expected !== null;
+    if (applyWithholding !== true && !checksCash) return;
+    const settings = await readChargeSettings(this.prisma);
     if (applyWithholding === true) {
-      assertWithholdingAllowed(
-        installment.amount,
-        await readChargeSettings(this.prisma),
-      );
+      assertWithholdingAllowed(installment.amount, settings);
     }
+    if (!checksCash) return;
+    if (
+      cash.skipWhenReplacing &&
+      (await this.hasAwaitingDeclaration(installment.id))
+    ) {
+      return;
+    }
+    assertExpectedCash(
+      cash.expected,
+      resolvePaymentCharge(applyWithholding, installment.amount, settings),
+    );
+  }
+
+  /** A transfer declaration still awaiting the admin on the installment. */
+  private async hasAwaitingDeclaration(
+    installmentId: string,
+  ): Promise<boolean> {
+    const awaiting = await this.prisma.payment.count({
+      where: {
+        installmentId,
+        paymentMethod: PaymentMethod.bank_transfer,
+        status: PaymentRecordStatus.awaiting_confirmation,
+      },
+    });
+    return awaiting > 0;
   }
 
   // ─── BANK_TRANSFER ─────────────────────────────────────────────
@@ -456,6 +498,7 @@ export class PaymentsService {
       row,
       PaymentMethod.bank_transfer,
       args.applyWithholding,
+      { expected: args.expectedCash, skipWhenReplacing: true },
     );
     await this.quotations.approveOnFirstPayment(row.quotationId, args.caller);
     const actorName = await lookupActorName(this.prisma, args.caller.userId);
@@ -1080,7 +1123,9 @@ export class PaymentsService {
       { adminOnly: true },
     );
     this.assertPayable(row);
-    await this.assertPaymentAcceptable(row, method, args.applyWithholding);
+    await this.assertPaymentAcceptable(row, method, args.applyWithholding, {
+      expected: args.expectedCash,
+    });
     await this.quotations.approveOnFirstPayment(row.quotationId, args.caller);
     const settled = await this.prisma.$transaction(async (tx) => {
       const installment = await this.lockPayableInstallment(tx, row.id);
@@ -1208,6 +1253,7 @@ export class PaymentsService {
       row,
       PaymentMethod.bank_transfer,
       args.applyWithholding,
+      { expected: args.expectedCash },
     );
     await this.quotations.approveOnFirstPayment(row.quotationId, args.caller);
     const actorName = await lookupActorName(this.prisma, args.caller.userId);
@@ -1486,13 +1532,33 @@ export class PaymentsService {
           INSTALLMENT_ALREADY_PAID,
         );
       }
-      // A card charge that landed anyway becomes a duplicate-paid
-      // refunded-style row; we cancel it gracefully and DON'T re-unlock.
+      // A card charge that landed anyway (an attempt expired locally,
+      // then paid late at the gateway, after another payment settled the
+      // installment): the money is taken but nothing is settled twice.
+      // The row is cancelled (never counted, never re-unlocks) and flagged
+      // DUPLICATE_CHARGE; the admins are told to refund the practitioner.
       const cancelled = await tx.payment.update({
         where: { id: payment.id },
-        data: { status: PaymentRecordStatus.cancelled },
+        data: {
+          status: PaymentRecordStatus.cancelled,
+          ...duplicateChargeData(),
+        },
       });
-      return quietly(cancelled);
+      const order = await tx.dentalOrder.findUnique({
+        where: { id: installment.quotation.orderId },
+        select: {
+          id: true,
+          doctorId: true,
+          orderCode: true,
+          doctor: { select: { fullName: true } },
+          patient: { select: { fullName: true } },
+        },
+      });
+      return {
+        ...quietly(cancelled),
+        ...(order ? { order } : {}),
+        duplicateCharge: true,
+      };
     }
 
     const now = new Date();
@@ -1649,7 +1715,25 @@ export class PaymentsService {
     installmentNumber,
     batchUnlocked,
     skipNotify,
+    duplicateCharge,
   }: Settlement): Payment {
+    if (duplicateCharge) {
+      this.logger.error(
+        `Payment ${payment.id} was charged after installment ${installmentNumber} of order ${payment.orderId} was already paid: refund the practitioner.`,
+      );
+      this.emit(NotificationEvents.DuplicateCharge, {
+        paymentId: payment.id,
+        orderId: payment.orderId,
+        orderCode: order.orderCode || null,
+        doctorId: order.doctorId,
+        doctorName: order.doctor?.fullName || null,
+        patientName: order.patient?.fullName ?? null,
+        amount: payment.amount.toString(),
+        currency: payment.currency,
+        purpose: 'installment',
+        installmentNumber,
+      } satisfies DuplicateChargeEvent);
+    }
     if (skipNotify) return payment;
     const sharedPayload: PaymentEvent = {
       paymentId: payment.id,

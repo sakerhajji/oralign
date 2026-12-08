@@ -1,5 +1,6 @@
 import {
   ArchTreatment,
+  OrderStatus,
   TreatmentPlanDocumentKind,
   TreatmentPlanStatus,
   UserRole,
@@ -45,11 +46,22 @@ const documents = [
   },
 ];
 
-function makeRenewal(rows: typeof documents) {
+/** The order as lockFee reads it under the row lock (an initial case). */
+const openOrder = {
+  status: OrderStatus.revision_requested,
+  parentOrderId: null as string | null,
+};
+
+function makeRenewal(
+  rows: typeof documents,
+  locked: { status: OrderStatus; parentOrderId: string | null } = openOrder,
+) {
   const calls: string[] = [];
   const tx = {
-    $queryRaw: jest.fn(() => {
-      calls.push('lock');
+    $queryRaw: jest.fn((sql: TemplateStringsArray) => {
+      calls.push(
+        sql.join('?').includes('"DentalOrder"') ? 'order lock' : 'plan lock',
+      );
       return Promise.resolve([]);
     }),
     treatmentPlanDocument: {
@@ -61,7 +73,10 @@ function makeRenewal(rows: typeof documents) {
     },
     treatmentPlan: { create: jest.fn().mockResolvedValue({ id: 'plan-2' }) },
     treatmentPlanIpr: { createMany: jest.fn() },
-    dentalOrder: { update: jest.fn().mockResolvedValue({}) },
+    dentalOrder: {
+      findUnique: jest.fn().mockResolvedValue(locked),
+      update: jest.fn().mockResolvedValue({}),
+    },
     treatmentMessage: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
@@ -124,15 +139,51 @@ describe('TreatmentPlanService.markReady — renewal keeps the analyses', () => 
     expect(releasePlanFile).not.toHaveBeenCalled();
   });
 
-  it('reads the analyses under the plan row lock', async () => {
+  it('reads the analyses under the plan row lock, taken after the order row', async () => {
     const { service, calls } = makeRenewal(documents);
     await service.markReady('plan-1', admin);
-    expect(calls).toEqual(['lock', 'read documents']);
+    expect(calls).toEqual(['order lock', 'plan lock', 'read documents']);
   });
 
   it('a plan without analyses renews without a document write', async () => {
     const { service, tx } = makeRenewal([]);
     await service.markReady('plan-1', admin);
     expect(tx.treatmentPlanDocument.createMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('TreatmentPlanService.markReady — no renewal on a closed request (D6)', () => {
+  it.each([OrderStatus.canceled, OrderStatus.cancelled, OrderStatus.rejected])(
+    'a %s child: 409 under the order lock, no new version, the order stays closed',
+    async (status) => {
+      const { service, tx, calls } = makeRenewal(documents, {
+        status,
+        parentOrderId: 'parent-1',
+      });
+
+      await expect(service.markReady('plan-1', admin)).rejects.toMatchObject({
+        statusCode: 409,
+        errorCode: 'SUPPLEMENTAL_CHARGE_NOT_ALLOWED',
+      });
+      expect(calls).toEqual(['order lock']);
+      expect(tx.treatmentPlan.create).not.toHaveBeenCalled();
+      expect(tx.treatmentPlanDocument.createMany).not.toHaveBeenCalled();
+      expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+      expect(tx.treatmentMessage.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('an initial case still renews (back to treatment_planning)', async () => {
+    const { service, tx } = makeRenewal([], {
+      status: OrderStatus.canceled,
+      parentOrderId: null,
+    });
+
+    await service.markReady('plan-1', admin);
+
+    expect(tx.dentalOrder.update).toHaveBeenCalledWith({
+      where: { id: 'o-1' },
+      data: { status: OrderStatus.treatment_planning },
+    });
   });
 });

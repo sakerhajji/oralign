@@ -7,6 +7,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   InvoiceStatus,
+  PaymentProvider,
   PaymentPurpose,
   PaymentRecordStatus,
   Prisma,
@@ -47,6 +48,56 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH_SIZE = 100;
 const QUOTE_UPDATED = 'quotation_updated';
+
+/**
+ * How long after it was opened a card attempt retired locally (expired)
+ * still counts as in flight: ClicToPay keeps an order payable about 20 min
+ * after register.do (past our 15-min CLICTOPAY_SESSION_TTL_MS, and an
+ * attempt registered before sessionTimeoutSecs was sent has no shorter
+ * limit), and a late payment settles at the amount it was opened with.
+ * Re-pricing the installment under it would leave the plan short of the
+ * difference. 30 min = that lifetime plus a margin; the next pass retries.
+ */
+export const LATE_CARD_SETTLE_MS = 30 * 60_000;
+
+/**
+ * The switch-day bells are resumed (sent by a later pass or boot) only once
+ * the marker's claim is older than this with no mark of them: the instance
+ * that won the claim sends them within seconds, so an older claim without
+ * the mark means it failed or died before marking them.
+ */
+export const BELLS_STALE_MS = 5 * 60_000;
+
+/** The largest delay a Node timer takes: a larger one fires after 1 ms. */
+export const MAX_TIMER_MS = 2_147_483_647;
+
+/** The run report's mark that the switch-day bells were dealt with. */
+function bellsMarked(report: Prisma.JsonValue | null | undefined): boolean {
+  return (
+    !!report &&
+    typeof report === 'object' &&
+    !Array.isArray(report) &&
+    typeof (report as Record<string, unknown>).bells === 'string'
+  );
+}
+
+/**
+ * The bells mark of a run report ({ bells, bellsAt }), carried into the
+ * closing report: once the window closes, the run still records whether
+ * the switch-day bells were sent or skipped (HT_SWITCH_BELLS_DISABLED),
+ * and when. Empty without a mark.
+ */
+export function bellMarkOf(report: Prisma.JsonValue | null | undefined): {
+  bells?: string;
+  bellsAt?: string | null;
+} {
+  if (!bellsMarked(report)) return {};
+  const stored = report as Record<string, unknown>;
+  return {
+    bells: stored.bells as string,
+    bellsAt: typeof stored.bellsAt === 'string' ? stored.bellsAt : null,
+  };
+}
 
 /** Why a quote was left legacy: a skip rule, or a plan the sweep refuses. */
 export type SweepSkip = SkipReason | 'rebalance_unexpected' | 'error';
@@ -136,7 +187,15 @@ const isInFlight = (status: PaymentRecordStatus) =>
  * At the window's end: one warning listing what is still legacy, the run
  * marked finished, the timers cleared. Off under test, with
  * HT_SWITCH_DISABLED=true, and when the switch never ran (no priceBasis
- * row in the settings history).
+ * row in the settings history). HT_SWITCH_DISABLED only DEFERS the bells:
+ * the first enabled boot within 30 days of the switch claims the marker
+ * and sends them. HT_SWITCH_BELLS_DISABLED=true runs the sweep without
+ * any bell (the switch-day ones are marked skipped, never sent later).
+ *
+ * The switch-day bells are marked in the run's report once sent (or
+ * skipped); a failure is logged and retried by a later pass or boot, never
+ * stopping the sweep. A start that fails (a database error) is retried
+ * after HT_SWITCH_RETRY_MS.
  */
 @Injectable()
 export class HtSwitchFollowupService
@@ -146,6 +205,10 @@ export class HtSwitchFollowupService
   private bootTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setInterval> | null = null;
   private running = false;
+  /** The app is shutting down: no restart is scheduled any more. */
+  private destroyed = false;
+  /** This process saw the switch-day bells sent, skipped or moot. */
+  private bellsSettled = false;
   /** The last pass's report: the reasons the closing warning lists. */
   private lastReport: SweepReport | null = null;
 
@@ -162,6 +225,16 @@ export class HtSwitchFollowupService
     return nodeEnv === 'test' || flag === 'true';
   }
 
+  /**
+   * HT_SWITCH_BELLS_DISABLED=true: the sweep runs, no bell leaves (the
+   * switch-day ones are marked skipped, the sweep's own are not sent).
+   */
+  static bellsOff(
+    flag: string | undefined = process.env.HT_SWITCH_BELLS_DISABLED,
+  ): boolean {
+    return flag === 'true';
+  }
+
   onApplicationBootstrap(): void {
     if (HtSwitchFollowupService.disabled()) return;
     const delay = numberFromEnv('HT_SWITCH_BOOT_DELAY_MS', 20_000);
@@ -173,6 +246,7 @@ export class HtSwitchFollowupService
   }
 
   onModuleDestroy(): void {
+    this.destroyed = true;
     this.stop();
   }
 
@@ -186,7 +260,9 @@ export class HtSwitchFollowupService
 
   /**
    * The first pass: the marker (and the SQL bells when this instance wins
-   * it), a sweep, then the retry timer while the window is open.
+   * it, or when an earlier claim never marked them), a sweep, then the
+   * retry timer while the window is open. A failure is logged and the
+   * whole start retried after HT_SWITCH_RETRY_MS.
    */
   async start(now: Date = new Date()): Promise<void> {
     try {
@@ -201,15 +277,77 @@ export class HtSwitchFollowupService
           INSERT INTO "DataMigrationRun" ("key") VALUES (${HT_SWITCH_FOLLOWUP_KEY})
           ON CONFLICT DO NOTHING RETURNING "key"`,
       );
-      if (claimed.length > 0) await this.bellSqlRows(now);
+      await this.ringSwitchDayBells(now, claimed.length > 0);
       if (!(await this.tick(now))) return;
-      // At least 1 s: 0 would turn the retry into a busy loop.
-      const every = numberFromEnv('HT_SWITCH_RETRY_MS', 600_000, 1_000);
-      this.retryTimer = setInterval(() => void this.tick(), every);
+      this.retryTimer = setInterval(() => void this.tick(), retryEvery());
       this.retryTimer.unref();
     } catch (error) {
       this.logger.error(
-        `HT follow-up failed to start: ${(error as Error).message}`,
+        `HT follow-up failed to start (retried later): ${(error as Error).message}`,
+      );
+      this.scheduleRestart();
+    }
+  }
+
+  /** Another start() after HT_SWITCH_RETRY_MS, unless one is pending. */
+  private scheduleRestart(): void {
+    if (this.destroyed || this.bootTimer || this.retryTimer) return;
+    this.bootTimer = setTimeout(() => {
+      this.bootTimer = null;
+      void this.start();
+    }, retryEvery());
+    this.bootTimer.unref();
+  }
+
+  /**
+   * The switch-day bells, at most once per run (at least once across a
+   * crash between the bells and their mark): on the marker's first claim
+   * (`won`), or later, by a pass or a boot, while the run's report has no
+   * mark of them and the claim is older than BELLS_STALE_MS (the instance
+   * that won it failed or died first). Marked { bells: 'sent' | 'skipped',
+   * bellsAt } in the report; HT_SWITCH_BELLS_DISABLED=true marks them
+   * skipped without sending. A failure is logged, never thrown: the sweep
+   * goes on and the next pass retries.
+   */
+  private async ringSwitchDayBells(now: Date, won: boolean): Promise<void> {
+    if (this.bellsSettled) return;
+    try {
+      const run = await this.prisma.$transaction((tx) =>
+        tx.dataMigrationRun.findUnique({
+          where: { key: HT_SWITCH_FOLLOWUP_KEY },
+          select: { startedAt: true, finishedAt: true, report: true },
+        }),
+      );
+      if (!run || run.finishedAt || bellsMarked(run.report)) {
+        this.bellsSettled = true;
+        return;
+      }
+      if (!won && now.getTime() - run.startedAt.getTime() < BELLS_STALE_MS) {
+        return;
+      }
+      const skipped = HtSwitchFollowupService.bellsOff();
+      if (skipped) {
+        this.logger.log(
+          'HT follow-up: switch-day bells skipped (HT_SWITCH_BELLS_DISABLED).',
+        );
+      } else {
+        await this.bellSqlRows(now);
+      }
+      await this.prisma.$transaction((tx) =>
+        tx.dataMigrationRun.update({
+          where: { key: HT_SWITCH_FOLLOWUP_KEY },
+          data: {
+            report: {
+              bells: skipped ? 'skipped' : 'sent',
+              bellsAt: now.toISOString(),
+            },
+          },
+        }),
+      );
+      this.bellsSettled = true;
+    } catch (error) {
+      this.logger.error(
+        `HT follow-up: the switch-day bells failed (retried on the next pass): ${(error as Error).message}`,
       );
     }
   }
@@ -225,7 +363,7 @@ export class HtSwitchFollowupService
       const run = await this.prisma.$transaction((tx) =>
         tx.dataMigrationRun.findUnique({
           where: { key: HT_SWITCH_FOLLOWUP_KEY },
-          select: { startedAt: true, finishedAt: true },
+          select: { startedAt: true, finishedAt: true, report: true },
         }),
       );
       if (!run || run.finishedAt) {
@@ -233,10 +371,11 @@ export class HtSwitchFollowupService
         return false;
       }
       if (!followupWindow(run.startedAt, now).open) {
-        await this.finish(now);
+        await this.finish(now, run.report);
         return false;
       }
-      const report = await this.sweep();
+      await this.ringSwitchDayBells(now, false);
+      const report = await this.sweep(now);
       this.lastReport = report;
       this.logger.log(`HT follow-up: ${reportLine(report)}`);
       return true;
@@ -331,9 +470,9 @@ export class HtSwitchFollowupService
   /**
    * Every legacy quote still draft, sent or approved, by batches of 100 in
    * createdAt order, one transaction each. The bells leave after each
-   * commit.
+   * commit (none under HT_SWITCH_BELLS_DISABLED=true).
    */
-  async sweep(): Promise<SweepReport> {
+  async sweep(now: Date = new Date()): Promise<SweepReport> {
     const report: SweepReport = {
       repriced: 0,
       markedHt: 0,
@@ -369,10 +508,10 @@ export class HtSwitchFollowupService
           take: BATCH_SIZE,
         });
       for (const { id } of page) {
-        const outcome = await this.sweepOne(id, rate);
+        const outcome = await this.sweepOne(id, rate, now);
         if (outcome.kind === 'repriced') {
           report.repriced += 1;
-          if (outcome.event) {
+          if (outcome.event && !HtSwitchFollowupService.bellsOff()) {
             this.events.emit(
               NotificationEvents.QuotationRepriced,
               outcome.event,
@@ -396,7 +535,11 @@ export class HtSwitchFollowupService
   }
 
   /** One quote, under lockQuoteForEdit (installments, then the quote). */
-  async sweepOne(id: string, rate: Prisma.Decimal): Promise<SweepOutcome> {
+  async sweepOne(
+    id: string,
+    rate: Prisma.Decimal,
+    now: Date = new Date(),
+  ): Promise<SweepOutcome> {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await lockQuoteForEdit(tx, id);
@@ -418,6 +561,17 @@ export class HtSwitchFollowupService
           },
           select: { status: true },
         });
+        // A card attempt expired locally that the gateway may still let
+        // the doctor pay (LATE_CARD_SETTLE_MS): in flight, retried later.
+        const lateCards = await tx.payment.count({
+          where: {
+            orderId: quote.orderId,
+            purpose: PaymentPurpose.installment,
+            provider: PaymentProvider.clictopay,
+            status: PaymentRecordStatus.expired,
+            createdAt: { gt: new Date(now.getTime() - LATE_CARD_SETTLE_MS) },
+          },
+        });
         const invoices = await tx.invoice.count({
           where: {
             orderId: quote.orderId,
@@ -438,6 +592,7 @@ export class HtSwitchFollowupService
           receivedCount: money.receivedCount,
           inFlightCount:
             money.inFlightCount +
+            lateCards +
             orderPayments.filter((p) => isInFlight(p.status)).length +
             quote.installments.filter((row) =>
               row.payments.some((p) => isInFlight(p.status)),
@@ -568,9 +723,14 @@ export class HtSwitchFollowupService
   /**
    * The window closed: what is still legacy (nothing re-priced any more),
    * with the reason the last pass gave, in one warning; the run marked
-   * finished with that list as its report; the timers cleared.
+   * finished with that list as its report, the switch-day bells mark of
+   * the `stored` report kept in it (a Json column is replaced whole); the
+   * timers cleared.
    */
-  private async finish(now: Date): Promise<void> {
+  private async finish(
+    now: Date,
+    stored: Prisma.JsonValue | null,
+  ): Promise<void> {
     const left = await this.prisma.quotation.findMany({
       where: {
         deletedAt: null,
@@ -604,7 +764,11 @@ export class HtSwitchFollowupService
           .join(', ')}.`,
       );
     }
-    const report = { closedAt: now.toISOString(), legacy };
+    const report = {
+      ...bellMarkOf(stored),
+      closedAt: now.toISOString(),
+      legacy,
+    };
     await this.prisma.$transaction((tx) =>
       tx.dataMigrationRun.update({
         where: { key: HT_SWITCH_FOLLOWUP_KEY },
@@ -629,14 +793,26 @@ export function reportLine(report: SweepReport): string {
 }
 
 /**
- * A millisecond setting: unset, blank ('' reads as 0), not a number or
- * below `min` → the fallback.
+ * A millisecond setting: unset, blank ('' reads as 0), not a number,
+ * below `min` or above `max` → the fallback. The default `max` is the
+ * largest delay a Node timer takes (MAX_TIMER_MS, about 24.8 days): a
+ * larger one fires after 1 ms, which would turn the retry into a busy loop.
  */
-export function numberFromEnv(name: string, fallback: number, min = 0): number {
+export function numberFromEnv(
+  name: string,
+  fallback: number,
+  min = 0,
+  max = MAX_TIMER_MS,
+): number {
   const text = process.env[name]?.trim();
   if (!text) return fallback;
   const raw = Number(text);
-  return Number.isFinite(raw) && raw >= min ? raw : fallback;
+  return Number.isFinite(raw) && raw >= min && raw <= max ? raw : fallback;
+}
+
+/** The retry interval: at least 1 s (0 would be a busy loop). */
+function retryEvery(): number {
+  return numberFromEnv('HT_SWITCH_RETRY_MS', 600_000, 1_000);
 }
 
 function jsonObject(value: unknown): Record<string, unknown> {

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   InstallmentStatus,
+  OrderType,
   Payment,
   PaymentMethod,
   PaymentProvider,
@@ -26,11 +27,17 @@ import {
   NotificationEvents,
   type TreatmentFeeEvent,
 } from '../../notifications/events/notification-events';
-import { assertTreatmentFeeApplies } from '../../orders/order-kind';
+import { writeOrderAudit } from '../../common/audit/order-audit-entry';
+import { assertOrderChargeApplies } from '../../orders/order-kind';
 import {
   isAwaitingFee,
   SETTLED_IN_PERSON_FEE_DATA,
 } from '../../orders/services/treatment-fee-transfer';
+import {
+  CHARGE_PAID_REASON,
+  chargeSettledStatusPatch,
+  SUPPLEMENTAL_CHARGE_ERROR,
+} from '../../orders/supplemental/supplemental-charge.rules';
 import { PrismaService } from '../../prisma/prisma.service';
 import { QuotationService } from '../../quotations/services/quotation.service';
 import { ClicToPayClient } from '../clictopay/clictopay.client';
@@ -43,6 +50,7 @@ import {
   expectedCharge,
   PAYMENT_ATTEMPT_IN_PROGRESS,
   PAYMENT_CHARGE_CHANGED,
+  PAYMENT_CHARGE_CHANGED_MESSAGE,
   paymentChargeData,
   paymentGross,
   paymentSettled,
@@ -51,9 +59,13 @@ import {
   resolvePaymentCharge,
   toRate,
   TRANSFER_IN_FLIGHT_MESSAGE,
-  treatmentFeeDue,
   WITHHOLDING_CHOICE_CONFLICT,
 } from './payment-rules';
+import {
+  orderChargeDue,
+  orderSnapshotOfPayment,
+  paymentSnapshot,
+} from './order-charge';
 import { PaymentsService } from './payments.service';
 
 const LIVE_STATUSES: PaymentRecordStatus[] = [
@@ -79,20 +91,18 @@ const RECONCILIATION_CALLER: Caller = {
 const WITHHOLDING_CHOICE_CONFLICT_MESSAGE =
   "Un paiement par carte est déjà ouvert pour ce montant avec un autre choix de retenue à la source. Terminez ce paiement, ou attendez son expiration (une quinzaine de minutes), avant d'en lancer un nouveau.";
 
-/**
- * A live attempt opened before the price, the TVA, the stamp or the
- * retenue rate changed charges another figure than the one shown now:
- * handing it back would charge what the practitioner was not shown.
- */
-const PAYMENT_CHARGE_CHANGED_MESSAGE =
-  'Le montant à payer a changé. Rechargez la page.';
-
 export interface HostedPaymentSession {
   paymentId: string;
   orderId: string;
   quotationId: string | null;
   installmentId: string | null;
   purpose: PaymentPurpose;
+  /**
+   * The kind of the order a treatment_fee attempt pays (initial: the
+   * treatment fee; another kind: a supplemental request's charge). null
+   * on an installment.
+   */
+  orderType: OrderType | null;
   status: PaymentRecordStatus;
   providerStatus: number | null;
   /**
@@ -490,21 +500,21 @@ export class ClicToPayPaymentsService {
     }
     const order = await this.prisma.dentalOrder.findUnique({
       where: { id: dto.orderId },
-      select: { cbctFeeAmount: true },
+      select: {
+        orderType: true,
+        cbctFeeAmount: true,
+        supplementalRequest: { select: { chargeHt: true } },
+      },
     });
     if (!order) return null;
     // The one read of the fee's settings (fee, stamp, retenue and its
     // threshold snapshot), shared with TreatmentFeeService.
     const settings = await readTreatmentFeeSettings(this.prisma);
-    return expectedCharge(
-      dto.applyWithholding,
-      treatmentFeeDue(
-        settings.defaultTreatmentFee,
-        order.cbctFeeAmount,
-        settings.defaultTvaRate,
-      ),
-      settings,
-    );
+    // The treatment fee (+ CBCT) of an initial case, a child's charge; a
+    // child without a price cannot be priced (the attempt refuses it).
+    const due = orderChargeDue(order, settings);
+    if (!due) return null;
+    return expectedCharge(dto.applyWithholding, due.due, settings);
   }
 
   private liveAttemptWhere(
@@ -688,11 +698,23 @@ export class ClicToPayPaymentsService {
       await tx.$queryRaw`SELECT id FROM "DentalOrder" WHERE id = ${dto.orderId} FOR UPDATE`;
       const order = await tx.dentalOrder.findUnique({
         where: { id: dto.orderId },
+        include: {
+          supplementalRequest: {
+            select: {
+              reviewStatus: true,
+              coverageStatus: true,
+              chargeHt: true,
+            },
+          },
+          quotation: { select: { status: true, deletedAt: true } },
+        },
       });
       if (!order || order.deletedAt)
         throw new NotFoundException('Order not found.');
       this.assertOrderAccess(order.doctorId, caller);
-      assertTreatmentFeeApplies(order);
+      // An initial case, or a supplemental child approved as chargeable,
+      // priced, not abandoned and not paid through a quote (D5).
+      assertOrderChargeApplies(order, 'pay');
       if (order.treatmentFeePaidAt) {
         throw new BadRequestException(
           'The treatment fee is already paid.',
@@ -737,11 +759,15 @@ export class ClicToPayPaymentsService {
       if (reusable) this.assertSameWithholdingChoice(reusable, dto);
 
       const settings = await readTreatmentFeeSettings(tx);
-      const due = treatmentFeeDue(
-        settings.defaultTreatmentFee,
-        order.cbctFeeAmount,
-        settings.defaultTvaRate,
-      );
+      const charged = orderChargeDue(order, settings);
+      if (!charged) {
+        // Refused by the guard above already (a child without a price).
+        throw new ConflictException(
+          'The amount of this supplemental request is not set yet.',
+          SUPPLEMENTAL_CHARGE_ERROR.NOT_SET,
+        );
+      }
+      const due = charged.due;
       if (reusable) {
         this.assertSameCharge(
           reusable,
@@ -776,6 +802,9 @@ export class ClicToPayPaymentsService {
           quotationId: null,
           installmentId: null,
           ...paymentChargeData(charge),
+          // The TVA snapshot the card is priced with, copied onto the
+          // order at settlement.
+          ...paymentSnapshot(charged),
           currency: settings.defaultCurrency ?? 'TND',
           purpose: PaymentPurpose.treatment_fee,
           provider: PaymentProvider.clictopay,
@@ -805,6 +834,7 @@ export class ClicToPayPaymentsService {
         include: {
           doctor: { select: { fullName: true } },
           patient: { select: { fullName: true } },
+          parentOrder: { select: { orderCode: true } },
         },
       });
       if (!payment || !order) throw new NotFoundException('Payment not found.');
@@ -833,6 +863,8 @@ export class ClicToPayPaymentsService {
         );
       }
       const applied = appliesWithholding(payment);
+      // A paid supplemental child moves on to fabrication (D6).
+      const statusPatch = chargeSettledStatusPatch(order);
       const updatedOrder = await tx.dentalOrder.update({
         where: { id: order.id },
         data: {
@@ -853,12 +885,25 @@ export class ClicToPayPaymentsService {
           treatmentFeeWithholdingThreshold: payment.withholdingThreshold,
           treatmentFeePaymentMethod: PaymentMethod.card,
           treatmentFeePaymentStatus: PaymentRecordStatus.success,
+          // The attempt's TVA snapshot, NULLS INCLUDED (I2): an attempt
+          // priced while prices were TTC leaves the fee legacy.
+          ...orderSnapshotOfPayment(payment),
+          ...statusPatch,
         },
         include: {
           doctor: { select: { fullName: true } },
           patient: { select: { fullName: true } },
+          parentOrder: { select: { orderCode: true } },
         },
       });
+      if (statusPatch.status && statusPatch.status !== order.status) {
+        // Settled by the gateway: no actor.
+        await writeOrderAudit(tx, order.id, null, {
+          action: 'status_changed',
+          changes: { status: { from: order.status, to: statusPatch.status } },
+          metadata: { reason: CHARGE_PAID_REASON },
+        });
+      }
       return { payment: settled, order: updatedOrder, notify: true };
     });
 
@@ -875,6 +920,9 @@ export class ClicToPayPaymentsService {
         currency: result.payment.currency,
         method: PaymentMethod.card,
         paymentId: result.payment.id,
+        orderType: result.order.orderType,
+        parentOrderId: result.order.parentOrderId ?? null,
+        parentOrderCode: result.order.parentOrder?.orderCode ?? null,
       } satisfies TreatmentFeeEvent);
     }
     return result.payment;
@@ -1015,13 +1063,25 @@ export class ClicToPayPaymentsService {
     );
   }
 
-  private toSession(payment: Payment): HostedPaymentSession {
+  /**
+   * The session as the API returns it. A treatment_fee attempt reads its
+   * order's kind (C11: the fee of an initial case or a child's charge).
+   */
+  private async toSession(payment: Payment): Promise<HostedPaymentSession> {
+    const order =
+      payment.purpose === PaymentPurpose.treatment_fee
+        ? await this.prisma.dentalOrder.findUnique({
+            where: { id: payment.orderId },
+            select: { orderType: true },
+          })
+        : null;
     return {
       paymentId: payment.id,
       orderId: payment.orderId,
       quotationId: payment.quotationId,
       installmentId: payment.installmentId,
       purpose: payment.purpose,
+      orderType: order?.orderType ?? null,
       status: payment.status,
       providerStatus: payment.providerStatus,
       amount: payment.amount.toString(),

@@ -2,6 +2,7 @@ import apiClient from './client';
 import type {
   MessageResponse,
   ReviewSupplementalOrderDto,
+  SetSupplementalChargeDto,
   SupplementalEligibility,
   SupplementalKind,
   SupplementalOrderView,
@@ -81,6 +82,25 @@ export const supplementalOrdersService = {
   ): Promise<SupplementalOrderView> => {
     const response = await apiClient.post<SupplementalOrderView>(
       `${requestPath(requestId)}/review`,
+      dto,
+    );
+    return response.data;
+  },
+
+  /**
+   * Sets or changes a paid request's HT price (admins; 403 otherwise).
+   * `requestId` is the CHILD ORDER id, as for /review. 409
+   * SUPPLEMENTAL_CHARGE_LOCKED once paid or a transfer waits,
+   * _QUOTE_EXISTS on a child paid through its quote, _NOT_ALLOWED when
+   * the request is not approved as chargeable, PAYMENT_ATTEMPT_IN_PROGRESS
+   * while a card payment is open.
+   */
+  setCharge: async (
+    requestId: string,
+    dto: SetSupplementalChargeDto,
+  ): Promise<SupplementalOrderView> => {
+    const response = await apiClient.put<SupplementalOrderView>(
+      `${requestPath(requestId)}/charge`,
       dto,
     );
     return response.data;

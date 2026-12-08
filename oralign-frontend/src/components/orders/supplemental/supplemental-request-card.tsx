@@ -16,6 +16,7 @@ import {
   type SupplementalReviewDecision,
 } from '@/lib/types';
 import { formatBusinessDay } from '@/lib/utils/business-day';
+import { ChargeBlock } from './charge-block';
 import { ConvertWarrantyDialog } from './convert-warranty-dialog';
 import { CoverageExplanation } from './coverage-explanation';
 import { ReviewDecisionDialog } from './review-decision-dialog';
@@ -26,8 +27,9 @@ import { SupplementalSummary } from './supplemental-summary';
 
 /**
  * The request on its own order page: kind, link to the initial case,
- * statuses, coverage and the doctor's complete prescription. Review and
- * conversion actions appear only when the server grants them.
+ * statuses, coverage, the price of a paid request and the doctor's
+ * complete prescription. Review, conversion and price actions appear only
+ * when the server grants them.
  */
 export function SupplementalRequestCard({ requestId }: { requestId: string }) {
   const { t, lang } = useT();
@@ -121,6 +123,10 @@ export function SupplementalRequestCard({ requestId }: { requestId: string }) {
           estimate={isCoverageEstimate(request.reviewStatus)}
           correctionNumber={request.correctionNumber}
         />
+
+        {/* A paid request's price and where its payment stands; paid from
+            the banner above the tabs, never from here. */}
+        {request.charge ? <ChargeBlock view={view} /> : null}
 
         {request.convertedReplacementOrderId && (
           <Button asChild variant="outline" className="h-11 gap-2">

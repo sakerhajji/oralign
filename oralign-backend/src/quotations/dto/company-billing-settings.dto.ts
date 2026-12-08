@@ -203,10 +203,11 @@ export class UpsertCompanyBillingSettingsDto {
     maximum: 100,
     default: 19,
     description:
-      'TVA rate (%) added on top of every HT price (packs, treatment fee, CBCT, tariffs).',
+      'TVA rate (%) added on top of every HT price (packs, treatment fee, CBCT, tariffs). Up to 3 decimals (7.5 is valid, 7.5555 is not): every charge rounds the rate to 3 places.',
   })
   @IsOptional()
   @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0)
   @Max(100)
   defaultTvaRate?: number;
@@ -388,6 +389,16 @@ export class UpsertCompanyBillingSettingsDto {
   @Max(999999999.999)
   retainersFee?: number;
 
+  // Transfer template, per tray and per arch (HT). Prefills the price an
+  // admin sets on a paid transfer-template request; 0 hides it.
+  @ApiPropertyOptional({ minimum: 0, maximum: 999999999.999, default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  @Max(999999999.999)
+  transferTemplateFee?: number;
+
   @ApiPropertyOptional({
     default: true,
     description: 'Master switch of the quarterly loyalty program.',
@@ -533,6 +544,7 @@ export class CompanyBillingSettingsResponseDto {
   @ApiProperty() refinementSingleArchFee!: number;
   @ApiProperty() replacementAlignerFee!: number;
   @ApiProperty() retainersFee!: number;
+  @ApiProperty() transferTemplateFee!: number;
   @ApiProperty() loyaltyEnabled!: boolean;
   @ApiProperty() welcomeGiftEnabled!: boolean;
   @ApiProperty() defaultCurrency!: string;

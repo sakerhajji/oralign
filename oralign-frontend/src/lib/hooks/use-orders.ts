@@ -33,9 +33,17 @@ import { invalidatePaymentViews, treatmentFeeKeys } from './payment-keys';
 import { companyBillingKeys } from './use-company-billing';
 import { welcomeGiftKeys } from './use-welcome-gift';
 import {
+  feeVersion,
+  orderKeys,
+  SUPPLEMENTAL_ORDERS_KEY,
+  type FeeVersionInput,
+} from './order-keys';
+import {
   CreateOrderDto,
   DentalOrder,
   MessageResponse,
+  ORDER_CHARGE_ERROR,
+  OrderChargeView,
   OrderFile,
   OrderFileCategory,
   OrderFilterParams,
@@ -46,27 +54,32 @@ import {
   ToothInstructionType,
   TreatmentFeeFilterParams,
   UpdateOrderDto,
+  type FeeRecordAmountSource,
 } from '@/lib/types';
+
+// The keys live in order-keys.ts (type imports only, node --test); every
+// importer of `orderKeys` from here keeps working.
+export { feeVersion, orderKeys };
 
 const ORDER_LIST_STALE_TIME = 15_000;
 const ORDER_DETAIL_STALE_TIME = 10_000;
 
 /**
- * Root of the supplemental-request queries (`supplementalOrderKeys.all`).
- * Spelled out rather than imported: that module imports `orderKeys` from
- * here, and an order status change or delete must refresh both.
- */
-const SUPPLEMENTAL_ORDERS_KEY = ['supplemental-orders'] as const;
-
-/**
  * Refusals the generic order endpoints return for a supplemental child,
- * or for a case that still has live ones. The backend words them in
- * English on purpose; their copy lives with the supplemental feature.
+ * or for a case that still has live ones, and the supplemental charge's
+ * refusals on the fee routes and overrides. The backend words them in
+ * English on purpose; their copy lives with the supplemental feature
+ * (`supplemental.errors.<code>`; the server's words while a key is missing).
  */
 const SUPPLEMENTAL_FLOW_ERROR_CODES: ReadonlySet<string> = new Set([
   'SUPPLEMENTAL_DEDICATED_FLOW',
   'SUPPLEMENTAL_ACTIVE_CHILDREN',
   'TREATMENT_FEE_INITIAL_ONLY',
+  ORDER_CHARGE_ERROR.SUPPLEMENTAL_CHARGE_REQUIRED,
+  ORDER_CHARGE_ERROR.SUPPLEMENTAL_CHARGE_NOT_ALLOWED,
+  ORDER_CHARGE_ERROR.SUPPLEMENTAL_CHARGE_NOT_SET,
+  ORDER_CHARGE_ERROR.SUPPLEMENTAL_CHARGE_LOCKED,
+  ORDER_CHARGE_ERROR.SUPPLEMENTAL_CHARGE_QUOTE_EXISTS,
 ]);
 
 /** Same on-screen time `toastMutationError` gives a 409 explanation. */
@@ -150,6 +163,33 @@ function onTreatmentFeeError(
   toastOrderMutationError(t, error);
 }
 
+/**
+ * A fee write refused because what the order charges moved: 409
+ * PAYMENT_CHARGE_CHANGED (the `expectedCash` sent is stale: a fee, a rate
+ * or the stamp changed) or a supplemental charge that cannot be paid now
+ * (SUPPLEMENTAL_CHARGE_NOT_SET / _QUOTE_EXISTS / _NOT_ALLOWED). The order,
+ * its due and its request reload, and the reason is toasted in the UI
+ * language. False for any other error (nothing done).
+ */
+function onChargeRefusal(
+  queryClient: ReturnType<typeof useQueryClient>,
+  t: Translate,
+  error: unknown,
+  orderId: string,
+): boolean {
+  const { status, errorCode, kind } = classifyApiError(error);
+  const view = receiptUploadError({ status, errorCode, kind });
+  if (view.kind !== 'charge_changed' && view.kind !== 'charge_unavailable') return false;
+  refreshOrderFee(queryClient, orderId);
+  // A supplemental refusal names its reason when its copy exists.
+  const key = view.kind === 'charge_unavailable' && errorCode ? `supplemental.errors.${errorCode}` : null;
+  const specific = key ? t(key) : null;
+  toast.error(specific && specific !== key ? specific : t(view.messageKey), {
+    duration: REFUSAL_TOAST_MS,
+  });
+  return true;
+}
+
 /** The API's body of a failed request (its details: withholdingThreshold…). */
 function errorBodyOf(error: unknown): unknown {
   return (error as { response?: { data?: unknown } } | null)?.response?.data;
@@ -181,6 +221,7 @@ function onFeeInPersonError(
     toast.error(withholding, { duration: REFUSAL_TOAST_MS });
     return;
   }
+  if (onChargeRefusal(queryClient, t, error, orderId)) return;
   if (isPaymentAttemptInProgress(errorCode)) {
     const queryKey = orderKeys.detail(orderId);
     void queryClient
@@ -201,19 +242,6 @@ function onFeeInPersonError(
   }
   onTreatmentFeeError(queryClient, t, error, orderId);
 }
-
-export const orderKeys = {
-  all: ['orders'] as const,
-  lists: () => [...orderKeys.all, 'list'] as const,
-  list: (params?: OrderFilterParams) => [...orderKeys.lists(), params] as const,
-  details: () => [...orderKeys.all, 'detail'] as const,
-  detail: (id: string) => [...orderKeys.details(), id] as const,
-  files: (id: string) => [...orderKeys.detail(id), 'files'] as const,
-  history: (id: string) => [...orderKeys.detail(id), 'history'] as const,
-  /** Rendered treatment-fee invoice PDF for an order, per language. */
-  treatmentFeeInvoicePdf: (id: string, lang: string) =>
-    [...orderKeys.detail(id), 'treatment-fee-invoice-pdf', lang] as const,
-};
 
 export function useOrders(
   params?: OrderFilterParams,
@@ -278,6 +306,38 @@ export function useOrder(id?: string): UseQueryResult<DentalOrder, Error> {
     refetchInterval: (query) =>
       feeTransferInFlight(query.state.data) ? FEE_IN_FLIGHT_REFRESH_MS : false,
     retry: 2,
+  });
+}
+
+/**
+ * What the order charges now (GET /orders/:id/treatment-fee/due): the
+ * initial order's treatment fee + CBCT, or a supplemental child's charge,
+ * with its status, HT lines, stamp, the two cash figures (with / without
+ * the retenue), the stored or refused declaration. THE source of the fee
+ * dialog's and the gate banner's figures and of the `expectedCash` sent
+ * back. Keyed by the order's feeVersion: a new order payload (paid,
+ * declared, refused, a charge set) refetches it at once; every fee write
+ * reloads it (refreshOrderFee). Nothing is requested while `enabled` is
+ * false or without an order; a 4xx (404: not the caller's) is not retried.
+ */
+export function useOrderChargeDue(
+  order: (Partial<FeeVersionInput> & { id: string }) | null | undefined,
+  enabled = true,
+): UseQueryResult<OrderChargeView, Error> {
+  const id = order?.id ?? '';
+  return useQuery({
+    queryKey: [...orderKeys.chargeDue(id), order ? feeVersion(order) : ''] as const,
+    queryFn: () => ordersService.getTreatmentFeeDue(id),
+    enabled: enabled && !!id,
+    staleTime: ORDER_DETAIL_STALE_TIME,
+    // A dialog opened again must never show a figure an admin changed meanwhile.
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    retry: (count, error) => {
+      const status = classifyApiError(error).status;
+      return (status === null || status >= 500) && count < 2;
+    },
   });
 }
 
@@ -361,13 +421,15 @@ export function useSubmitOrder(): UseMutationResult<
 }
 
 /**
- * Pay the treatment fee on an order. Routes by method:
+ * Pay the treatment fee (or a child's supplemental charge) on an order.
+ * Routes by method:
  *   • cash / cheque       → instant success (admin only)
  *   • bank_transfer       → admins only; a dentist declares the transfer
  *     WITH its receipt through `useUploadTreatmentFeeProof`, and an admin
  *     confirms it in the pending-payments desk (useConfirmTransfer).
  * A card goes through `useCreateTreatmentFeeCardSession` (ClicToPay).
- * Refusals: onFeeInPersonError.
+ * `expectedCash`: the cash shown (feeDialogFigures), checked by the server.
+ * Refusals: onFeeInPersonError (a stale charge: onChargeRefusal).
  */
 export function usePayTreatmentFee(): UseMutationResult<
   DentalOrder,
@@ -375,23 +437,22 @@ export function usePayTreatmentFee(): UseMutationResult<
   {
     id: string;
     method: 'card' | 'cash' | 'cheque' | 'bank_transfer';
-    amount: number;
+    /** The cash shown to the payer; null / omitted = no check. */
+    expectedCash?: number | null;
     applyWithholding?: boolean;
   }
 > {
   const queryClient = useQueryClient();
   const { t } = useT();
   return useMutation({
-    mutationFn: ({ id, method, amount, applyWithholding }) =>
-      ordersService.payTreatmentFee(id, method, amount, applyWithholding),
+    mutationFn: ({ id, method, expectedCash, applyWithholding }) =>
+      ordersService.payTreatmentFee(id, method, expectedCash, applyWithholding),
     onSuccess: (order, { id, method }) => {
       syncOrderCaches(queryClient, order);
       queryClient.invalidateQueries({ queryKey: orderKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: orderKeys.detail(id) });
-      queryClient.invalidateQueries({ queryKey: orderKeys.history(id) });
-      // Cash lands in the day's takings; a declared transfer joins the
-      // fees to confirm.
-      invalidatePaymentViews(queryClient);
+      // The order, its history and due, its request; cash lands in the
+      // day's takings, a declared transfer joins the fees to confirm.
+      refreshOrderFee(queryClient, id);
       if (method === 'bank_transfer') {
         toast.success(t('toasts.orders.bankTransferRecorded'));
       } else {
@@ -424,7 +485,8 @@ export function useUploadTreatmentFeeProof(): UseMutationResult<
   {
     id: string;
     proof: File;
-    amount: number;
+    /** The cash shown to the payer; null / omitted = no check. */
+    expectedCash?: number | null;
     applyWithholding?: boolean;
     /** One key per declaration intent, reused by its retries. */
     idempotencyKey?: string;
@@ -435,16 +497,14 @@ export function useUploadTreatmentFeeProof(): UseMutationResult<
   const queryClient = useQueryClient();
   const { t } = useT();
   return useMutation({
-    mutationFn: ({ id, proof, amount, applyWithholding, idempotencyKey, onUploadProgress }) =>
-      ordersService.uploadTreatmentFeeProof(id, proof, amount, applyWithholding, {
+    mutationFn: ({ id, proof, expectedCash, applyWithholding, idempotencyKey, onUploadProgress }) =>
+      ordersService.uploadTreatmentFeeProof(id, proof, expectedCash, applyWithholding, {
         idempotencyKey,
         onUploadProgress,
       }),
     onSuccess: (order, { id, intent }) => {
       syncOrderCaches(queryClient, order);
-      queryClient.invalidateQueries({ queryKey: orderKeys.detail(id) });
-      queryClient.invalidateQueries({ queryKey: orderKeys.history(id) });
-      invalidatePaymentViews(queryClient);
+      refreshOrderFee(queryClient, id);
       toast.success(
         intent === 'replace'
           ? t('transfers.toasts.receiptReplaced')
@@ -482,6 +542,10 @@ export function useRecordTreatmentFeeTransfer(): UseMutationResult<
     transferDate?: string;
     applyWithholding?: boolean;
     overrideNote?: string;
+    /** The cash shown to the admin (live, kept or declared); null / omitted = no check. */
+    expectedCash?: number | null;
+    /** Over a refused declaration: which figures to record (server default 'live'). */
+    amountSource?: FeeRecordAmountSource | null;
     /** One key per record intent, reused by its retries. */
     idempotencyKey?: string;
     onUploadProgress?: (fraction: number) => void;
@@ -510,10 +574,16 @@ export function useRecordTreatmentFeeTransfer(): UseMutationResult<
   });
 }
 
-/** Reload an order and everything that shows its fee. */
+/**
+ * Reload an order and everything that shows its fee or charge: its
+ * history and due, the supplemental requests (a request card shows its
+ * charge) and every payment view.
+ */
 function refreshOrderFee(queryClient: ReturnType<typeof useQueryClient>, id: string) {
   void queryClient.invalidateQueries({ queryKey: orderKeys.detail(id) });
   void queryClient.invalidateQueries({ queryKey: orderKeys.history(id) });
+  void queryClient.invalidateQueries({ queryKey: orderKeys.chargeDue(id) });
+  void queryClient.invalidateQueries({ queryKey: SUPPLEMENTAL_ORDERS_KEY });
   invalidatePaymentViews(queryClient);
 }
 
@@ -610,7 +680,9 @@ export function useOverrideOrderStatus(): UseMutationResult<
       queryClient.invalidateQueries({ queryKey: SUPPLEMENTAL_ORDERS_KEY });
       toast.success(t('toasts.orders.statusUpdated'));
     },
-    onError: (error) => toastMutationError(error),
+    // A paid child back to draft / submitted / rejected: 409
+    // SUPPLEMENTAL_CHARGE_LOCKED, in the supplemental copy.
+    onError: (error) => toastOrderMutationError(t, error),
   });
 }
 

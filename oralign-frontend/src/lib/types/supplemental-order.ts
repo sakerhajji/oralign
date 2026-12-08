@@ -1,4 +1,4 @@
-import type { DentalOrder } from './entities';
+import type { ChargeStatus, DentalOrder, SupplementalChargeView } from './entities';
 import type {
   ArchTreatment,
   OrderStatus,
@@ -27,6 +27,17 @@ import type {
 
 /** Every order type except the initial case: the four supplemental kinds. */
 export type SupplementalKind = Exclude<OrderType, OrderType.INITIAL>;
+
+/** Where a paid request's charge stands (entities.ts, re-exported here). */
+export type { ChargeStatus };
+
+/**
+ * A paid request's charge (`request.charge`, REMAINDER-SPEC §C4): null
+ * unless approved + chargeable, and on an abandoned unpaid child.
+ * paid / awaiting carry the snapshot figures; payable / refused the live
+ * ones; needs_amount / quoted only the live rate.
+ */
+export type SupplementalCharge = SupplementalChargeView;
 
 /** A tooth the doctor selected on the request, with what it means. */
 export interface SupplementalToothSelection {
@@ -102,6 +113,17 @@ export interface SupplementalRequest extends SupplementalRequestAnswers {
   sourceTreatmentPlanId: string | null;
   sourceTreatmentPlanVersion: number | null;
   convertedReplacementOrderId: string | null;
+  /**
+   * The HT price an admin set at approval (chargeable only, > 0); TVA is
+   * added at payment. null until set.
+   */
+  chargeHt: number | null;
+  /** The admin's note for the practitioner about the price. */
+  chargeNote: string | null;
+  chargeSetAt: string | null;
+  chargeSetByName: string | null;
+  /** What the request charges; null unless approved + chargeable. */
+  charge: SupplementalCharge | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -113,6 +135,10 @@ export interface SupplementalPermissions {
   canDelete: boolean;
   canReview: boolean;
   canConvert: boolean;
+  /** Admin, and the charge is needs_amount, payable or refused. */
+  canSetCharge: boolean;
+  /** The owner dentist or an admin, and the charge is payable or refused. */
+  canPayCharge: boolean;
 }
 
 export interface SupplementalParentSummary {
@@ -193,4 +219,19 @@ export interface ReviewSupplementalOrderDto {
   decision: SupplementalReviewDecision;
   coverageStatus?: SupplementalCoverageStatus;
   reason?: string;
+  /**
+   * HT price (> 0, 3 decimals): required when approving as chargeable,
+   * refused otherwise (400 SUPPLEMENTAL_CHARGE_REQUIRED / _NOT_ALLOWED).
+   */
+  chargeHt?: number;
+  /** Up to 500 characters; only with `chargeHt`. */
+  chargeNote?: string;
+}
+
+/** PUT /orders/supplemental-requests/:childOrderId/charge (admins). */
+export interface SetSupplementalChargeDto {
+  /** HT price, > 0, 3 decimals. */
+  chargeHt: number;
+  /** Up to 500 characters; null clears it. */
+  chargeNote?: string | null;
 }

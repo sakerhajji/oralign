@@ -17,11 +17,16 @@ import {
   NotificationEvents,
   type SupplementalOrderEvent,
 } from '../../notifications/events/notification-events';
+import { readTreatmentFeeSettings } from '../../payments/services/payment-rules';
 import { PrismaService } from '../../prisma/prisma.service';
 import type {
   CreateSupplementalOrderDto,
   UpdateSupplementalOrderDto,
 } from '../dto/supplemental-order.dto';
+import {
+  hasCardFeeInFlight,
+  lockFee,
+} from '../services/treatment-fee-transfer';
 import { reviewStatePatch } from './review-state';
 import {
   SUPPLEMENTAL_AUDIT_ACTION,
@@ -64,12 +69,16 @@ import {
   type LoadedChild,
   type SupplementalTx,
 } from './supplemental-order.repository';
-import { assertCanAuthor } from './supplemental-permissions';
+import {
+  assertCanAuthor,
+  assertChargeNotLocked,
+} from './supplemental-permissions';
 import {
   assertDoctorCanOrder,
   assertDoctorCanOrderLocked,
 } from '../../users/activity/doctor-ordering.policy';
 import type {
+  SupplementalChargeContext,
   SupplementalEligibility,
   SupplementalOrderView,
 } from './supplemental.types';
@@ -120,7 +129,9 @@ export class SupplementalOrderService {
       parent.id,
       this.access.scope(caller),
     );
-    return children.map((child) => toSupplementalView(child, caller));
+    // One settings read prices every child's charge view.
+    const ctx = await readChargeContext(this.prisma);
+    return children.map((child) => toSupplementalView(child, caller, ctx));
   }
 
   async get(
@@ -133,7 +144,11 @@ export class SupplementalOrderService {
       childOrderId,
       caller,
     );
-    return toSupplementalView(child, caller);
+    return toSupplementalView(
+      child,
+      caller,
+      await readChargeContext(this.prisma),
+    );
   }
 
   /**
@@ -293,6 +308,13 @@ export class SupplementalOrderService {
     const now = this.clock.now();
     const event = await this.prisma.$transaction(async (tx) => {
       const child = await this.lockedDraft(tx, childOrderId, caller);
+      // A charge already paid, awaiting the admin or being paid by card is
+      // frozen (I3): submitting again would clear its price (409
+      // SUPPLEMENTAL_CHARGE_LOCKED). Read under the child row lock.
+      assertChargeNotLocked(
+        await lockFee(tx, child.id),
+        await hasCardFeeInFlight(tx, child.id),
+      );
       // Doctor inactivity (spec §5): locked like OrderService.submitOrder,
       // so the sweep and this submission of the same doctor serialise.
       await assertDoctorCanOrderLocked(tx, child.doctorId);
@@ -444,6 +466,21 @@ export class SupplementalOrderService {
     }
     return plan.version;
   }
+}
+
+/**
+ * What the request views price their charge with (C4): the company TVA
+ * rate, the stamp and the currency, in one settings read.
+ */
+export async function readChargeContext(
+  db: Pick<Prisma.TransactionClient, 'companyBillingSettings'>,
+): Promise<SupplementalChargeContext> {
+  const settings = await readTreatmentFeeSettings(db);
+  return {
+    tvaRate: settings.defaultTvaRate.toNumber(),
+    stamp: settings.stampDuty,
+    currency: settings.defaultCurrency ?? 'TND',
+  };
 }
 
 function isUniqueViolation(error: unknown): boolean {

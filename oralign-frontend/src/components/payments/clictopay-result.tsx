@@ -97,6 +97,9 @@ export function ClicToPayResult() {
   );
   const detailed = split.withholding > 0 || split.stamp > 0;
   const isFee = session?.purpose === PaymentPurpose.TREATMENT_FEE;
+  // A supplemental child pays its charge on the fee rails.
+  const isSupplemental =
+    isFee && !!session?.orderType && session.orderType !== 'initial';
 
   return (
     <main className="grid min-h-dvh place-items-center bg-muted/30 px-4 py-10">
@@ -143,13 +146,17 @@ export function ClicToPayResult() {
               <>
                 <div>
                   <dt className="text-xs text-muted-foreground">
-                    {isFee
+                    {isSupplemental
                       ? fr
-                        ? 'Honoraires (TTC)'
-                        : 'Treatment fee (incl. tax)'
-                      : fr
-                        ? 'Montant de l’échéance (TTC)'
-                        : 'Installment amount (incl. tax)'}
+                        ? 'Supplément (TTC)'
+                        : 'Supplemental charge (incl. tax)'
+                      : isFee
+                        ? fr
+                          ? 'Honoraires (TTC)'
+                          : 'Treatment fee (incl. tax)'
+                        : fr
+                          ? 'Montant de l’échéance (TTC)'
+                          : 'Installment amount (incl. tax)'}
                   </dt>
                   <dd className="mt-1 tabular-nums">
                     {formatAmount(split.settled, session.currency)}

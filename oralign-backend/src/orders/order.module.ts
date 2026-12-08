@@ -13,6 +13,7 @@ import { WelcomeGiftService } from './services/welcome-gift.service';
 import { WelcomeGiftController } from './controllers/welcome-gift.controller';
 import { SupplementalOrderController } from './controllers/supplemental-order.controller';
 import { SupplementalAudit } from './supplemental/supplemental-audit';
+import { SupplementalChargeService } from './supplemental/supplemental-charge.service';
 import { SupplementalClock } from './supplemental/supplemental-clock';
 import { SupplementalOrderService } from './supplemental/supplemental-order.service';
 import { SupplementalReviewService } from './supplemental/supplemental-review.service';
@@ -38,6 +39,7 @@ import { SupportModule } from '../support/support.module';
     //   WelcomeGiftService  - once-per-doctor gift: banner status + waiver applied on submit
     //   SupplementalOrderService  - supplemental requests: eligibility, draft, submit
     //   SupplementalReviewService - admin review + rejected warranty → paid replacement
+    //   SupplementalChargeService - admin sets the HT price of a chargeable request
     //   (pure rules of both live next to them in ./supplemental)
     OrderService,
     OrderAuditService,
@@ -50,6 +52,7 @@ import { SupportModule } from '../support/support.module';
     UploadCleanupService,
     SupplementalOrderService,
     SupplementalReviewService,
+    SupplementalChargeService,
     SupplementalAudit,
     SupplementalClock,
   ],

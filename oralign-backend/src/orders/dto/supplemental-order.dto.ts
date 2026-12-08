@@ -42,6 +42,8 @@ import {
 import { IsCalendarDate } from '../../common/decorators/is-calendar-date.decorator';
 import {
   ALIGNER_NUMBER_MAX,
+  CHARGE_HT_RANGE,
+  CHARGE_NOTE_MAX,
   CLINICAL_TEXT_MAX,
   CONTACT_AMOUNT_DECIMALS,
   CONTACT_AMOUNT_MM,
@@ -404,4 +406,49 @@ export class ReviewSupplementalOrderDto {
   @IsString()
   @MaxLength(REASON_TEXT_MAX)
   reason?: string | null;
+
+  @ApiPropertyOptional({
+    example: 120,
+    description:
+      'HT price (TND, 3 decimals, > 0) the doctor pays, TVA added at payment. Required when approving as chargeable; refused otherwise.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(CHARGE_HT_RANGE.min)
+  @Max(CHARGE_HT_RANGE.max)
+  chargeHt?: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'A note shown with the price (0-500 chars; empty clears).',
+  })
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(CHARGE_NOTE_MAX)
+  chargeNote?: string | null;
+}
+
+/** An admin sets or changes the HT price of an approved chargeable request. */
+export class SetSupplementalChargeDto {
+  @ApiProperty({
+    example: 120,
+    description: 'HT price (TND, 3 decimals, > 0); TVA added at payment.',
+  })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(CHARGE_HT_RANGE.min)
+  @Max(CHARGE_HT_RANGE.max)
+  chargeHt!: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'A note shown with the price (0-500 chars; empty clears).',
+  })
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(CHARGE_NOTE_MAX)
+  chargeNote?: string | null;
 }

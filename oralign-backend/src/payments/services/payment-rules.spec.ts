@@ -15,7 +15,6 @@ import {
   CHARGE_SETTINGS_SELECT,
   readChargeSettings,
   readTreatmentFeeSettings,
-  cbctTtcOfFee,
   resolvePaymentCharge,
   toPaymentJson,
   toThreshold,
@@ -23,6 +22,11 @@ import {
   treatmentFeeDue,
   treatmentFeeSettled,
   withholdingRuleOf,
+  isWithholdingAllowed,
+  assertExpectedCash,
+  PAYMENT_CHARGE_CHANGED,
+  PAYMENT_CHARGE_CHANGED_MESSAGE,
+  type ChargeSettings,
 } from './payment-rules';
 
 const d = (value: string) => new Prisma.Decimal(value);
@@ -276,6 +280,31 @@ describe('the retenue rule at the payment entry points (spec §4)', () => {
     expect(chargeWithholdingIneligibility('1000', rule)).toBeNull();
   });
 
+  it('isWithholdingAllowed is the boolean twin of assertWithholdingAllowed', () => {
+    const cases: [string, ChargeSettings][] = [
+      ['1000', rule],
+      ['999.999', rule],
+      ['10', rule],
+      ['1000', { ...rule, withholdingEnabled: false }],
+      ['1000', { ...rule, withholdingRate: '0' }],
+      ['5', { ...rule, withholdingThreshold: undefined }],
+    ];
+    for (const [due, settings] of cases) {
+      let throws = false;
+      try {
+        assertWithholdingAllowed(due, settings);
+      } catch {
+        throws = true;
+      }
+      expect(isWithholdingAllowed(due, settings)).toBe(!throws);
+    }
+    expect(isWithholdingAllowed('1000', rule)).toBe(true);
+    expect(isWithholdingAllowed('999.999', rule)).toBe(false);
+    expect(
+      isWithholdingAllowed('1000', { ...rule, withholdingEnabled: false }),
+    ).toBe(false);
+  });
+
   it('a payment without the retenue is always allowed, eligible or not', () => {
     for (const settings of [
       rule,
@@ -359,6 +388,48 @@ describe('the retenue rule at the payment entry points (spec §4)', () => {
       enabled: true,
       rate: '1',
       threshold: '1000',
+    });
+  });
+});
+
+describe('PAYMENT_CHARGE_CHANGED', () => {
+  it('one code and one short message for every route', () => {
+    expect(PAYMENT_CHARGE_CHANGED).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(PAYMENT_CHARGE_CHANGED_MESSAGE).toBe(
+      'Le montant à payer a changé. Rechargez la page.',
+    );
+  });
+});
+
+describe('assertExpectedCash (D4: the cash the doctor saw)', () => {
+  const charge = resolvePaymentCharge(true, '1000', {
+    withholdingRate: '1',
+    stampDuty: '1',
+    withholdingEnabled: true,
+  });
+
+  it('no figure sent: nothing to compare (older clients keep working)', () => {
+    expect(() => assertExpectedCash(undefined, charge)).not.toThrow();
+    expect(() => assertExpectedCash(null, charge)).not.toThrow();
+  });
+
+  it('the same cash at 3 decimals passes', () => {
+    expect(charge.cash.toFixed(3)).toBe('991.000');
+    expect(() => assertExpectedCash(991, charge)).not.toThrow();
+    expect(() => assertExpectedCash(990.9996, charge)).not.toThrow();
+  });
+
+  it('another cash is 409 PAYMENT_CHARGE_CHANGED', () => {
+    let error: unknown;
+    try {
+      assertExpectedCash(992, charge);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toMatchObject({
+      statusCode: 409,
+      errorCode: PAYMENT_CHARGE_CHANGED,
+      message: PAYMENT_CHARGE_CHANGED_MESSAGE,
     });
   });
 });
@@ -496,28 +567,6 @@ describe('payment amounts', () => {
     expect(fixed(c.total)).toBe('417.500');
     expect(fixed(c.withholding)).toBe('4.165');
     expect(fixed(c.cash)).toBe('413.335');
-  });
-
-  it('the CBCT share of a settled fee: HT + TVA when priced since the switch, as stored before it', () => {
-    const switchAt = new Date('2026-12-04T10:00:00Z');
-    expect(
-      cbctTtcOfFee(
-        d('50'),
-        19,
-        new Date('2026-12-05T00:00:00Z'),
-        switchAt,
-      ).toFixed(3),
-    ).toBe('59.500');
-    expect(
-      cbctTtcOfFee(
-        d('50'),
-        19,
-        new Date('2026-12-01T00:00:00Z'),
-        switchAt,
-      ).toFixed(3),
-    ).toBe('50.000');
-    // No switch row (a database set up after it): every fee is HT.
-    expect(cbctTtcOfFee(d('50'), 19, null, null).toFixed(3)).toBe('59.500');
   });
 
   it('the JSON keeps amount as is and adds the retenue and stamp fields as numbers', () => {

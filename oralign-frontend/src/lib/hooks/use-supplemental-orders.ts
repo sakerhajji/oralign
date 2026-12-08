@@ -12,11 +12,12 @@ import { toast } from '@/lib/toast';
 import { useT } from '@/lib/i18n/lang-context';
 import type {
   ReviewSupplementalOrderDto,
+  SetSupplementalChargeDto,
   SupplementalKind,
   SupplementalOrderView,
   UpdateSupplementalOrderDto,
 } from '@/lib/types';
-import { orderKeys } from './use-orders';
+import { orderKeys } from './order-keys';
 import { patientKeys } from './use-patients';
 
 const ELIGIBILITY_STALE_TIME = 15_000;
@@ -119,6 +120,22 @@ function refreshRelatedViews(
 
 function storeView(queryClient: QueryClient, view: SupplementalOrderView): void {
   queryClient.setQueryData(supplementalOrderKeys.detail(view.order.id), view);
+}
+
+/**
+ * A child's charge moved (priced at review, price set or changed): its
+ * banner reads GET …/treatment-fee/due, its row badges the orders list,
+ * its card the request view, its history the new audit row.
+ */
+function refreshChildCharge(queryClient: QueryClient, childOrderId: string): void {
+  const invalidate = (queryKey: readonly unknown[], exact = false) =>
+    void queryClient.invalidateQueries({ queryKey, exact });
+  invalidate(supplementalOrderKeys.all);
+  // Exact: the child's file list is not affected by a price.
+  invalidate(orderKeys.detail(childOrderId), true);
+  invalidate(orderKeys.chargeDue(childOrderId));
+  invalidate(orderKeys.history(childOrderId));
+  invalidate(orderKeys.lists());
 }
 
 export function useSupplementalEligibility(parentOrderId?: string) {
@@ -272,9 +289,45 @@ export function useReviewSupplementalOrder() {
         },
         'case',
       );
+      // An approval as chargeable prices the child: its banner and badges.
+      refreshChildCharge(queryClient, variables.requestId);
       toast.success(t('supplemental.toasts.reviewed'));
     },
-    onError: (error) => toastSupplementalError(error, t),
+    onError: (error, variables) => {
+      toastSupplementalError(error, t);
+      // A 409 (a charge locked, a quote, a card payment open) means the
+      // request moved meanwhile: show where it stands now.
+      if (classifyApiError(error).status === 409) {
+        refreshChildCharge(queryClient, variables.requestId);
+      }
+    },
+  });
+}
+
+/**
+ * Admin: sets or changes a paid request's HT price
+ * (PUT …/supplemental-requests/:childOrderId/charge). The practitioner can
+ * pay it from the child's banner once it is set. A 409 (the charge is paid
+ * or awaiting the lab, a quote exists, a card payment is open) refreshes
+ * the request and the child so the screen shows why.
+ */
+export function useSetSupplementalCharge() {
+  const queryClient = useQueryClient();
+  const { t } = useT();
+  return useMutation({
+    mutationFn: (variables: SupplementalTarget & { data: SetSupplementalChargeDto }) =>
+      supplementalOrdersService.setCharge(variables.requestId, variables.data),
+    onSuccess: (view, variables) => {
+      storeView(queryClient, view);
+      refreshChildCharge(queryClient, variables.requestId);
+      toast.success(t('supplemental.toasts.chargeSet'));
+    },
+    onError: (error, variables) => {
+      toastSupplementalError(error, t);
+      if (classifyApiError(error).status === 409) {
+        refreshChildCharge(queryClient, variables.requestId);
+      }
+    },
   });
 }
 

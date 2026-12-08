@@ -56,14 +56,15 @@ import { FileText, PackageCheck, Plus, Sparkles } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   dashboardKeys,
-  useBillingPublicDefaults,
   useDeleteOrder,
   useOrder,
+  useOrderChargeDue,
   useOrderFiles,
   usePatient,
   useWithdrawTreatmentFeeProof,
 } from '@/lib/hooks';
-import { useQueryClient } from '@tanstack/react-query';
+import { orderKeys } from '@/lib/hooks/order-keys';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useQuotationForOrder } from '@/lib/hooks/use-quotations';
 import { ordersService } from '@/lib/api/orders.service';
 import { extractApiErrorMessage } from '@/lib/api/error';
@@ -87,9 +88,11 @@ import { formatBusinessDay, formatBusinessTime } from '@/lib/utils/business-day'
 import {
   RequestPhotos,
   requestPhotoSections,
+  SupplementalChargeDialog,
   SupplementalOrdersPanel,
   SupplementalRequestCard,
 } from '@/components/orders/supplemental';
+import { chargeBannerState } from '@/components/orders/supplemental/charge-banner-state';
 import { OrderKindBadge } from '@/components/dashboard/order-kind-badge';
 import {
   useDeleteSupplementalOrder,
@@ -107,18 +110,17 @@ import {
   OrderStatus,
   OrderType,
   QuotationStatus,
-  SupplementalCoverageStatus,
   SupplementalReviewStatus,
   TreatmentPlanStatus,
   UserRole,
   type DentalOrder,
+  type OrderChargeView,
   type OrderFile,
   type Patient,
+  type SupplementalOrderView,
   type SupplementalPermissions,
-  type SupplementalRequest,
 } from '@/lib/types';
 import { formatPrice } from '@/lib/utils/currency';
-import { previewExclusiveComponents } from '@/lib/billing/tax-split';
 import { formatBytes } from '@/lib/utils/bytes';
 import {
   SUPPLEMENTAL_REQUESTS_ANCHOR,
@@ -126,6 +128,7 @@ import {
   buildParentCaseHref,
   buildSupplementalRequestsHref,
   isSupplementalOrder,
+  orderKindLabelKey,
   safeDashboardReturnTo,
 } from '@/lib/orders/order-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -364,9 +367,7 @@ export default function OrderDetailPage() {
     }
   };
 
-  const quotable = orderQuery.data
-    ? isQuotable(orderQuery.data, requestView?.request)
-    : false;
+  const quotable = orderQuery.data ? isQuotable(orderQuery.data) : false;
   const workflowTabs = orderQuery.data
     ? visibleWorkflowTabs({
         order: orderQuery.data,
@@ -381,6 +382,7 @@ export default function OrderDetailPage() {
     if (!orderQuery.data) return 'order';
     return computeDefaultTab({
       status: orderQuery.data.status,
+      isChild: isSupplementalOrder(orderQuery.data),
       hasTreatmentPlans: (orderQuery.data.treatmentPlansCount ?? 0) > 0,
       hasQuotation: !!quotationQuery.data,
     });
@@ -680,20 +682,21 @@ export default function OrderDetailPage() {
         </div>
       )}
 
-      {/* ─── Treatment-fee gate banner ─────────────────────────────────────
-          Renders only when there's a configured treatment fee > 0 and the
-          order hasn't paid it yet. The doctor sees a "Pay treatment fee"
-          CTA; the admin sees "Mark as paid" so they can record cash /
-          transfer collection. Either action stamps `treatmentFeePaidAt`,
-          which the backend uses to unlock treatment-plan creation. The fee
-          belongs to the case: a child never carries one. */}
-      {isChild ? null : (
-        <TreatmentFeeGateBanner
-          order={order}
-          canActAsAdmin={isAdmin}
-          canActAsDoctor={isDentist}
-        />
-      )}
+      {/* ─── Charge gate banner ────────────────────────────────────────────
+          What the order charges, read from GET …/treatment-fee/due: the
+          case's treatment fee (+ CBCT), or a paid child's supplemental
+          charge. The doctor sees the pay CTA; the admin records cash /
+          transfer collection, and sets a child's missing price. Paying
+          stamps `treatmentFeePaidAt`, which unlocks treatment-plan creation
+          on a case and production on a child. Above the tabs, so it shows
+          on every tab. */}
+      <TreatmentFeeGateBanner
+        order={order}
+        canActAsAdmin={isAdmin}
+        canActAsDoctor={isDentist}
+        isChild={isChild}
+        supplementalView={requestView}
+      />
 
       {/* ─── Tab visibility + default selection ─────────────────────────────
             Doctors only see what's been created — no empty Quote tab on a
@@ -927,10 +930,11 @@ export default function OrderDetailPage() {
               </Info>
             ) : (
               <Info
-                // The snapshot is HT: an unpaid fee charges it HT + TVA.
+                // The snapshot is HT, except on a fee settled while prices
+                // were TTC (the server says which: cbctBasis).
                 label={
-                  order.treatmentFeePaidAt
-                    ? t('orderDetail.metadata.cbctSupplement')
+                  order.cbctBasis === 'ttc'
+                    ? t('taxBasis.ttcLabel', { label: t('orderDetail.metadata.cbctSupplement') })
                     : t('taxBasis.htLabel', { label: t('orderDetail.metadata.cbctSupplement') })
                 }
                 value={formatPrice(
@@ -1066,26 +1070,21 @@ const NO_WORKFLOW_TABS: WorkflowTabs = { treatmentPlans: false, quote: false };
 
 /**
  * Whether a quote may be started for the order (the backend's rule): a
- * case always, a child only once its request is approved as chargeable —
- * an included refinement or an approved warranty is free.
+ * case only. A child never gets a new quote: a paid request is priced at
+ * its approval and paid from its banner (400 SUPPLEMENTAL_NOT_QUOTABLE);
+ * an older child quote still shows its tab (`hasQuotation`).
  */
-function isQuotable(
-  order: Pick<DentalOrder, 'orderType'>,
-  request: Pick<SupplementalRequest, 'reviewStatus' | 'coverageStatus'> | undefined,
-): boolean {
-  if (!isSupplementalOrder(order)) return true;
-  return (
-    request?.reviewStatus === SupplementalReviewStatus.APPROVED &&
-    request.coverageStatus === SupplementalCoverageStatus.CHARGEABLE
-  );
+function isQuotable(order: Pick<DentalOrder, 'orderType'>): boolean {
+  return !isSupplementalOrder(order);
 }
 
 /**
  * Planners get the empty tabs as entry points to start a plan or a quote;
  * everyone else only sees a tab with content. A child earns the plan entry
  * point once its request is approved, and only additional aligners are
- * ever planned; it earns the quote entry point once it is quotable (see
- * `isQuotable`). An existing quote always shows its tab.
+ * ever planned; it never earns the quote entry point (see `isQuotable`).
+ * An existing quote always shows its tab; a post-quote status stands in
+ * for it on a case only (a paid child reaches fabrication without one).
  */
 function visibleWorkflowTabs(args: {
   order: Pick<DentalOrder, 'orderType' | 'status' | 'treatmentPlansCount'>;
@@ -1106,7 +1105,7 @@ function visibleWorkflowTabs(args: {
     }),
     quote: showQuoteTab({
       isPlanner: args.isPlanner && args.quotable,
-      hasQuotation: args.hasQuotation || POST_QUOTE_STATUSES.has(order.status),
+      hasQuotation: args.hasQuotation || (!child && POST_QUOTE_STATUSES.has(order.status)),
     }),
   };
 }
@@ -1137,14 +1136,16 @@ function headerActions(args: {
  * Priority: existing quote → existing treatment plan → order details.
  * `hasQuotation` lags by one render-tick on first paint (async query);
  * we compensate by also treating any post-quote OrderStatus as proof
- * that a quote exists.
+ * that a quote exists — on a case only: a child reaches fabrication by
+ * paying its charge, with no quote.
  */
 function computeDefaultTab(args: {
   status: OrderStatus;
+  isChild: boolean;
   hasTreatmentPlans: boolean;
   hasQuotation: boolean;
 }): 'order' | 'treatment-plans' | 'quote' {
-  if (args.hasQuotation || POST_QUOTE_STATUSES.has(args.status)) {
+  if (args.hasQuotation || (!args.isChild && POST_QUOTE_STATUSES.has(args.status))) {
     return 'quote';
   }
   if (args.hasTreatmentPlans) {
@@ -1607,20 +1608,50 @@ function OrderDeleteAction({
 }
 
 /**
- * Treatment-fee gate banner.
+ * The latest charge view cached for the order under any fee version: while
+ * a new version loads (the order just moved: a payment, a declaration, a
+ * price), the banner keeps the state it showed instead of blinking out.
+ */
+function lastKnownChargeDue(
+  queryClient: QueryClient,
+  orderId: string,
+): OrderChargeView | undefined {
+  let latest: OrderChargeView | undefined;
+  let latestAt = -1;
+  for (const [key, data] of queryClient.getQueriesData<OrderChargeView>({
+    queryKey: orderKeys.chargeDue(orderId),
+  })) {
+    const updatedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? 0;
+    if (data && data.orderId === orderId && updatedAt > latestAt) {
+      latest = data;
+      latestAt = updatedAt;
+    }
+  }
+  return latest;
+}
+
+/**
+ * Charge gate banner: the case's treatment fee (+ CBCT), or a paid
+ * supplemental request's charge on a child.
  *
- * Visibility rules (server-side gate mirrored here as UX guidance):
- *  • Show ONLY when the order has been submitted at least once
- *    (treatment fee on a draft makes no sense).
- *  • If `treatmentFeePaidAt` is set → green "paid" confirmation card.
- *  • If `defaultTreatmentFee` from CompanyBillingSettings is 0 → render
- *    nothing (legacy / fee-free tenants keep the previous flow).
+ * Which banner shows comes from GET …/treatment-fee/due
+ * (useOrderChargeDue → chargeBannerState), never from a figure of the
+ * client's own:
+ *  • Nothing on a draft, when nothing is due (none: a fee of 0 without
+ *    CBCT, a child not approved as chargeable, an abandoned child), on a
+ *    child paid through its quote (quoted), and for a role that cannot
+ *    read the due (designer).
+ *  • The welcome gift waived the fees → the gift card.
+ *  • A child without a price (needs_amount) → an admin sets it (amber,
+ *    « Définir le montant »); the practitioner reads that the lab sets it.
+ *  • Paid → green confirmation card.
  *  • A transfer waiting on the lab (« Reçu envoyé » / « En cours de
  *    vérification ») → blue card: the doctor views, replaces or withdraws
  *    the receipt; an admin reviews and confirms it.
  *  • A refused transfer → red card with the lab's reason (« Motif : … »):
  *    the doctor sends a new receipt or pays another way.
- *  • Otherwise → amber "fee pending" card with the pay action.
+ *  • Otherwise (payable) → amber card with the pay action: the amount is
+ *    the server's due, TTC (the stamp is added in the dialog).
  *
  * The doctor's receipt is read through the authenticated stream
  * (ReceiptViewerDialog); the order refetches every 30 s while the
@@ -1630,21 +1661,24 @@ function TreatmentFeeGateBanner({
   order,
   canActAsAdmin,
   canActAsDoctor,
+  isChild,
+  supplementalView,
 }: {
   order: DentalOrder;
   canActAsAdmin: boolean;
   canActAsDoctor: boolean;
+  isChild: boolean;
+  /** A child's request view: its permissions, and what the price dialog needs. */
+  supplementalView: SupplementalOrderView | undefined;
 }) {
-  // Doctor-safe public-defaults endpoint, same as the payment dialog.
-  // Was previously `useCompanyBilling()` which hits the admin-only
-  // /admin/company-billing-settings route — for a dentist it returned
-  // 403, `settings` was undefined, fee fell through to 0, and the
-  // banner returned `null` early. Result: a submitted-but-unpaid
-  // order showed no "Pay treatment fee" CTA at all, and the doctor
-  // couldn't action it. This swap is the same fix we already applied
-  // to TreatmentFeePaymentDialog — the banner is the second consumer
-  // of the same setting and needed the same treatment.
-  const { data: defaults } = useBillingPublicDefaults();
+  const isSubmitted = order.status !== OrderStatus.DRAFT;
+  // Owner dentist and admins read the due (404 for anyone else).
+  const dueQuery = useOrderChargeDue(
+    order,
+    isSubmitted && !order.welcomeGift && (canActAsAdmin || canActAsDoctor),
+  );
+  const queryClient = useQueryClient();
+  const due = dueQuery.data ?? lastKnownChargeDue(queryClient, order.id);
   // The pay dialog, remounted per opening (`seq`) so its mode and its
   // first method seed fresh state: a first payment, a new receipt for a
   // transfer still waiting (replace), or a payment after a refusal.
@@ -1660,20 +1694,10 @@ function TreatmentFeeGateBanner({
   // The doctor's read-only receipt viewer and the withdraw confirmation.
   const [viewerOpen, setViewerOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  // A child's price (admin, needs_amount).
+  const [chargeOpen, setChargeOpen] = useState(false);
   const withdraw = useWithdrawTreatmentFeeProof();
   const { t, lang } = useT();
-
-  const fee = defaults?.defaultTreatmentFee ?? 0;
-  const currency = defaults?.defaultCurrency ?? 'TND';
-  // What a payment is charged now: prices are HT (owner decision
-  // 2026-12-03), so the fee and the order's CBCT supplement each get
-  // their TVA at the company rate, then are summed (the server's due, to
-  // the millime). A recorded fee (paid, or declared and waiting) keeps
-  // the figures recorded on the order.
-  const dueTtc = previewExclusiveComponents(
-    [fee, order.cbctFeeAmount ?? 0],
-    Number(defaults?.defaultTvaRate ?? 0) || 0,
-  ).ttc;
 
   // Welcome gift: the fees were waived at submit — nothing to
   // pay, for the doctor and the admin alike. Takes precedence over every
@@ -1683,10 +1707,71 @@ function TreatmentFeeGateBanner({
     return <WelcomeGiftDetailCard gift={order.welcomeGift} />;
   }
 
-  const isSubmitted = order.status !== OrderStatus.DRAFT;
-  if (!isSubmitted || fee <= 0) return null;
+  const state = chargeBannerState(due, isChild, supplementalView?.permissions);
+  if (!isSubmitted || state === 'hidden') return null;
 
-  const isPaid = !!order.treatmentFeePaidAt;
+  const currency = due?.currency ?? 'TND';
+  // What the payment settles, TTC (the server's due: live while payable,
+  // the stored figure once declared or paid).
+  const dueTtc = due?.due ?? 0;
+  const kindKey = orderKindLabelKey(order);
+  const kind = kindKey ? t(kindKey) : '';
+  // Paying a child is the server's call (permissions.canPayCharge); a
+  // case keeps its role rule.
+  const canPay = isChild
+    ? !!supplementalView?.permissions.canPayCharge
+    : canActAsAdmin || canActAsDoctor;
+  // Phone-sized targets (48 px under a finger), compact from sm up.
+  const bannerButton = 'h-11 w-full justify-center sm:h-8 sm:w-auto pointer-coarse:h-12';
+
+  if (state === 'set_amount' || state === 'waiting_amount') {
+    // Only a child: approved as chargeable, its price not set yet.
+    if (state === 'waiting_amount') {
+      return (
+        <Card className="border-border bg-muted/40">
+          <CardContent className="space-y-1 p-4">
+            <p className="text-sm font-semibold">{t('supplemental.gate.setAmountTitle', { kind })}</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t('supplemental.charge.waitingAmount')}
+            </p>
+          </CardContent>
+        </Card>
+      );
+    }
+    return (
+      <>
+        <Card className="border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-1">
+              <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+                {t('supplemental.gate.setAmountTitle', { kind })}
+              </p>
+              <p className="text-xs leading-relaxed text-amber-800/80 dark:text-amber-200/80">
+                {t('supplemental.gate.setAmountHint')}
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              className={`${bannerButton} bg-amber-600 hover:bg-amber-700`}
+              onClick={() => setChargeOpen(true)}
+            >
+              {t('supplemental.gate.setAmount')}
+            </Button>
+          </CardContent>
+        </Card>
+        {supplementalView ? (
+          <SupplementalChargeDialog
+            view={supplementalView}
+            open={chargeOpen}
+            onOpenChange={setChargeOpen}
+          />
+        ) : null}
+      </>
+    );
+  }
+
+  const isPaid = state === 'paid';
   // The derived transfer state (CONTRACT §7): receipt_sent / to_verify
   // wait on the lab (the doctor may still replace or withdraw), refused
   // carries the lab's reason, awaiting_receipt is payable.
@@ -1735,6 +1820,7 @@ function TreatmentFeeGateBanner({
             )}
             currency={currency}
             kind="fee"
+            orderType={order.orderType}
             sentAt={declaredAt}
             rejectionReason={order.treatmentFeeRejectionReason}
           />
@@ -1748,10 +1834,14 @@ function TreatmentFeeGateBanner({
         <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold text-emerald-900">
-              {t('orderDetail.fee.titlePaid')}
+              {isChild
+                ? t('supplemental.gate.paidTitle', { kind })
+                : t('orderDetail.fee.titlePaid')}
             </p>
             <p className="text-xs text-emerald-800/80">
-              {formatPrice(order.treatmentFeeAmount ?? dueTtc, currency)}
+              <span className="whitespace-nowrap tabular-nums">
+                {formatPrice(order.treatmentFeeAmount ?? dueTtc, currency)}
+              </span>
               {order.treatmentFeePaymentMethod &&
                 ` · ${t('orderDetail.feeBanner.paidViaSuffix', {
                   // « via virement bancaire », never the raw « bank transfer ».
@@ -1761,7 +1851,8 @@ function TreatmentFeeGateBanner({
                 })}`}
               {order.treatmentFeePaidAt &&
                 ` · ${format(new Date(order.treatmentFeePaidAt), dateFmt(lang), { locale: dateLocale(lang) })}`}
-              . {t('orderDetail.feeBanner.paidHint')}
+              {/* « The plan can now be sent » is about the case's fee. */}
+              {isChild ? '.' : `. ${t('orderDetail.feeBanner.paidHint')}`}
             </p>
           </div>
           {viewerElement ? (
@@ -1782,10 +1873,7 @@ function TreatmentFeeGateBanner({
     );
   }
 
-  // Phone-sized targets (48 px under a finger), compact from sm up.
-  const bannerButton = 'h-11 w-full justify-center sm:h-8 sm:w-auto pointer-coarse:h-12';
-
-  if (isTransferInFlight(transferState)) {
+  if (state === 'awaiting') {
     const underReview = transferState === 'to_verify';
     return (
       <>
@@ -1805,10 +1893,13 @@ function TreatmentFeeGateBanner({
                     : t('transfers.fee.sentTitle', { amount: amountLabel })}
                 </p>
                 <TransferStateBadge
-                  state={transferState}
+                  state={isTransferInFlight(transferState) ? transferState : 'receipt_sent'}
                   audience={canActAsAdmin ? 'admin' : 'doctor'}
                 />
               </div>
+              {isChild ? (
+                <p className="text-xs font-medium text-blue-950/80 dark:text-blue-100/80">{kind}</p>
+              ) : null}
               <p className="text-xs leading-relaxed text-blue-900/80 dark:text-blue-200/80">
                 {canActAsAdmin
                   ? t('orderDetail.fee.adminPendingHint')
@@ -1913,6 +2004,9 @@ function TreatmentFeeGateBanner({
             withholdingRate={order.treatmentFeeWithholdingRate}
             stampAmount={order.treatmentFeeStampAmount}
             kind="fee"
+            // A child's due line names its request (« Remplacement
+            // d'aligneurs (TTC) »), not the treatment fee.
+            orderType={order.orderType}
             currency={currency}
             doctorName={order.doctor?.fullName ?? null}
             patientName={order.patient?.fullName ?? null}
@@ -1938,9 +2032,7 @@ function TreatmentFeeGateBanner({
     );
   }
 
-  const canAct = canActAsAdmin || canActAsDoctor;
-
-  if (transferState === 'refused') {
+  if (state === 'refused') {
     const reason = refusalReasonOf(order.treatmentFeeRejectionReason);
     const rejectedAt = order.treatmentFeeRejectedAt ?? null;
     return (
@@ -1954,6 +2046,9 @@ function TreatmentFeeGateBanner({
                 </p>
                 <TransferStateBadge state="refused" />
               </div>
+              {isChild ? (
+                <p className="text-xs font-medium text-red-950/80 dark:text-red-100/80">{kind}</p>
+              ) : null}
               <p className="rounded-md border-l-2 border-red-300 bg-white/70 px-3 py-2 text-sm text-red-950 dark:bg-red-950/40 dark:text-red-100">
                 <span className="font-medium">{t('transfers.refused.reasonLabel')} :</span>{' '}
                 {reason ?? t('transfers.refused.noReason')}
@@ -1967,7 +2062,7 @@ function TreatmentFeeGateBanner({
                   : ''}
               </p>
             </div>
-            {canAct ? (
+            {canPay ? (
               <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
                 {canActAsDoctor && hasProof ? (
                   <Button
@@ -2023,26 +2118,35 @@ function TreatmentFeeGateBanner({
     );
   }
 
+  // Payable: the server's due, TTC; the dialog adds the stamp and the
+  // retenue and sends back the cash it showed.
   return (
     <>
       <Card className="border-amber-300 bg-amber-50">
         <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-semibold text-amber-900">
-              {t('taxBasis.fee.awaitingTitle', { amount: formatPrice(dueTtc, currency) })}
+              {isChild
+                ? t('supplemental.gate.payTitle', { kind, amount: formatPrice(dueTtc, currency) })
+                : t('taxBasis.fee.awaitingTitle', { amount: formatPrice(dueTtc, currency) })}
             </p>
             <p className="text-xs text-amber-800/80">
-              {t('taxBasis.fee.awaitingHint')}
+              {isChild ? t('supplemental.gate.payHint') : t('taxBasis.fee.awaitingHint')}
             </p>
+            {isChild && due?.chargeNote ? (
+              <p className="mt-1 break-words text-xs text-amber-900/80 [overflow-wrap:anywhere]">
+                {due.chargeNote}
+              </p>
+            ) : null}
           </div>
-          {canAct && (
+          {canPay && (
             <Button
               type="button"
               size="sm"
               className={`${bannerButton} bg-amber-600 hover:bg-amber-700`}
               onClick={() => openPay('pay')}
             >
-              {t('orderDetail.fee.doctorPay')}
+              {isChild ? t('supplemental.gate.pay') : t('orderDetail.fee.doctorPay')}
             </Button>
           )}
         </CardContent>

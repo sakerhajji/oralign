@@ -17,6 +17,7 @@ import {
 } from '@prisma/client';
 import { ORDER_KIND_ERROR } from '../order-kind';
 import { CLOSED_ORDER_STATUSES } from '../order-status-groups';
+import { SUPPLEMENTAL_CHARGE_ERROR } from './supplemental-charge.rules';
 import type {
   CoverageReason,
   SupplementalBlockedReason,
@@ -319,6 +320,13 @@ export const REASON_TEXT_MAX = 1000;
 export const NOTES_TEXT_MAX = 2000;
 export const CLINICAL_TEXT_MAX = 3000;
 
+/**
+ * The HT price an admin sets on a chargeable request (TND, 3 decimals):
+ * above 0 (free work is the « incluse » coverage), within Decimal(12,3).
+ */
+export const CHARGE_HT_RANGE = { min: 0.001, max: 999999999.999 } as const;
+export const CHARGE_NOTE_MAX = 500;
+
 // ── Idempotency ───────────────────────────────────────────────────────
 
 /** Same shape as the generic order create (order.service.ts). */
@@ -381,6 +389,13 @@ export const SUPPLEMENTAL_ERROR = {
   DEDICATED_FLOW: ORDER_KIND_ERROR.DEDICATED_FLOW,
   ACTIVE_CHILDREN: ORDER_KIND_ERROR.ACTIVE_CHILDREN,
   TREATMENT_FEE_INITIAL_ONLY: ORDER_KIND_ERROR.TREATMENT_FEE_INITIAL_ONLY,
+  // Paid supplemental requests (supplemental-charge.rules.ts holds them,
+  // so the fee rails and these flows spell each code once).
+  CHARGE_REQUIRED: SUPPLEMENTAL_CHARGE_ERROR.REQUIRED,
+  CHARGE_NOT_ALLOWED: SUPPLEMENTAL_CHARGE_ERROR.NOT_ALLOWED,
+  CHARGE_NOT_SET: SUPPLEMENTAL_CHARGE_ERROR.NOT_SET,
+  CHARGE_LOCKED: SUPPLEMENTAL_CHARGE_ERROR.LOCKED,
+  CHARGE_QUOTE_EXISTS: SUPPLEMENTAL_CHARGE_ERROR.QUOTE_EXISTS,
 } as const;
 
 /** OrderAuditLog actions; `child_*` rows land on the initial case. */
@@ -395,6 +410,8 @@ export const SUPPLEMENTAL_AUDIT_ACTION = {
   REVIEWED: 'supplemental_reviewed',
   CHILD_REVIEWED: 'supplemental_child_reviewed',
   CONVERTED: 'supplemental_converted',
+  /** An admin set or changed the HT price of a chargeable request (child). */
+  CHARGE_SET: 'supplemental_charge_set',
 } as const;
 
 /** reasonDetails of the paid replacement a rejected warranty becomes. */

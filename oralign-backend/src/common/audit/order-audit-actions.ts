@@ -122,6 +122,15 @@ export interface TreatmentFeeAuditMetadata {
   /** treatment_fee_rejected: the refusal reason. */
   reason?: string;
   overrideNote?: string;
+  /** The TVA snapshot of the fee (or supplemental charge), when it has one (C10). */
+  tvaRate?: number;
+  ht?: number;
+  /** The CBCT HT of the snapshot; null when there is no CBCT. */
+  cbctHt?: number | null;
+  /** A declaration awaiting (or refused, recorded as declared) kept its amounts and snapshot. */
+  keptDeclaredAmounts?: true;
+  /** treatment_fee_confirmed by an admin record: where the amounts came from. */
+  amountSource?: 'live' | 'refused_declaration';
 }
 
 /** Metadata of a batch_unlocked row (production/batch-unlock.ts writes it). */

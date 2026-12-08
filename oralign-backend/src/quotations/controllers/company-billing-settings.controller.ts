@@ -210,6 +210,8 @@ export class PublicBillingDefaultsController {
         priceBasis: { type: 'string', example: 'ht' },
         defaultTreatmentFeeTtc: { type: 'number', example: 357 },
         cbctSupplementFeeTtc: { type: 'number', example: 59.5 },
+        transferTemplateFee: { type: 'number', example: 0 },
+        transferTemplateFeeTtc: { type: 'number', example: 0 },
         companyName: { type: 'string', nullable: true },
         companyAddress: { type: 'string', nullable: true },
         companyCity: { type: 'string', nullable: true },
@@ -241,6 +243,7 @@ export class PublicBillingDefaultsController {
     refinementSingleArchFee: number;
     replacementAlignerFee: number;
     retainersFee: number;
+    transferTemplateFee: number;
     /** Every price above is HT; the *Ttc twins add the TVA on top. */
     priceBasis: 'ht';
     defaultTreatmentFeeTtc: number;
@@ -249,6 +252,7 @@ export class PublicBillingDefaultsController {
     refinementSingleArchFeeTtc: number;
     replacementAlignerFeeTtc: number;
     retainersFeeTtc: number;
+    transferTemplateFeeTtc: number;
     companyName: string | null;
     companyAddress: string | null;
     companyCity: string | null;
@@ -321,6 +325,9 @@ export class PublicBillingDefaultsController {
         ? Number(settings.replacementAlignerFee)
         : 0,
       retainersFee: settings ? Number(settings.retainersFee) : 0,
+      // Transfer template, per tray and per arch: prefills the price of a
+      // paid transfer-template request (0: not configured, hide it).
+      transferTemplateFee: settings ? Number(settings.transferTemplateFee) : 0,
       priceBasis: 'ht',
       defaultTreatmentFeeTtc: ttc(settings?.defaultTreatmentFee),
       cbctSupplementFeeTtc: ttc(settings?.cbctSupplementFee),
@@ -328,6 +335,7 @@ export class PublicBillingDefaultsController {
       refinementSingleArchFeeTtc: ttc(settings?.refinementSingleArchFee),
       replacementAlignerFeeTtc: ttc(settings?.replacementAlignerFee),
       retainersFeeTtc: ttc(settings?.retainersFee),
+      transferTemplateFeeTtc: ttc(settings?.transferTemplateFee),
       companyName: settings?.companyName ?? null,
       companyAddress: settings?.companyAddress ?? null,
       companyCity: settings?.companyCity ?? null,

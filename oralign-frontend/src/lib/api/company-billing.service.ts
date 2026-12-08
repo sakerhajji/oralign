@@ -57,6 +57,13 @@ export interface BillingPublicDefaults {
   refinementSingleArchFee: number;
   replacementAlignerFee: number;
   retainersFee: number;
+  /**
+   * Transfer template, HT, per tray and per arch (grille 2026); 0 = not
+   * configured. Prefills a transfer-template request's price.
+   */
+  transferTemplateFee: number;
+  /** The same with the TVA added (server-computed); absent on an older API. */
+  transferTemplateFeeTtc?: number;
   companyName: string | null;
   companyAddress: string | null;
   companyCity: string | null;

@@ -279,12 +279,18 @@ export function RecordedPaymentBreakdown({
   split,
   currency,
   kind = 'installment',
+  dueLabel,
   cashLabel,
   className,
 }: {
   split: RecordedSplit;
   currency: string | null | undefined;
   kind?: 'installment' | 'fee';
+  /**
+   * First line's label, instead of the kind's: a supplemental request's
+   * charge on the fee rails (« Remplacement d'aligneurs (TTC) »).
+   */
+  dueLabel?: string;
   /** Last line's label; "Encaissé" by default. */
   cashLabel?: string;
   className?: string;
@@ -294,7 +300,9 @@ export function RecordedPaymentBreakdown({
   return (
     <dl className={cn('space-y-1.5 rounded-lg border p-3 text-sm', className)}>
       <BreakdownRow
-        label={t(kind === 'fee' ? 'withholdingUi.dueFee' : 'withholdingUi.dueInstallment')}
+        label={
+          dueLabel ?? t(kind === 'fee' ? 'withholdingUi.dueFee' : 'withholdingUi.dueInstallment')
+        }
         value={money(split.due)}
       />
       {split.stamp > 0 ? (
@@ -386,11 +394,13 @@ export interface DueLine {
 export function WithholdingChoice({
   rate,
   offer = true,
+  fixed = false,
   checked,
   onCheckedChange,
   currency,
   charge,
   kind = 'installment',
+  dueLabel: dueLabelProp,
   dueLines,
   disabled,
   audience,
@@ -401,6 +411,12 @@ export function WithholdingChoice({
   rate: number | null | undefined;
   /** False hides the checkbox (the rows stay). */
   offer?: boolean;
+  /**
+   * Figures already recorded or declared (a declaration the server keeps):
+   * no checkbox, the retenue row shows whenever `charge.withholding` is
+   * above 0, and the choice is never unticked by today's rule.
+   */
+  fixed?: boolean;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   currency: string;
@@ -413,6 +429,8 @@ export function WithholdingChoice({
   charge: PaymentChargePreview & { count?: number; smallestDue?: number };
   /** Labels the amount due: an installment, several, or a treatment fee. */
   kind?: ChargeKind;
+  /** The single due line's label, instead of the kind's (a supplemental request's charge). */
+  dueLabel?: string;
   /** The amount due in parts (fee + CBCT); replaces the single due line. */
   dueLines?: DueLine[];
   disabled?: boolean;
@@ -434,14 +452,20 @@ export function WithholdingChoice({
   const ineligible = ready
     ? withholdingIneligibility(base, { enabled: rule.enabled, rate, threshold: rule.threshold })
     : 'disabled';
-  const offered = offer && ineligible === null;
+  const offered = !fixed && offer && ineligible === null;
   const belowThreshold =
-    offer && ready && ineligible === 'below_threshold' && charge.due > 0 && rule.threshold !== null;
+    !fixed &&
+    offer &&
+    ready &&
+    ineligible === 'below_threshold' &&
+    charge.due > 0 &&
+    rule.threshold !== null;
   // A ticked retenue that no longer applies is unticked, once the rule is
   // known (a choice restored before the defaults load is kept until then).
+  // Fixed figures keep the choice they were declared with.
   useEffect(() => {
-    if (ready && checked && ineligible !== null) onCheckedChange(false);
-  }, [ready, checked, ineligible, onCheckedChange]);
+    if (!fixed && ready && checked && ineligible !== null) onCheckedChange(false);
+  }, [fixed, ready, checked, ineligible, onCheckedChange]);
   const rateLabel = formatRate(rate, lang);
   const money = (value: number) => formatPrice(value, currency);
   const help =
@@ -451,13 +475,17 @@ export function WithholdingChoice({
         })
       : null;
   const stampEach = Math.round((charge.stamp * 1000) / count) / 1000;
-  const dueLabel = t(
-    kind === 'fee'
-      ? 'withholdingUi.dueFee'
-      : kind === 'installments' && count > 1
-        ? 'withholdingUi.dueInstallments'
-        : 'withholdingUi.dueInstallment',
-  );
+  const dueLabel =
+    dueLabelProp ??
+    t(
+      kind === 'fee'
+        ? 'withholdingUi.dueFee'
+        : kind === 'installments' && count > 1
+          ? 'withholdingUi.dueInstallments'
+          : 'withholdingUi.dueInstallment',
+    );
+  // Fixed figures show the retenue they carry; live ones the ticked choice.
+  const showsWithholding = fixed ? charge.withholding > 0 : offered && checked && charge.withholding > 0;
 
   return (
     <div className={cn('rounded-lg border bg-card', className)}>
@@ -521,9 +549,13 @@ export function WithholdingChoice({
             value={`+ ${money(charge.stamp)}`}
           />
         ) : null}
-        {offered && checked && charge.withholding > 0 ? (
+        {showsWithholding ? (
           <BreakdownRow
-            label={t('withholdingUi.withheld', { rate: rateLabel })}
+            label={
+              rate && Number(rate) > 0
+                ? t('withholdingUi.withheld', { rate: rateLabel })
+                : t('withholdingUi.withheldNoRate')
+            }
             value={`− ${money(charge.withholding)}`}
           />
         ) : null}

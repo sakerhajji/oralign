@@ -1,6 +1,7 @@
 import {
   OrderStatus,
   OrderType,
+  PaymentRecordStatus,
   QuotationPaymentStatus,
   SupplementalCoverageStatus,
   SupplementalReviewStatus,
@@ -11,7 +12,6 @@ import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { OrderAccessPolicy } from '../../common/access/order-access.policy';
 import type { Caller } from '../../common/access/caller';
-import type { UpdateOrderDto } from '../dto/order.dto';
 import type { OrderAuditService } from './order-audit.service';
 import type { WelcomeGiftService } from './welcome-gift.service';
 import { startCoverageWindow } from '../coverage-window';
@@ -78,7 +78,21 @@ const FIRST_SUBMISSION = new Date('2026-11-05T09:00:00.000Z');
 /** An audit row as the service writes it (the fields asserted on). */
 type AuditRow = { orderId: string; changes?: object; metadata?: object };
 
+/**
+ * The fee columns lockFee reads under the child row lock (nothing paid,
+ * not an approved chargeable request, unless the row says otherwise).
+ */
+const feeColumns = (row: Row | undefined): Record<string, unknown> => ({
+  treatmentFeePaymentStatus: null,
+  treatmentFeeRejectedAt: null,
+  supplementalRequest: null,
+  quotation: null,
+  ...row,
+});
+
 function makeWorld(current: Row, bulkRows: Row[] = []) {
+  const rowOf = (id: unknown) =>
+    [current, ...bulkRows].find((row) => row.id === id);
   const tx = {
     $queryRaw: jest.fn().mockResolvedValue([]),
     dentalOrder: {
@@ -89,10 +103,20 @@ function makeWorld(current: Row, bulkRows: Row[] = []) {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),
       findUniqueOrThrow: jest.fn(() => Promise.resolve(current)),
-      // The case's pack snapshot (loadPackAllowance).
-      findUnique: jest.fn().mockResolvedValue({ quotation: null }),
+      // lockFee reads the child's fee columns; loadPackAllowance the
+      // case's pack snapshot.
+      findUnique: jest.fn(
+        (args: { where: { id: string }; select: Record<string, unknown> }) =>
+          Promise.resolve(
+            args.select.treatmentFeePaidAt
+              ? feeColumns(rowOf(args.where.id))
+              : { quotation: null },
+          ),
+      ),
       count: jest.fn().mockResolvedValue(0),
     },
+    // No card attempt in flight on any fee.
+    payment: { findFirst: jest.fn().mockResolvedValue(null) },
     supplementalOrderRequest: {
       findUnique: jest
         .fn()
@@ -185,8 +209,7 @@ describe('OrderService — generic endpoints refuse a supplemental child', () =>
   it.each<[string, (service: OrderService) => Promise<unknown>]>([
     [
       'update (even a patient move)',
-      (s) =>
-        s.updateOrder('child-1', { patientId: 'p-2' } as UpdateOrderDto, admin),
+      (s) => s.updateOrder('child-1', { patientId: 'p-2' }, admin),
     ],
     ['archive', (s) => s.deleteOrder('child-1', doctor)],
     ['restore', (s) => s.restoreOrder('child-1', admin)],
@@ -250,7 +273,7 @@ describe('OrderService.updateOrder — a case moves with its requests', () => {
 
     await service.updateOrder(
       'case-1',
-      { doctorId: 'u-doc-2', patientId: 'p-9' } as UpdateOrderDto,
+      { doctorId: 'u-doc-2', patientId: 'p-9' },
       admin,
     );
 
@@ -280,11 +303,7 @@ describe('OrderService.updateOrder — a case moves with its requests', () => {
     const { service, tx } = makeWorld(caseOrder());
     tx.dentalOrder.findMany.mockResolvedValue(children.slice(0, 1));
 
-    await service.updateOrder(
-      'case-1',
-      { patientId: 'p-2' } as UpdateOrderDto,
-      doctor,
-    );
+    await service.updateOrder('case-1', { patientId: 'p-2' }, doctor);
 
     const [{ data: rows }] = tx.orderAuditLog.createMany.mock.calls[0];
     expect(rows[0].changes).toEqual({
@@ -295,11 +314,7 @@ describe('OrderService.updateOrder — a case moves with its requests', () => {
   it('leaves the children alone when the owner does not change', async () => {
     const { service, tx } = makeWorld(caseOrder());
 
-    await service.updateOrder(
-      'case-1',
-      { chiefComplaint: 'crowding' } as UpdateOrderDto,
-      doctor,
-    );
+    await service.updateOrder('case-1', { chiefComplaint: 'crowding' }, doctor);
 
     expect(tx.dentalOrder.findMany).not.toHaveBeenCalled();
     expect(tx.dentalOrder.updateMany).not.toHaveBeenCalled();
@@ -390,6 +405,11 @@ describe('OrderService — admin status override', () => {
         reviewedByName: null,
         reviewReason: null,
         correctionNumber: null,
+        chargeHt: null,
+        chargeNote: null,
+        chargeSetAt: null,
+        chargeSetById: null,
+        chargeSetByName: null,
       },
     });
     expect(startWindow).not.toHaveBeenCalled();
@@ -639,5 +659,108 @@ describe('OrderService — admin status override', () => {
       [tx, 'case-1'],
       [tx, 'case-2'],
     ]);
+  });
+
+  describe('a child whose charge is paid, awaiting or in flight (I3)', () => {
+    /** An approved chargeable replacement, its charge in `fee` state. */
+    const chargedChild = (over: Record<string, unknown> = {}) =>
+      childOrder({
+        status: OrderStatus.fabrication,
+        supplementalRequest: {
+          id: 'request-1',
+          reviewStatus: SupplementalReviewStatus.approved,
+          coverageStatus: SupplementalCoverageStatus.chargeable,
+          chargeHt: 120,
+        },
+        ...over,
+      });
+    const paid = {
+      treatmentFeePaidAt: new Date('2026-12-01T10:00:00.000Z'),
+      treatmentFeePaymentStatus: PaymentRecordStatus.success,
+    };
+    const awaiting = {
+      treatmentFeePaymentStatus: PaymentRecordStatus.awaiting_confirmation,
+    };
+
+    it.each([
+      [OrderStatus.draft, paid],
+      [OrderStatus.submitted, paid],
+      [OrderStatus.rejected, paid],
+      [OrderStatus.draft, awaiting],
+      [OrderStatus.submitted, awaiting],
+    ])('→ %s refuses (409 LOCKED), nothing written', async (status, fee) => {
+      const { service, tx } = makeWorld(chargedChild(fee));
+
+      await expect(
+        service.overrideStatus('child-1', status, undefined, admin),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        errorCode: SUPPLEMENTAL_ERROR.CHARGE_LOCKED,
+      });
+      expect(tx.dentalOrder.update).not.toHaveBeenCalled();
+      expect(tx.supplementalOrderRequest.update).not.toHaveBeenCalled();
+      expect(tx.orderAuditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('→ draft refuses while a card attempt is in flight (409 LOCKED)', async () => {
+      const { service, tx } = makeWorld(
+        chargedChild({ status: OrderStatus.under_review }),
+      );
+      tx.payment.findFirst.mockResolvedValue({ id: 'pay-1' });
+
+      await expect(
+        service.overrideStatus('child-1', OrderStatus.draft, undefined, admin),
+      ).rejects.toMatchObject({ errorCode: SUPPLEMENTAL_ERROR.CHARGE_LOCKED });
+    });
+
+    it.each([OrderStatus.canceled, OrderStatus.shipped])(
+      '→ %s stays allowed on a paid charge',
+      async (status) => {
+        const { service, tx } = makeWorld(chargedChild(paid));
+
+        await service.overrideStatus('child-1', status, undefined, admin);
+
+        expect(tx.dentalOrder.update).toHaveBeenCalledWith({
+          where: { id: 'child-1' },
+          data: expect.objectContaining({ status }) as unknown,
+        });
+      },
+    );
+
+    it('→ fabrication on an UNPAID chargeable child is the urgent path: allowed', async () => {
+      const { service, tx } = makeWorld(
+        chargedChild({ status: OrderStatus.under_review }),
+      );
+
+      await service.overrideStatus(
+        'child-1',
+        OrderStatus.fabrication,
+        'urgent',
+        admin,
+      );
+
+      expect(tx.dentalOrder.update).toHaveBeenCalledTimes(1);
+      expect(tx.orderAuditLog.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('bulk: skips the locked child and moves the rest', async () => {
+      const { service, tx } = makeWorld(caseOrder(), [
+        chargedChild({ id: 'child-paid', ...paid }),
+        childOrder({ id: 'child-2', status: OrderStatus.under_review }),
+      ]);
+
+      await expect(
+        service.bulkUpdateStatus(
+          ['child-paid', 'child-2'],
+          OrderStatus.submitted,
+          undefined,
+          admin,
+        ),
+      ).resolves.toEqual({ updated: 1, skipped: 1 });
+      expect(tx.dentalOrder.update).toHaveBeenCalledTimes(1);
+      expect(tx.dentalOrder.update.mock.calls[0][0]).toMatchObject({
+        where: { id: 'child-2' },
+      });
+    });
   });
 });

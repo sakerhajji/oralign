@@ -12,6 +12,7 @@ import {
 import { QuotationController } from './controllers/quotation.controller';
 import { QuotationPaymentPlanController } from './controllers/quotation-payment-plan.controller';
 import { CompanyBillingSettingsService } from './services/company-billing-settings.service';
+import { HtSwitchFollowupService } from './services/ht-switch-followup.service';
 import { QuotationService } from './services/quotation.service';
 import { QuotationPaymentPlanService } from './services/quotation-payment-plan.service';
 import { QuotationPdfService } from './services/quotation-pdf.service';
@@ -31,6 +32,9 @@ import { QuotationPdfService } from './services/quotation-pdf.service';
  * ProductionModule (Prisma only, so no cycle): the "Marquer livré"
  * endpoint delivers through ProductionEventsService, and the total edit
  * re-projects the batches it unlocks (owner decision D2).
+ *
+ * HtSwitchFollowupService: the 7-day follow-up of the switch to HT prices
+ * (bells for the switch-day re-pricing, a locked sweep of what is left).
  */
 @Module({
   imports: [
@@ -52,6 +56,7 @@ import { QuotationPdfService } from './services/quotation-pdf.service';
     QuotationService,
     QuotationPaymentPlanService,
     QuotationPdfService,
+    HtSwitchFollowupService,
   ],
   exports: [
     QuotationService,

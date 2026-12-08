@@ -300,12 +300,21 @@ export interface InvoiceClientMatch {
       totalTtc: number | null;
       packName: string | null;
       status: string;
+      /** The quote total HT; with `tvaRate`, the HT invoicing base. */
+      subTotalHt?: number | null;
+      tvaRate?: number | null;
+      /** false = priced HT; true or null = legacy TTC. */
+      pricesIncludeTax?: boolean | null;
     } | null;
     /**
      * Already invoiced against the quote (non-cancelled, non-archived
      * invoices of this order that are not its treatment-fee facture), TTC.
      */
     quoteInvoicedTotal: number | string;
+    /** The same factures' HT (Σ subTotalHt), to compare with the quote's subTotalHt. */
+    quoteInvoicedHt?: number;
+    /** The fee's TVA snapshot (null = legacy TTC fee, or none). */
+    treatmentFeeTvaRate?: number | null;
     /** TTC of the order's treatment-fee facture(s); 0 when there is none. */
     feeInvoicedTotal: number | string;
   }[];

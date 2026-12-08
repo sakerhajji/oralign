@@ -95,6 +95,16 @@ export function treatmentFeeTransferState(order: TreatmentFeeTransferInput): Tra
 }
 
 /**
+ * The fee (or a child's supplemental charge) has a transfer declaration
+ * waiting on the lab: its declared amounts are KEPT by a receipt
+ * replacement, an admin's declaration without receipt and an admin's
+ * record, so a screen shows them (never the live due) on those paths.
+ */
+export function isAwaitingFee(order: TreatmentFeeTransferInput): boolean {
+  return isTransferInFlight(treatmentFeeTransferState(order));
+}
+
+/**
  * A declaration waits on the lab: the doctor may still replace its
  * receipt or withdraw it, and must not declare the same payment twice.
  */

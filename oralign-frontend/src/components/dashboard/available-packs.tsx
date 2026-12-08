@@ -21,7 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { pickLocalized } from '@/lib/api/blog.service';
 import { formatRate } from '@/lib/billing/format-rate';
 import { previewExclusiveSplit } from '@/lib/billing/tax-split';
-import { useDoctorAvailablePacks, useTvaRate } from '@/lib/hooks';
+import { useBillingPublicDefaults, useDoctorAvailablePacks, useTvaRate } from '@/lib/hooks';
 import { useT } from '@/lib/i18n/lang-context';
 import type { AvailablePack } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -130,6 +130,13 @@ function PackCard({ pack }: { pack: AvailablePack }) {
   // The pack's own rate when the API sends it, else the company's.
   const liveRate = useTvaRate();
   const tvaRate = pack.tvaRate ?? liveRate;
+  // The droit de timbre added to each payment, said once under the pack.
+  const { data: billingDefaults } = useBillingPublicDefaults();
+  const stampDuty = Number(billingDefaults?.stampDuty);
+  const stampHint =
+    Number.isFinite(stampDuty) && stampDuty > 0
+      ? t('taxBasis.catalogue.stampHint', { stamp: formatPrice(stampDuty, pack.currency) })
+      : null;
   // The server's TTC when sent, else the same half-up preview.
   const ttcOf = (ht: number, sent: number | null | undefined): number | null =>
     sent != null ? sent : tvaRate !== null ? previewExclusiveSplit(ht, tvaRate).ttc : null;
@@ -242,6 +249,7 @@ function PackCard({ pack }: { pack: AvailablePack }) {
               </>
             ) : null}
             {t('dashboard.packs.hint')}
+            {stampHint ? <> {stampHint}</> : null}
           </span>
         </p>
       </CardContent>

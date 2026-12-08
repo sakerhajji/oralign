@@ -86,6 +86,11 @@ services:
       CLICTOPAY_FAIL_URL: ${CLICTOPAY_FAIL_URL:?CLICTOPAY_FAIL_URL not set}
       CLICTOPAY_TIMEOUT_MS: ${CLICTOPAY_TIMEOUT_MS:-15000}
       PRODUCTION_NOTICE_DELAY_MINUTES: ${PRODUCTION_NOTICE_DELAY_MINUTES:-10}
+      # HT switch follow-up (quotations/services/ht-switch-followup.service.ts):
+      # "true" turns off the re-pricing sweep and its one-time doctor bells.
+      HT_SWITCH_DISABLED: ${HT_SWITCH_DISABLED:-false}
+      HT_SWITCH_BOOT_DELAY_MS: ${HT_SWITCH_BOOT_DELAY_MS:-20000}
+      HT_SWITCH_RETRY_MS: ${HT_SWITCH_RETRY_MS:-600000}
 
     # !override REPLACES the base's "3000:3000" (which binds 0.0.0.0 and
     # would conflict with our 127.0.0.1 binding when merged).

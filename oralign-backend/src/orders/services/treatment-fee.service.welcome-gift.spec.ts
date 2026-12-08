@@ -64,23 +64,27 @@ function makeService(current: ReturnType<typeof order>) {
   const update = jest.fn((args: { data: Record<string, unknown> }) =>
     Promise.resolve({ ...current, ...args.data }),
   );
+  const settings = {
+    findFirst: jest.fn().mockResolvedValue({
+      defaultTreatmentFee: new Prisma.Decimal('300.000'),
+      defaultTvaRate: 19,
+      bankDetails: { rib: '123', bankName: 'Bank' },
+    }),
+  };
   const tx = {
     $queryRaw: jest.fn().mockResolvedValue([]),
     dentalOrder: {
       update,
-      findUnique: jest.fn().mockResolvedValue({ treatmentFeePaidAt: null }),
+      // The fee columns as they stand under the lock.
+      findUnique: jest.fn().mockResolvedValue({ ...current }),
     },
     payment: { findFirst: jest.fn().mockResolvedValue(null) },
     orderAuditLog: { create: jest.fn() },
+    // The live charge is priced under the lock, through the transaction.
+    companyBillingSettings: settings,
   };
   const prisma = {
-    companyBillingSettings: {
-      findFirst: jest.fn().mockResolvedValue({
-        defaultTreatmentFee: new Prisma.Decimal('300.000'),
-        defaultTvaRate: 19,
-        bankDetails: { rib: '123', bankName: 'Bank' },
-      }),
-    },
+    companyBillingSettings: settings,
     user: {
       findUnique: jest.fn().mockResolvedValue({ fullName: 'Admin One' }),
     },

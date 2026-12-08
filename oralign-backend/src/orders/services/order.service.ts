@@ -748,6 +748,11 @@ export class OrderService {
    * applyStatusSideEffects): the coverage window of a case handed over,
    * the review state of a supplemental child. Allowed on children: it is
    * how an approved request moves through quote, payment and fabrication.
+   * An admin may still move an unpaid chargeable child to fabrication (the
+   * urgent path, journaled here); what is refused is sending a child whose
+   * charge is paid, awaiting confirmation or being paid by card back to
+   * draft, submitted or rejected (409 SUPPLEMENTAL_CHARGE_LOCKED, see
+   * planChildOverride), which would clear its price.
    *
    * The reason is logged at INFO level and kept in the audit row.
    */

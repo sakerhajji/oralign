@@ -6,6 +6,7 @@ jest.mock('puppeteer-core', () => ({
 
 import {
   InvoiceStatus,
+  OrderType,
   PaymentMethod,
   PaymentPurpose,
   PaymentRecordStatus,
@@ -19,11 +20,6 @@ import type { InvoiceMailService } from './invoice-mail.service';
 const D = (v: string | number) => new Prisma.Decimal(v);
 // Settled weeks before the facture is generated: the two dates must differ.
 const PAID_AT = new Date('2026-09-10T10:00:00.000Z');
-/**
- * When prices became HT (the 'priceBasis' settings-history row). The legacy
- * fixtures below were priced before it: their CBCT snapshot is TTC.
- */
-const HT_SINCE = new Date('2026-12-04T08:00:00.000Z');
 
 const SETTINGS = {
   defaultTvaRate: 19,
@@ -96,8 +92,13 @@ function feeOrder(over: Record<string, unknown> = {}) {
   return {
     id: 'o-1',
     orderCode: 'ORD-001',
+    orderType: OrderType.initial,
     patientId: 'pat-1',
     doctorId: 'doc-1',
+    // A legacy fee (no TVA snapshot: priced while prices were TTC).
+    treatmentFeeTvaRate: null,
+    treatmentFeeHt: null,
+    treatmentFeeCbctHt: null,
     // Fee 150 + CBCT 50 = 200 due; + 1.000 stamp; - 1 % retenue (2.000).
     treatmentFeeAmount: D('199.000'),
     treatmentFeeWithholdingRate: D('1.00'),
@@ -120,16 +121,10 @@ function makeService(
     payment?: Record<string, unknown> | null;
     order?: Record<string, unknown> | null;
     cardPayment?: Record<string, unknown> | null;
-    htSince?: Date | null;
+    settings?: Record<string, unknown>;
   } = {},
 ) {
-  const htSince = rows.htSince === undefined ? HT_SINCE : rows.htSince;
   const prisma = {
-    billingSettingsAuditLog: {
-      findFirst: jest
-        .fn()
-        .mockResolvedValue(htSince ? { createdAt: htSince } : null),
-    },
     invoice: {
       findUnique: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
@@ -151,7 +146,9 @@ function makeService(
     quoteInstallment: { count: jest.fn().mockResolvedValue(3) },
   };
   const billingSettings = {
-    requireActive: jest.fn().mockResolvedValue(SETTINGS),
+    requireActive: jest
+      .fn()
+      .mockResolvedValue({ ...SETTINGS, ...(rows.settings ?? {}) }),
     allocateInvoiceNumber: jest.fn().mockResolvedValue('FAC-000100'),
   };
   const invoiceMail = { sendAutomatic: jest.fn().mockResolvedValue(null) };
@@ -637,7 +634,7 @@ describe('InvoiceAutoService — treatment fee (+ CBCT)', () => {
     ]);
   });
 
-  it('an HT fee (priced since the switch): 300 + 50 HT @ 19 % -> lines 357 and 59.5 TTC, each back to its exact HT', async () => {
+  it('an HT fee (TVA snapshot 19 / 300 / 50): lines 357 and 59.5 TTC, each back to its exact HT', async () => {
     const { service, prisma } = makeService({
       order: feeOrder({
         // Due 357 + 59.5 = 416.5 TTC; + 1 stamp = 417.5 cash, no retenue.
@@ -647,11 +644,15 @@ describe('InvoiceAutoService — treatment fee (+ CBCT)', () => {
         treatmentFeeStampAmount: D('1.000'),
         treatmentFeePaidAt: new Date('2026-12-05T09:00:00.000Z'),
         cbctFeeAmount: D('50.000'),
+        treatmentFeeTvaRate: D('19.000'),
+        treatmentFeeHt: D('300.000'),
+        treatmentFeeCbctHt: D('50.000'),
       }),
     });
     await service.generateForTreatmentFee('o-1');
     const data = createdData(prisma);
     expect(data).toMatchObject({
+      tvaRate: 19,
       subTotalHt: 350,
       tvaAmount: 66.5,
       stampDuty: 1,
@@ -664,7 +665,31 @@ describe('InvoiceAutoService — treatment fee (+ CBCT)', () => {
     ]);
   });
 
-  it('a transfer declared before the switch and confirmed after keeps its TTC CBCT line', async () => {
+  it('the snapshot rate wins over a live rate changed since the payment', async () => {
+    const { service, prisma } = makeService({
+      // The company moved to 7 % after the fee was paid at 19 %.
+      settings: { defaultTvaRate: 7 },
+      order: feeOrder({
+        treatmentFeeAmount: D('417.500'),
+        treatmentFeeWithholdingAmount: null,
+        treatmentFeeWithholdingRate: null,
+        treatmentFeeStampAmount: D('1.000'),
+        cbctFeeAmount: D('50.000'),
+        treatmentFeeTvaRate: D('19.000'),
+        treatmentFeeHt: D('300.000'),
+        treatmentFeeCbctHt: D('50.000'),
+      }),
+    });
+    await service.generateForTreatmentFee('o-1');
+    const data = createdData(prisma);
+    expect(data).toMatchObject({ tvaRate: 19, subTotalHt: 350 });
+    expect(data.lines.create).toEqual([
+      expect.objectContaining({ unitPriceTtc: 357, lineHt: 300 }),
+      expect.objectContaining({ unitPriceTtc: 59.5, lineHt: 50 }),
+    ]);
+  });
+
+  it('a legacy fee (no snapshot): the live rate and the stored CBCT as charged (TTC)', async () => {
     const { service, prisma } = makeService({
       order: feeOrder({
         treatmentFeeAmount: D('351.000'),
@@ -672,15 +697,49 @@ describe('InvoiceAutoService — treatment fee (+ CBCT)', () => {
         treatmentFeeWithholdingRate: null,
         treatmentFeeStampAmount: D('1.000'),
         treatmentFeePaymentMethod: PaymentMethod.bank_transfer,
-        treatmentFeeDeclaredAt: new Date('2026-12-02T09:00:00.000Z'),
         treatmentFeePaidAt: new Date('2026-12-05T09:00:00.000Z'),
         cbctFeeAmount: D('50.000'),
       }),
     });
     await service.generateForTreatmentFee('o-1');
-    expect(createdData(prisma).lines.create).toEqual([
+    const data = createdData(prisma);
+    expect(data.tvaRate).toBe(19);
+    expect(data.lines.create).toEqual([
       expect.objectContaining({ unitPriceTtc: 300, lineHt: 252.101 }),
       expect.objectContaining({ unitPriceTtc: 50, lineHt: 42.017 }),
+    ]);
+  });
+
+  it('a supplemental child: one line named after its kind and code, from its snapshot', async () => {
+    const { service, prisma } = makeService({
+      order: feeOrder({
+        orderType: OrderType.replacement,
+        orderCode: 'ORD-001-R1',
+        // 120 HT @ 19 % = 142.8; + 1 stamp = 143.8 cash.
+        treatmentFeeAmount: D('143.800'),
+        treatmentFeeWithholdingAmount: null,
+        treatmentFeeWithholdingRate: null,
+        treatmentFeeStampAmount: D('1.000'),
+        cbctFeeAmount: null,
+        treatmentFeeTvaRate: D('19.000'),
+        treatmentFeeHt: D('120.000'),
+        treatmentFeeCbctHt: null,
+      }),
+    });
+    await service.generateForTreatmentFee('o-1');
+    const data = createdData(prisma);
+    expect(data).toMatchObject({
+      tvaRate: 19,
+      subTotalHt: 120,
+      tvaAmount: 22.8,
+      totalTtc: 143.8,
+    });
+    expect(data.lines.create).toEqual([
+      expect.objectContaining({
+        description: "Remplacement d'aligneurs — ORD-001-R1",
+        unitPriceTtc: 142.8,
+        lineHt: 120,
+      }),
     ]);
   });
 

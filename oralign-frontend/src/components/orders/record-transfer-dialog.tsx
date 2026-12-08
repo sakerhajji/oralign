@@ -91,6 +91,10 @@ export function RecordTransferDialog({
         installmentNumber: target.installmentNumber,
         orderId: quote.orderId,
         applyWithholding: apply,
+        // The cash the admin was shown: a stale figure (the quote
+        // re-priced meanwhile) is refused with a 409 and the hook reloads
+        // the quote.
+        expectedCash: charge.cash,
         ...request,
       },
       {

@@ -27,10 +27,8 @@ import { InvoiceMailService } from './invoice-mail.service';
 import { invoicePaymentReference } from './payment-reference';
 import { quoteRemainingAfter } from './quote-balance';
 import { NotificationEvents } from '../../notifications/events/notification-events';
-import {
-  cbctTtcOfFee,
-  readHtPricingSince,
-} from '../../payments/services/payment-rules';
+import { feeInvoiceSplit } from '../../payments/services/order-charge';
+import { feeLineLabel } from '../../orders/supplemental/supplemental-charge.rules';
 
 /** Automatic invoices are Tunisian fiscal documents: always in French. */
 const AUTOMATIC_INVOICE_LANGUAGE: InvoiceLanguage = 'fr';
@@ -401,6 +399,7 @@ export class InvoiceAutoService {
       select: {
         id: true,
         orderCode: true,
+        orderType: true,
         patientId: true,
         doctorId: true,
         treatmentFeeAmount: true,
@@ -411,8 +410,10 @@ export class InvoiceAutoService {
         treatmentFeePaymentMethod: true,
         treatmentFeePaymentStatus: true,
         treatmentFeePaidAt: true,
-        treatmentFeeDeclaredAt: true,
         treatmentFeeInvoiceNumber: true,
+        treatmentFeeTvaRate: true,
+        treatmentFeeHt: true,
+        treatmentFeeCbctHt: true,
         cbctFeeAmount: true,
         cbctFeeCurrency: true,
         welcomeGiftAppliedAt: true,
@@ -442,23 +443,21 @@ export class InvoiceAutoService {
 
     // Two TTC lines when the order carried a CBCT supplement, so the
     // practitioner sees what the supplement cost; one line otherwise. The
-    // CBCT snapshot is HT on a fee priced since prices became HT (its TVA
-    // is added back, so each line splits back to its exact HT), TTC on an
-    // older one (cbctTtcOfFee).
-    const tvaRate = resolveTvaRate(null, settings.defaultTvaRate);
-    const cbct = cbctTtcOfFee(
-      order.cbctFeeAmount ?? 0,
-      tvaRate,
-      order.treatmentFeeDeclaredAt ?? order.treatmentFeePaidAt,
-      await readHtPricingSince(this.prisma),
+    // rate and the CBCT share come from the fee's TVA snapshot (each line
+    // splits back to its exact HT), or, on a legacy fee, from the live
+    // rate and the stored TTC supplement (feeInvoiceSplit).
+    const { tvaRate, cbctTtc: cbct } = feeInvoiceSplit(
+      order,
+      settings.defaultTvaRate,
     );
+    const mainLabel = feeLineLabel(order, labels.treatmentFee, language);
     const lineInputs =
       cbct.greaterThan(0) && cbct.lessThan(due)
         ? [
-            { description: labels.treatmentFee, ttc: due.minus(cbct) },
+            { description: mainLabel, ttc: due.minus(cbct) },
             { description: labels.cbctSupplement, ttc: cbct },
           ]
-        : [{ description: labels.treatmentFee, ttc: due }];
+        : [{ description: mainLabel, ttc: due }];
     const totals = inclusiveInvoiceTotals(
       lineInputs.map((l) => ({ quantity: 1, unitPriceTtc: l.ttc })),
       tvaRate,

@@ -6,6 +6,7 @@
 // a refetch is the way out.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { transfersDomainDict } from '../i18n/dict.transfers-domain.ts';
 import { receiptRefusalError, receiptUploadError } from './receipt-errors.ts';
 
 const err = (errorCode, status = 400, kind = 'validation') => ({ errorCode, status, kind });
@@ -34,6 +35,29 @@ describe('receiptUploadError', () => {
       'WELCOME_GIFT_NOTHING_DUE',
     ]) {
       assert.equal(receiptUploadError(err(code, 409, 'conflict')).refetch, true, code);
+    }
+  });
+
+  it('reads a stale charge as « the amount changed », reloading the figures', () => {
+    const out = receiptUploadError(err('PAYMENT_CHARGE_CHANGED', 409, 'conflict'));
+    assert.equal(out.kind, 'charge_changed');
+    assert.equal(out.messageKey, 'transfers.errors.charge_changed');
+    assert.equal(out.refetch, true);
+    assert.equal(out.retryable, false);
+    assert.equal(out.newKey, false);
+  });
+
+  it('reads a supplemental charge that cannot be paid now as unavailable, reloading', () => {
+    for (const code of [
+      'SUPPLEMENTAL_CHARGE_NOT_SET',
+      'SUPPLEMENTAL_CHARGE_QUOTE_EXISTS',
+      'SUPPLEMENTAL_CHARGE_NOT_ALLOWED',
+    ]) {
+      const out = receiptUploadError(err(code, 409, 'conflict'));
+      assert.equal(out.kind, 'charge_unavailable', code);
+      assert.equal(out.messageKey, 'transfers.errors.charge_unavailable', code);
+      assert.equal(out.refetch, true, code);
+      assert.equal(out.retryable, false, code);
     }
   });
 
@@ -68,6 +92,20 @@ describe('receiptUploadError', () => {
     const bad = receiptUploadError(err('SOMETHING_ELSE', 400, 'validation'));
     assert.equal(bad.kind, 'server');
     assert.equal(bad.retryable, false);
+  });
+});
+
+describe('the charge refusals copy', () => {
+  it('exists in both languages and asks for a reload', () => {
+    const errors = transfersDomainDict.transfers.errors;
+    for (const kind of ['charge_changed', 'charge_unavailable']) {
+      const leaf = errors[kind];
+      assert.ok(leaf, kind);
+      assert.deepEqual(Object.keys(leaf).sort(), ['en', 'fr'], kind);
+      assert.match(leaf.fr, /Rechargez la page\.$/, kind);
+      assert.match(leaf.en, /Reload the page\.$/, kind);
+    }
+    assert.equal(errors.charge_changed.fr, 'Le montant à payer a changé. Rechargez la page.');
   });
 });
 

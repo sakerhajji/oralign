@@ -5,6 +5,15 @@ const NOW = new Date('2026-11-12T09:30:00.000Z');
 const FIRST_SUBMISSION = new Date('2026-11-02T08:00:00.000Z');
 
 const neverSubmitted = { submittedAt: null };
+
+// The price of a chargeable request goes with the review it came from.
+const NO_CHARGE = {
+  chargeHt: null,
+  chargeNote: null,
+  chargeSetAt: null,
+  chargeSetById: null,
+  chargeSetByName: null,
+};
 const submittedBefore = { submittedAt: FIRST_SUBMISSION };
 
 describe('reviewStatePatch', () => {
@@ -17,6 +26,7 @@ describe('reviewStatePatch', () => {
       reviewedByName: null,
       reviewReason: null,
       correctionNumber: null,
+      ...NO_CHARGE,
     });
   });
 
@@ -31,6 +41,7 @@ describe('reviewStatePatch', () => {
       reviewedByName: null,
       reviewReason: null,
       correctionNumber: null,
+      ...NO_CHARGE,
     });
   });
 
@@ -40,11 +51,23 @@ describe('reviewStatePatch', () => {
     ).toMatchObject({ submittedAt: NOW });
   });
 
-  it('→ rejected: only the review status changes', () => {
+  it('→ rejected: the review status changes and the price is cleared, the review kept', () => {
     expect(
       reviewStatePatch(OrderStatus.rejected, submittedBefore, NOW),
-    ).toEqual({ reviewStatus: SupplementalReviewStatus.rejected });
+    ).toEqual({
+      reviewStatus: SupplementalReviewStatus.rejected,
+      ...NO_CHARGE,
+    });
   });
+
+  it.each([OrderStatus.draft, OrderStatus.submitted, OrderStatus.rejected])(
+    '→ %s: clears all five charge columns together (the CHECK holds)',
+    (status) => {
+      expect(reviewStatePatch(status, submittedBefore, NOW)).toMatchObject(
+        NO_CHARGE,
+      );
+    },
+  );
 
   const untouched = Object.values(OrderStatus).filter(
     (status) =>

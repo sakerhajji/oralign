@@ -39,6 +39,7 @@ import { formatPrice } from '@/lib/utils/currency';
 import { paymentPlanKeys } from './use-quotation-payment-plan';
 import { quotationKeys } from './use-quotations';
 import { orderKeys } from './use-orders';
+import { SUPPLEMENTAL_ORDERS_KEY } from './order-keys';
 import { invoiceKeys } from './use-admin-invoices';
 import { companyBillingKeys } from './use-company-billing';
 import { invalidatePaymentViews, paymentKeys } from './payment-keys';
@@ -88,6 +89,31 @@ function toastWithholdingRefusal(queryClient: QueryClient, t: Translate, error: 
   if (!text) return false;
   void queryClient.invalidateQueries({ queryKey: companyBillingKeys.publicDefaults() });
   toast.error(text, { duration: REFUSAL_TOAST_MS });
+  return true;
+}
+
+/**
+ * A write refused because what it charges moved or cannot be paid now:
+ * 409 PAYMENT_CHARGE_CHANGED (the `expectedCash` sent is stale) or a
+ * supplemental charge refusal (SUPPLEMENTAL_CHARGE_NOT_SET / _QUOTE_EXISTS
+ * / _NOT_ALLOWED). Toasted in the user's language (a supplemental refusal
+ * names its reason when its copy exists) after `reload` refreshed the
+ * screen. False for any other error (nothing done).
+ */
+function toastChargeRefusal(
+  t: Translate,
+  error: unknown,
+  reload: () => void,
+): boolean {
+  const view = receiptErrorOf(error);
+  if (view.kind !== 'charge_changed' && view.kind !== 'charge_unavailable') return false;
+  reload();
+  const { errorCode } = extractApiError(error);
+  const key = view.kind === 'charge_unavailable' && errorCode ? `supplemental.errors.${errorCode}` : null;
+  const specific = key ? t(key) : null;
+  toast.error(specific && specific !== key ? specific : t(view.messageKey), {
+    duration: REFUSAL_TOAST_MS,
+  });
   return true;
 }
 
@@ -466,6 +492,17 @@ export function useCreateTreatmentFeeCardSession({
         return;
       }
       if (toastWithholdingRefusal(queryClient, t, err)) return;
+      // The charge moved since the dialog opened, or a child without an
+      // amount, with a live quote, or abandoned: the order, its due (under
+      // its detail key) and its request show why.
+      if (
+        toastChargeRefusal(t, err, () => {
+          void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderId) });
+          void queryClient.invalidateQueries({ queryKey: SUPPLEMENTAL_ORDERS_KEY });
+        })
+      ) {
+        return;
+      }
       if (isPaymentAttemptInProgress(extractApiError(err).errorCode)) {
         // The order banner then shows the transfer in flight.
         void queryClient.invalidateQueries({ queryKey: orderKeys.detail(orderId) });
@@ -499,6 +536,8 @@ export function useDeclareBankTransfer(): UseMutationResult<
     proofFile?: File | Blob | null;
     orderId?: string;
     applyWithholding?: boolean;
+    /** The cash shown to the doctor; null / omitted = no check (409 PAYMENT_CHARGE_CHANGED). */
+    expectedCash?: number | null;
     /** One key per declaration intent, reused by its retries. */
     idempotencyKey?: string;
     onUploadProgress?: (fraction: number) => void;
@@ -517,6 +556,7 @@ export function useDeclareBankTransfer(): UseMutationResult<
       bankReference,
       proofFile,
       applyWithholding,
+      expectedCash,
       idempotencyKey,
       onUploadProgress,
     }) =>
@@ -526,6 +566,7 @@ export function useDeclareBankTransfer(): UseMutationResult<
         bankReference,
         proofFile,
         applyWithholding,
+        expectedCash,
         idempotencyKey,
         onUploadProgress,
       }),
@@ -568,6 +609,8 @@ export function useRecordBankTransfer(): UseMutationResult<
     transferDate?: string;
     applyWithholding?: boolean;
     overrideNote?: string;
+    /** The cash shown to the admin; null / omitted = no check (409 PAYMENT_CHARGE_CHANGED). */
+    expectedCash?: number | null;
     /** One key per record intent, reused by its retries. */
     idempotencyKey?: string;
     onUploadProgress?: (fraction: number) => void;
@@ -584,6 +627,7 @@ export function useRecordBankTransfer(): UseMutationResult<
       transferDate,
       applyWithholding,
       overrideNote,
+      expectedCash,
       idempotencyKey,
       onUploadProgress,
     }) =>
@@ -595,6 +639,7 @@ export function useRecordBankTransfer(): UseMutationResult<
         transferDate,
         applyWithholding,
         overrideNote,
+        expectedCash,
         idempotencyKey,
         onUploadProgress,
       }),
@@ -761,11 +806,13 @@ export function useRefreshWhileInFlight(
 }
 
 /**
- * Admin: record cash or a cheque handed over for an installment. A retenue
- * that no longer applies, and another payment of the installment still
- * open (409 PAYMENT_ATTEMPT_IN_PROGRESS: a transfer to confirm or refuse
- * first, or a card attempt not yet decided, told apart from the plan read
- * afresh), are explained in the admin's language.
+ * Admin: record cash or a cheque handed over for an installment
+ * (`dto.expectedCash`: the cash shown). A retenue that no longer applies,
+ * a stale cash figure (409 PAYMENT_CHARGE_CHANGED: the plan reloads), and
+ * another payment of the installment still open (409
+ * PAYMENT_ATTEMPT_IN_PROGRESS: a transfer to confirm or refuse first, or a
+ * card attempt not yet decided, told apart from the plan read afresh), are
+ * explained in the admin's language.
  */
 export function useRecordCash(): UseMutationResult<
   Payment,
@@ -788,6 +835,9 @@ export function useRecordCash(): UseMutationResult<
     },
     onError: (err, { quotationId, installmentId, orderId, dto }) => {
       if (toastWithholdingRefusal(queryClient, t, err)) return;
+      if (toastChargeRefusal(t, err, () => refreshQuotePlan(queryClient, quotationId, orderId))) {
+        return;
+      }
       if (isPaymentAttemptInProgress(extractApiError(err).errorCode)) {
         toastInstallmentInFlight(queryClient, t, {
           audience: 'admin',

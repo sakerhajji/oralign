@@ -23,7 +23,13 @@ import type { TransferQueueRow } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { formatBusinessDay, formatBusinessTime } from '@/lib/utils/business-day';
 import { formatPrice } from '@/lib/utils/currency';
-import { isAwaiting, rowInstant, rowSplit, rowSubjectLabel } from './queue-format';
+import {
+  isAwaiting,
+  rowInstant,
+  rowSplit,
+  rowSubjectLabel,
+  subjectLabelText,
+} from './queue-format';
 import { SeenChip } from './transfer-badges';
 
 /**
@@ -38,9 +44,9 @@ const CARD_LIST = 'flex flex-col gap-2 lg:hidden';
 
 type Translate = (path: string, vars?: Record<string, string | number>) => string;
 
+/** « Échéance n°2 », « Honoraires de traitement », or a child's « Supplément — {kind} — {code} ». */
 function subjectText(row: TransferQueueRow, t: Translate): string {
-  const label = rowSubjectLabel(row);
-  return t(label.key, label.vars);
+  return subjectLabelText(rowSubjectLabel(row), t);
 }
 
 function dateParts(iso: string | null, lang: Lang): { day: string; time: string } | null {

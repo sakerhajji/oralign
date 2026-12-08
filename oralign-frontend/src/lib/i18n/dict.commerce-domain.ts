@@ -116,9 +116,10 @@ export const commerceDomainDict = {
     linkedTo: { en: 'Linked to {name}', fr: 'Rattachée à {name}' } as T,
     lineFromOrder: { en: 'Bill this order', fr: 'Facturer cette commande' } as T,
     lineAdded: { en: 'Line added', fr: 'Ligne ajoutée' } as T,
+    // HT mode, HT quote: the quote's HT is billed at the quote's own rate.
     orderLineHint: {
-      en: 'Order prices include VAT; the net unit price is derived at {rate} %.',
-      fr: 'Les prix des commandes sont TTC ; le prix unitaire HT est calculé à {rate} %.',
+      en: 'The quote’s amount excl. VAT is used; the quote’s VAT ({rate} %) is added.',
+      fr: 'Montant HT du devis repris ; la TVA du devis ({rate} %) s’ajoute.',
     } as T,
     emptyLines: {
       en: 'No line yet — add a pack or a free line.',
@@ -1195,6 +1196,52 @@ export const commerceDomainDict = {
       } as T,
       payAmountBtn: { en: 'Pay {amount}', fr: 'Payer {amount}' } as T,
       changeBtn: { en: 'Change', fr: 'Changer' } as T,
+      // A paid supplemental request (a child order), on the fee rails.
+      titleSupplemental: {
+        en: 'Pay for the request: {kind}',
+        fr: 'Régler la demande : {kind}',
+      } as T,
+      descriptionSupplemental: {
+        en: 'Request {code}. Production starts once the payment is received.',
+        fr: 'Demande {code}. La fabrication démarre dès le paiement reçu.',
+      } as T,
+      feeIntroSupplemental: {
+        en: 'This request is chargeable. Production starts once the payment is received.',
+        fr: 'Cette demande est payante. La fabrication démarre dès le paiement reçu.',
+      } as T,
+      footnoteSupplemental: {
+        en: 'An invoice is issued for each payment.',
+        fr: 'Une facture est émise pour chaque paiement.',
+      } as T,
+      /** The due line of a child's recorded payment (instead of withholdingUi.dueFee). */
+      dueSupplemental: { en: '{kind} (incl. VAT)', fr: '{kind} (TTC)' } as T,
+      /** Under the refusal reason: what the refused transfer declared (history only). */
+      refusedDeclared: { en: 'Refused transfer: {amount}', fr: 'Virement refusé : {amount}' } as T,
+      /** Under figures kept from a declaration awaiting the lab. */
+      keptDeclared: {
+        en: 'The amount the practitioner declared is kept.',
+        fr: 'Le montant déclaré par le praticien est conservé.',
+      } as T,
+      // GET …/treatment-fee/due failed: nothing can be paid without it.
+      dueLoadErrorTitle: {
+        en: 'The amount to pay could not be loaded',
+        fr: 'Impossible de charger le montant à payer',
+      } as T,
+      dueLoadErrorDesc: {
+        en: 'Check your connection, then try again.',
+        fr: 'Vérifiez votre connexion, puis réessayez.',
+      } as T,
+      dueLoadRetry: { en: 'Try again', fr: 'Réessayer' } as T,
+      // An admin's record over a refused declaration whose amount differs
+      // from today's: which amount was received.
+      recordSource: {
+        label: { en: 'Amount received', fr: 'Montant reçu' } as T,
+        declared: {
+          en: 'Declared amount (refused transfer): {amount}',
+          fr: 'Montant déclaré (virement refusé) : {amount}',
+        } as T,
+        live: { en: 'Current amount: {amount}', fr: 'Montant actuel : {amount}' } as T,
+      },
     },
 
     // components/payments/bank-transfer-instructions.tsx — bank details panel
@@ -1819,6 +1866,10 @@ export const commerceDomainDict = {
         en: 'Retainers — 2 sets, excl. VAT ({currency})',
         fr: 'Contention — lot de 2 jeux, HT ({currency})',
       } as T,
+      transferTemplateLabel: {
+        en: 'Transfer template — one tray, one arch, excl. VAT ({currency})',
+        fr: 'Gouttière de transfert — une gouttière, une arcade, HT ({currency})',
+      } as T,
       /** Under a tariff: its TTC at the rate typed above. */
       ttcHint: { en: 'i.e. {ttc} incl. VAT', fr: 'soit {ttc} TTC' } as T,
       stampDutyHelp: {
@@ -1843,11 +1894,38 @@ export const commerceDomainDict = {
         en: 'Tariffs excl. VAT applied outside the bundle; VAT is added at payment. Edit them in Billing settings — new values apply to future cases only.',
         fr: 'Tarifs HT appliqués hors forfait ; la TVA s’ajoute au paiement. Modifiables dans les Réglages de facturation — les nouvelles valeurs ne concernent que les cas futurs.',
       } as T,
+      /** Above the pack form's price hint. */
+      pricesHtHint: {
+        en: 'Enter prices excl. VAT. VAT ({rate} %) is added, then the {stamp} stamp duty on each payment.',
+        fr: 'Saisissez les prix HT. La TVA ({rate} %) s’y ajoute, puis le droit de timbre ({stamp}) à chaque paiement.',
+      } as T,
+      pricesHtHintNoStamp: {
+        en: 'Enter prices excl. VAT. VAT ({rate} %) is added at payment.',
+        fr: 'Saisissez les prix HT. La TVA ({rate} %) s’y ajoute au paiement.',
+      } as T,
+      transferTemplate: {
+        en: 'Transfer template — one tray, one arch',
+        fr: 'Gouttière de transfert — une gouttière, une arcade',
+      } as T,
+      // The doctor's « Tarifs hors forfait » card, under the catalogue.
+      doctorTariffsTitle: { en: 'Tariffs outside the pack', fr: 'Tarifs hors forfait' } as T,
+      doctorTariffsBody: {
+        en: 'Prices excl. VAT for paid requests; VAT ({rate} %) and the stamp duty are added at payment. The Oralign team sets each request’s amount on approval.',
+        fr: 'Prix HT des demandes payantes ; la TVA ({rate} %) et le droit de timbre s’ajoutent au paiement. L’équipe Oralign fixe le montant de chaque demande à l’acceptation.',
+      } as T,
+      doctorTariffsBodyNoRate: {
+        en: 'Prices excl. VAT for paid requests; VAT and the stamp duty are added at payment. The Oralign team sets each request’s amount on approval.',
+        fr: 'Prix HT des demandes payantes ; la TVA et le droit de timbre s’ajoutent au paiement. L’équipe Oralign fixe le montant de chaque demande à l’acceptation.',
+      } as T,
     },
     // Doctor pack catalogue (components/dashboard/available-packs.tsx)
     catalogue: {
       pricesHt: { en: 'Prices excl. VAT · {rate} % VAT on top', fr: 'Prix HT · TVA {rate} % en sus' } as T,
       pricesHtNoRate: { en: 'Prices excl. VAT · VAT on top', fr: 'Prix HT · TVA en sus' } as T,
+      stampHint: {
+        en: 'A {stamp} stamp duty is added to each payment.',
+        fr: 'Droit de timbre {stamp} ajouté à chaque paiement.',
+      } as T,
     },
     // Treatment fee: order page banner, pay dialog, order wizard
     fee: {
@@ -1869,6 +1947,19 @@ export const commerceDomainDict = {
         en: 'A stamp duty of {stamp} is added at payment.',
         fr: 'Droit de timbre de {stamp} ajouté au paiement.',
       } as T,
+      /** A supplemental request's line in the pay dialog: « Remplacement d'aligneurs (HT) ». */
+      lineSupplemental: { en: '{kind} (excl. VAT)', fr: '{kind} (HT)' } as T,
+    },
+    // Invoice form (components/invoices/invoice-form.tsx)
+    invoices: {
+      ttcQuoteNeedsTtcMode: {
+        en: 'This amount includes VAT: switch the invoice to “Prices incl. VAT”, then add the line.',
+        fr: 'Ce montant est TTC : passez la facture en « Prix TTC », puis ajoutez la ligne.',
+      } as T,
+      packAddedTtcHint: {
+        en: 'Pack price {price} excl. VAT + {rate} % VAT = {ttc} incl. VAT; the stamp duty is added to the total.',
+        fr: 'Prix du forfait {price} HT + TVA {rate} % = {ttc} TTC ; le droit de timbre s’ajoute au total.',
+      } as T,
     },
     // Quote editor and summary (HT quotes: pricesIncludeTax === false)
     quote: {
@@ -1885,6 +1976,33 @@ export const commerceDomainDict = {
       fabricationFees: { en: 'Fabrication fees', fr: 'Frais de fabrication' } as T,
       deliveryFees: { en: 'Delivery fees', fr: 'Frais de livraison' } as T,
       discountAmount: { en: 'Discount', fr: 'Remise' } as T,
+    },
+    // Order history actions that dict.ts cannot hold (order-history-rules.ts
+    // actionKeyOf; order-history.tsx tries these first).
+    history: {
+      actions: {
+        quotation_updated_ht_switch: {
+          en: 'Switch to prices excl. VAT',
+          fr: 'Passage aux prix HT',
+        } as T,
+        supplemental_charge_set: {
+          en: 'Request amount set',
+          fr: 'Montant de la demande fixé',
+        } as T,
+        status_changed_charge_paid: {
+          en: 'Payment received: moved to fabrication',
+          fr: 'Paiement reçu : passage en fabrication',
+        } as T,
+      },
+      /** The detail line of a supplemental_charge_set row. */
+      chargeSet: {
+        en: 'Amount set to {ht} excl. VAT',
+        fr: 'Montant fixé à {ht} HT',
+      } as T,
+      chargeChanged: {
+        en: 'Amount changed from {before} to {ht} excl. VAT',
+        fr: 'Montant modifié de {before} à {ht} HT',
+      } as T,
     },
   },
 };

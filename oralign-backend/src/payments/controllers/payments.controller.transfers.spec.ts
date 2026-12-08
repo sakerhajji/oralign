@@ -179,6 +179,32 @@ describe('PaymentsController transfer routes over HTTP', () => {
       });
     });
 
+    it('hands expectedCash (a multipart string) to the service as a number', async () => {
+      const res = await request(server())
+        .post(url)
+        .field('overrideNote', 'Relevé vu')
+        .field('expectedCash', '1001.000');
+      expect(res.status).toBe(200);
+      expect(firstArg(declareBankTransfer)).toMatchObject({
+        expectedCash: 1001,
+      });
+    });
+
+    it('a blank expectedCash is no check; a negative or 4-decimal one is a 400', async () => {
+      await request(server()).post(url).field('expectedCash', '');
+      expect(firstArg(declareBankTransfer)).toMatchObject({
+        expectedCash: undefined,
+      });
+      declareBankTransfer.mockClear();
+      for (const raw of ['-1', '1.0005', 'abc']) {
+        const res = await request(server())
+          .post(url)
+          .field('expectedCash', raw);
+        expect(res.status).toBe(400);
+      }
+      expect(declareBankTransfer).not.toHaveBeenCalled();
+    });
+
     it('without a file the service decides (receipt null)', async () => {
       const res = await request(server())
         .post(url)

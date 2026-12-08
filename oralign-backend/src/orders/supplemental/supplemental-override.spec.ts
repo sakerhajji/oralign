@@ -1,6 +1,7 @@
 import {
   OrderStatus,
   OrderType,
+  PaymentRecordStatus,
   QuotationPaymentStatus,
   SupplementalCoverageStatus,
   SupplementalReviewStatus,
@@ -42,20 +43,58 @@ const pack = (includedCorrections: number | null, unlimited = false) => ({
   isUnlimitedCorrections: unlimited,
 });
 
+/** The child's fee columns as lockFee reads them (nothing paid). */
+const unpaidFee = (over: Record<string, unknown> = {}) => ({
+  orderType: OrderType.replacement,
+  status: OrderStatus.under_review,
+  treatmentFeePaidAt: null,
+  treatmentFeePaymentStatus: null,
+  treatmentFeeRejectedAt: null,
+  supplementalRequest: {
+    id: 'request-1',
+    reviewStatus: SupplementalReviewStatus.approved,
+    coverageStatus: SupplementalCoverageStatus.chargeable,
+    chargeHt: 120,
+  },
+  quotation: null,
+  ...over,
+});
+
+interface WorldOptions {
+  claim?: CorrectionClaim | null;
+  quotation?: ReturnType<typeof pack> | null;
+  consumed?: number;
+  liveNumbers?: number[];
+  openSibling?: boolean;
+  /** What lockFee reads on the child. */
+  fee?: Record<string, unknown>;
+  cardInFlight?: boolean;
+}
+
 function world({
-  claim = includedClaim as CorrectionClaim | null,
-  quotation = pack(1) as ReturnType<typeof pack> | null,
+  claim = includedClaim,
+  quotation = pack(1),
   consumed = 0,
-  liveNumbers = [] as number[],
+  liveNumbers = [],
   openSibling = false,
-} = {}) {
+  fee = unpaidFee(),
+  cardInFlight = false,
+}: WorldOptions = {}) {
   const tx = {
     $queryRaw: jest.fn().mockResolvedValue([]),
     dentalOrder: {
       findFirst: jest
         .fn()
         .mockResolvedValue(openSibling ? { id: 'child-2' } : null),
-      findUnique: jest.fn().mockResolvedValue({ quotation }),
+      // lockFee reads the fee columns; loadPackAllowance the case's quote.
+      findUnique: jest.fn((args: { select: Record<string, unknown> }) =>
+        Promise.resolve(args.select.treatmentFeePaidAt ? fee : { quotation }),
+      ),
+    },
+    payment: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(cardInFlight ? { id: 'pay-1' } : null),
     },
     supplementalOrderRequest: {
       findUnique: jest.fn().mockResolvedValue(claim),
@@ -82,7 +121,7 @@ describe('planChildOverride — a given-back correction taken back', () => {
     await expect(
       plan(cancelledCorrection, OrderStatus.fabrication),
     ).resolves.toEqual({ conflict: null, requestPatch: null });
-    expect(lockedIds(tx)).toEqual(['case-1']);
+    expect(lockedIds(tx)).toEqual(['case-1', 'child-1']);
     // The child itself is left out of the count it is checked against.
     expect(tx.supplementalOrderRequest.count).toHaveBeenCalledWith({
       where: expect.objectContaining({
@@ -177,7 +216,7 @@ describe('planChildOverride — one open request per kind', () => {
       statusCode: 409,
       errorCode: SUPPLEMENTAL_ERROR.ACTIVE_REQUEST_EXISTS,
     });
-    expect(lockedIds(tx)).toEqual(['case-1']);
+    expect(lockedIds(tx)).toEqual(['case-1', 'child-1']);
     expect(tx.dentalOrder.findFirst).toHaveBeenCalledWith({
       where: {
         ...openChildrenOf('case-1'),
@@ -198,9 +237,17 @@ describe('planChildOverride — one open request per kind', () => {
       ),
     ).resolves.toEqual({
       conflict: null,
-      requestPatch: { reviewStatus: SupplementalReviewStatus.rejected },
+      requestPatch: {
+        reviewStatus: SupplementalReviewStatus.rejected,
+        chargeHt: null,
+        chargeNote: null,
+        chargeSetAt: null,
+        chargeSetById: null,
+        chargeSetByName: null,
+      },
     });
-    expect(tx.$queryRaw).not.toHaveBeenCalled();
+    // Only the child row (its fee columns), never the case.
+    expect(lockedIds(tx)).toEqual(['child-1']);
     expect(tx.dentalOrder.findFirst).not.toHaveBeenCalled();
   });
 
@@ -211,4 +258,110 @@ describe('planChildOverride — one open request per kind', () => {
       plan(cancelledCorrection, OrderStatus.fabrication),
     ).resolves.toEqual({ conflict: null, requestPatch: null });
   });
+});
+
+describe('planChildOverride — a frozen charge (I3)', () => {
+  /** An approved chargeable replacement, in fabrication after payment. */
+  const paidReplacement: OverriddenChild = {
+    id: 'child-1',
+    status: OrderStatus.fabrication,
+    orderType: OrderType.replacement,
+    parentOrderId: 'case-1',
+  };
+  const chargeableClaim: CorrectionClaim = {
+    ...includedClaim,
+    coverageStatus: SupplementalCoverageStatus.chargeable,
+    correctionNumber: null,
+  };
+  const paid = unpaidFee({
+    status: OrderStatus.fabrication,
+    treatmentFeePaidAt: NOW,
+    treatmentFeePaymentStatus: PaymentRecordStatus.success,
+  });
+  const awaiting = unpaidFee({
+    treatmentFeePaymentStatus: PaymentRecordStatus.awaiting_confirmation,
+  });
+  const refused = unpaidFee({
+    treatmentFeePaymentStatus: PaymentRecordStatus.rejected,
+    treatmentFeeRejectedAt: NOW,
+  });
+  const resets = [
+    OrderStatus.draft,
+    OrderStatus.submitted,
+    OrderStatus.rejected,
+  ];
+
+  it.each(
+    resets.flatMap((to) => [
+      ['paid', paid, false, to] as const,
+      ['awaiting', awaiting, false, to] as const,
+      ['with a card in flight', unpaidFee(), true, to] as const,
+    ]),
+  )(
+    'a charge %s refuses → %s (409 LOCKED), under the child lock',
+    async (_label, fee, cardInFlight, to) => {
+      const { tx, plan } = world({ claim: chargeableClaim, fee, cardInFlight });
+
+      const result = await plan(paidReplacement, to);
+
+      expect(result.conflict).toMatchObject({
+        statusCode: 409,
+        errorCode: SUPPLEMENTAL_ERROR.CHARGE_LOCKED,
+      });
+      expect(lockedIds(tx)).toEqual(['child-1']);
+      expect(tx.supplementalOrderRequest.findUnique).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a paid charge locked even when its request no longer reads approved', async () => {
+    const { plan } = world({
+      claim: chargeableClaim,
+      fee: {
+        ...paid,
+        supplementalRequest: {
+          id: 'request-1',
+          reviewStatus: SupplementalReviewStatus.pending,
+          coverageStatus: SupplementalCoverageStatus.chargeable,
+          chargeHt: null,
+        },
+      },
+    });
+
+    expect(
+      (await plan(paidReplacement, OrderStatus.draft)).conflict,
+    ).toMatchObject({ errorCode: SUPPLEMENTAL_ERROR.CHARGE_LOCKED });
+  });
+
+  it.each([
+    OrderStatus.fabrication,
+    OrderStatus.canceled,
+    OrderStatus.ready_to_ship,
+    OrderStatus.shipped,
+  ])('a paid charge still moves → %s', async (to) => {
+    const { plan } = world({ claim: chargeableClaim, fee: paid });
+
+    expect(
+      (await plan({ ...paidReplacement, status: OrderStatus.paid }, to))
+        .conflict,
+    ).toBeNull();
+  });
+
+  it.each(resets)(
+    'an unpaid or refused charge may go back → %s: its price is cleared',
+    async (to) => {
+      for (const fee of [unpaidFee(), refused]) {
+        const { plan } = world({ claim: chargeableClaim, fee });
+
+        const result = await plan(
+          { ...paidReplacement, status: OrderStatus.under_review },
+          to,
+        );
+
+        expect(result).toMatchObject({
+          conflict: null,
+          requestPatch: { chargeHt: null, chargeSetAt: null },
+        });
+      }
+    },
+  );
 });

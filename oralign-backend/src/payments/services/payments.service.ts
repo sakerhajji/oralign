@@ -63,6 +63,7 @@ import {
   type PaymentListFilters,
 } from './payment-list-query';
 import {
+  assertExpectedCash,
   assertNoOtherPaymentInFlight,
   assertWithholdingAllowed,
   isAdminRecordedMethod,
@@ -422,6 +423,12 @@ export class PaymentsService {
     overrideNote?: string;
     /** The raw Idempotency-Key header. */
     idempotencyKey?: string;
+    /**
+     * The cash the client showed (D4): 409 PAYMENT_CHARGE_CHANGED when it
+     * is not the cash stored. Not checked when the call replaces a
+     * declaration still awaiting (the receipt replacement).
+     */
+    expectedCash?: number;
   }): Promise<Payment> {
     const key = parseTransferIdempotencyKey(args.idempotencyKey);
     const row = await this.loadInstallmentForCaller(
@@ -458,8 +465,7 @@ export class PaymentsService {
         ? await writeReceiptFile(orderId, args.receipt.buffer, kind)
         : null;
     let outcome:
-      | { replay: Payment }
-      | { payment: Payment; superseded: string[] };
+      { replay: Payment } | { payment: Payment; superseded: string[] };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
         const installment = await this.lockPayableInstallment(tx, row.id, {
@@ -492,6 +498,11 @@ export class PaymentsService {
           actorName,
           at: now,
         });
+        // A new declaration must carry the cash the doctor saw (409, the
+        // transaction rolls back); a receipt replacement is not checked.
+        if (superseded.length === 0) {
+          assertExpectedCash(args.expectedCash, charge);
+        }
         const payment = await tx.payment.create({
           data: {
             orderId,
@@ -1050,6 +1061,8 @@ export class PaymentsService {
     notes?: string;
     method?: PaymentMethod;
     applyWithholding?: boolean;
+    /** The cash the admin saw (D4): 409 PAYMENT_CHARGE_CHANGED otherwise. */
+    expectedCash?: number;
   }): Promise<Payment> {
     if (!isAdmin(args.caller)) {
       throw new ForbiddenException('Only admins can record cash payments.');
@@ -1079,6 +1092,7 @@ export class PaymentsService {
         installment.amount,
         await readChargeSettings(tx),
       );
+      assertExpectedCash(args.expectedCash, charge);
       const payment = await tx.payment.create({
         data: {
           orderId: row.quotation.orderId,
@@ -1156,6 +1170,8 @@ export class PaymentsService {
     applyWithholding?: boolean;
     overrideNote?: string;
     idempotencyKey?: string;
+    /** The cash the admin saw (D4): 409 PAYMENT_CHARGE_CHANGED otherwise. */
+    expectedCash?: number;
   }): Promise<Payment> {
     if (!isAdmin(args.caller)) {
       throw new ForbiddenException('Only admins can record a bank transfer.');
@@ -1202,8 +1218,7 @@ export class PaymentsService {
         ? await writeReceiptFile(orderId, args.receipt.buffer, kind)
         : null;
     let outcome:
-      | { replay: Payment }
-      | { settlement: Settlement; superseded: string[] };
+      { replay: Payment } | { settlement: Settlement; superseded: string[] };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
         // The lock, then the replay, THEN the payable check: a record pays
@@ -1233,6 +1248,7 @@ export class PaymentsService {
           installment.amount,
           await readChargeSettings(tx),
         );
+        assertExpectedCash(args.expectedCash, charge);
         const now = new Date();
         const superseded = await supersedeAwaitingDeclarations(tx, {
           installmentId: installment.id,

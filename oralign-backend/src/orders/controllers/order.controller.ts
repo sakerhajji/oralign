@@ -59,11 +59,13 @@ import {
 } from '../dto/order.dto';
 import {
   ConfirmTreatmentFeeDto,
+  OrderChargeViewDto,
   PayTreatmentFeeRequestDto,
   RejectTreatmentFeeDto,
   TreatmentFeeFilterDto,
   TreatmentFeePageDto,
   TreatmentFeeQueueQueryDto,
+  TreatmentFeeRecordDto,
   TreatmentFeeReviewOpenedDto,
 } from '../dto/treatment-fee.dto';
 import {
@@ -71,7 +73,6 @@ import {
   type ReceiptUpload,
   sendReceipt,
 } from '../../payments/receipt-file';
-import { RecordBankTransferDto } from '../../payments/dto/payment.dto';
 import { ChunkedUploadService } from '../services/chunked-upload.service';
 import { OrderService } from '../services/order.service';
 import { OrderFilesService } from '../services/order-files.service';
@@ -283,6 +284,30 @@ export class OrderController {
   }
 
   /**
+   * What the order owes on the fee rails (C2): the single source of « what
+   * to pay » for every payment screen, the treatment fee of an initial case
+   * or the charge of a supplemental request. Read-only. The owning dentist
+   * and admins; anyone else 404.
+   */
+  @Get(':id/treatment-fee/due')
+  @Roles(UserRole.dentist, UserRole.admin, UserRole.super_admin)
+  @ApiOperation({
+    summary:
+      'What the order owes on the fee rails: status (none, waived, paid, awaiting, quoted, needs_amount, refused, payable), the HT/TVA/TTC lines, the stamp, the two cash figures to send back as expectedCash, the stored settlement or the refused declaration. 404 when the order is not readable.',
+  })
+  @ApiParam({ name: 'id', type: String })
+  @ApiResponse({ status: 200, type: OrderChargeViewDto })
+  async getTreatmentFeeDue(
+    @Param('id') id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<OrderChargeViewDto> {
+    return this.treatmentFees.getDue(id, {
+      userId: user.sub,
+      role: user.role,
+    });
+  }
+
+  /**
    * Pay the order's treatment fee. Routes by `body.method`:
    *
    *   • `card`          → refused: the ClicToPay hosted checkout only
@@ -312,6 +337,7 @@ export class OrderController {
       { userId: user.sub, role: user.role },
       body.applyWithholding,
       body.overrideNote,
+      body.expectedCash,
     );
   }
 
@@ -336,6 +362,7 @@ export class OrderController {
       properties: {
         proof: { type: 'string', format: 'binary' },
         applyWithholding: { type: 'string', enum: ['true', 'false'] },
+        expectedCash: { type: 'string', example: '413.335' },
       },
     },
   })
@@ -355,6 +382,7 @@ export class OrderController {
       { userId: user.sub, role: user.role },
       body.applyWithholding,
       idempotencyKey,
+      body.expectedCash,
     );
   }
 
@@ -488,6 +516,8 @@ export class OrderController {
         transferDate: { type: 'string', format: 'date' },
         applyWithholding: { type: 'string', enum: ['true', 'false'] },
         overrideNote: { type: 'string' },
+        expectedCash: { type: 'string', example: '413.335' },
+        amountSource: { type: 'string', enum: ['live', 'refused_declaration'] },
         proof: { type: 'string', format: 'binary' },
       },
     },
@@ -497,7 +527,7 @@ export class OrderController {
   async recordTreatmentFeeTransfer(
     @Param('id') id: string,
     @UploadedFile() proof: ReceiptUpload | undefined,
-    @Body() body: RecordBankTransferDto,
+    @Body() body: TreatmentFeeRecordDto,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @CurrentUser() user: JwtPayload,
   ): Promise<OrderResponseDto> {
@@ -511,6 +541,8 @@ export class OrderController {
         applyWithholding: body.applyWithholding,
         overrideNote: body.overrideNote,
         idempotencyKey,
+        expectedCash: body.expectedCash,
+        amountSource: body.amountSource,
       },
     );
   }

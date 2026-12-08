@@ -111,7 +111,22 @@ function setup(
   };
   const audits: Array<Record<string, unknown>> = [];
   const steps: string[] = [];
+  /** The company settings: fee HT, TVA, retenue, stamp (live pricing). */
+  const settingsRow = {
+    // HT, like the CBCT snapshot: each gets this TVA on top.
+    defaultTreatmentFee: d('300.000'),
+    defaultTvaRate: 19,
+    withholdingRate: d('1'),
+    stampDuty: d('1'),
+    withholdingEnabled: true,
+    withholdingThreshold: d('0'),
+    bankDetails: { rib: '123', bankName: 'Bank' },
+  };
   const tx = {
+    // The live charge is priced under the lock, through the transaction.
+    companyBillingSettings: {
+      findFirst: jest.fn(() => Promise.resolve({ ...settingsRow })),
+    },
     $queryRaw: jest.fn((strings: TemplateStringsArray) => {
       steps.push(`lock:${strings.join('?').match(/"(\w+)"/)?.[1] ?? '?'}`);
       return Promise.resolve([]);
@@ -168,16 +183,7 @@ function setup(
   const prisma = {
     user: tx.user,
     companyBillingSettings: {
-      findFirst: jest.fn().mockResolvedValue({
-        // HT, like the CBCT snapshot: each gets this TVA on top.
-        defaultTreatmentFee: d('300.000'),
-        defaultTvaRate: 19,
-        withholdingRate: d('1'),
-        stampDuty: d('1'),
-        withholdingEnabled: true,
-        withholdingThreshold: d('0'),
-        bankDetails: { rib: '123', bankName: 'Bank' },
-      }),
+      findFirst: jest.fn(() => Promise.resolve({ ...settingsRow })),
     },
     dentalOrder: {
       findFirst: jest.fn(({ where }: { where: Record<string, unknown> }) => {
@@ -211,7 +217,7 @@ function setup(
     events as unknown as EventEmitter2,
     audit as unknown as OrderAuditService,
   );
-  return { service, order, audits, steps, events, tx, prisma };
+  return { service, order, audits, steps, events, tx, prisma, settingsRow };
 }
 
 async function rejection(promise: Promise<unknown>): Promise<AppException> {
@@ -557,6 +563,134 @@ describe('TreatmentFeeService.recordTreatmentFeeTransfer', () => {
     );
     expect(error.statusCode).toBe(409);
     expect(error.errorCode).toBe(TRANSFER_ERROR.IDEMPOTENCY_KEY_REUSED);
+  });
+
+  // ── Kept declarations, amountSource, expectedCash (D3, D4) ──────
+
+  it('the live charge is priced under the lock, through the transaction, and its TVA snapshot written', async () => {
+    const { service, order, audits, tx, prisma } = setup();
+    await service.recordTreatmentFeeTransfer('o-1', admin, {
+      receipt,
+      expectedCash: 417.5,
+    });
+    expect(tx.companyBillingSettings.findFirst).toHaveBeenCalled();
+    expect(prisma.companyBillingSettings.findFirst).not.toHaveBeenCalled();
+    expect((order.treatmentFeeTvaRate as Prisma.Decimal).toFixed(3)).toBe(
+      '19.000',
+    );
+    expect((order.treatmentFeeHt as Prisma.Decimal).toFixed(3)).toBe('300.000');
+    expect((order.treatmentFeeCbctHt as Prisma.Decimal).toFixed(3)).toBe(
+      '50.000',
+    );
+    expect(audits[0].metadata).toMatchObject({
+      amountSource: 'live',
+      tvaRate: 19,
+      ht: 300,
+      cbctHt: 50,
+    });
+    expect(audits[0].metadata).not.toHaveProperty('keptDeclaredAmounts');
+  });
+
+  it('expectedCash that is not the cash about to be stored: 409 PAYMENT_CHARGE_CHANGED, nothing written', async () => {
+    const { service, order, audits, events } = setup();
+    const error = await rejection(
+      service.recordTreatmentFeeTransfer('o-1', admin, {
+        receipt,
+        expectedCash: 351,
+      }),
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(order.treatmentFeePaidAt).toBeNull();
+    expect(order.treatmentFeeAmount).toBeNull();
+    expect(audits).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+    expect(removed).toHaveBeenCalledWith(NEW_PROOF);
+  });
+
+  it("over the doctor's awaiting declaration: its amounts and snapshot are kept even after a price change, expectedCash ignored", async () => {
+    const { service, order, audits, settingsRow } = setup(
+      awaitingFee({
+        treatmentFeeTvaRate: d('19.000'),
+        treatmentFeeHt: d('300.000'),
+        treatmentFeeCbctHt: d('50.000'),
+        treatmentFeeAmount: d('417.500'),
+      }),
+    );
+    // The company raised the TVA since the doctor declared.
+    settingsRow.defaultTvaRate = 20;
+    await service.recordTreatmentFeeTransfer('o-1', admin, {
+      receipt,
+      transferDate: PAST_DAY,
+      expectedCash: 1,
+    });
+    expect(order.treatmentFeePaymentStatus).toBe(PaymentRecordStatus.success);
+    expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
+      '417.500',
+    );
+    expect((order.treatmentFeeTvaRate as Prisma.Decimal).toFixed(3)).toBe(
+      '19.000',
+    );
+    expect(audits[0].metadata).toMatchObject({
+      keptDeclaredAmounts: true,
+      amountSource: 'live',
+    });
+  });
+
+  it("amountSource 'refused_declaration' settles the refused figures as declared", async () => {
+    const { service, order, audits, settingsRow } = setup(
+      awaitingFee({
+        treatmentFeePaymentStatus: PaymentRecordStatus.rejected,
+        treatmentFeeRejectedAt: new Date('2026-11-21T10:00:00.000Z'),
+        treatmentFeeRejectionReason: 'Montant illisible',
+      }),
+    );
+    settingsRow.defaultTvaRate = 20;
+    await service.recordTreatmentFeeTransfer('o-1', admin, {
+      overrideNote: NOTE,
+      amountSource: 'refused_declaration',
+      expectedCash: 1,
+    });
+    expect(order.treatmentFeePaymentStatus).toBe(PaymentRecordStatus.success);
+    // The refused 351 (legacy, no snapshot), not a live re-price.
+    expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
+      '351.000',
+    );
+    expect(audits[0].metadata).toMatchObject({
+      keptDeclaredAmounts: true,
+      amountSource: 'refused_declaration',
+    });
+  });
+
+  it("amountSource 'live' over a refused declaration prices it now", async () => {
+    const { service, order } = setup(
+      awaitingFee({
+        treatmentFeePaymentStatus: PaymentRecordStatus.rejected,
+        treatmentFeeRejectedAt: new Date('2026-11-21T10:00:00.000Z'),
+      }),
+    );
+    await service.recordTreatmentFeeTransfer('o-1', admin, {
+      overrideNote: NOTE,
+      amountSource: 'live',
+    });
+    expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
+      '417.500',
+    );
+    expect((order.treatmentFeeHt as Prisma.Decimal).toFixed(3)).toBe('300.000');
+  });
+
+  it("amountSource 'refused_declaration' on a fee that is not refused: 409 TRANSFER_ALREADY_PROCESSED", async () => {
+    const { service, audits, prisma } = setup(awaitingFee());
+    const error = await rejection(
+      service.recordTreatmentFeeTransfer('o-1', admin, {
+        overrideNote: NOTE,
+        amountSource: 'refused_declaration',
+      }),
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe(TRANSFER_ERROR.TRANSFER_ALREADY_PROCESSED);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(audits).toHaveLength(0);
   });
 
   it('a failed transaction unlinks the receipt it wrote', async () => {

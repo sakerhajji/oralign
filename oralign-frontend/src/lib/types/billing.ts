@@ -2,6 +2,7 @@
 // Split out of the former 2,000-line lib/types/index.ts; import via '@/lib/types'.
 
 import type { Localized } from './blog';
+import type { OrderType } from './enums';
 
 // ─── Packs + payment-plan + payments ──────────────────────────────────────
 // Mirrors backend Prisma enums + models. Decimal money fields cross the
@@ -323,12 +324,24 @@ export interface HostedPaymentSession {
   paymentUrl: string | null;
   errorCode: string | null;
   errorMessage: string | null;
+  /**
+   * The paid order's type on a treatment_fee session (a child pays its
+   * supplemental charge on the fee rails); null on installments. Absent
+   * on an older API.
+   */
+  orderType?: OrderType | null;
 }
 
 export interface DeclareBankTransferDto {
   bankReference?: string;
   /** Apply the retenue à la source (sent as a multipart string field). */
   applyWithholding?: boolean;
+  /**
+   * The cash the payer was shown (3 decimals, a multipart string field):
+   * another figure on the server answers 409 PAYMENT_CHARGE_CHANGED and
+   * nothing is written. Omitted = no check.
+   */
+  expectedCash?: number | null;
   // proofFile is sent as multipart FormData — not on the DTO type itself.
 }
 
@@ -339,6 +352,12 @@ export interface RecordCashPaymentDto {
   applyWithholding?: boolean;
   /** Cash by default; a cheque is recorded the same way. */
   method?: PaymentMethod.CASH | PaymentMethod.CHEQUE;
+  /**
+   * The cash the admin was shown (3 decimals): another figure on the
+   * server answers 409 PAYMENT_CHARGE_CHANGED and nothing is written.
+   * Omitted = no check.
+   */
+  expectedCash?: number | null;
 }
 
 export enum PaymentSortBy {
@@ -598,6 +617,13 @@ export interface TransferQueueRow {
   rejectionReason: string | null;
   /** false = "Nouveau" for the calling admin. */
   seenByMe: boolean;
+  /**
+   * Treatment-fee rows: the order's type (a child pays its supplemental
+   * charge on the fee rails) and, for a child, its parent's code. Absent
+   * on an older API.
+   */
+  orderType?: OrderType | null;
+  parentOrderCode?: string | null;
 }
 
 export interface TransferQueuePage {
@@ -639,6 +665,65 @@ export const TRANSFER_ERROR = {
   TRANSFER_DATE_TOO_EARLY: 'TRANSFER_DATE_TOO_EARLY',
 } as const;
 export type TransferErrorCode = (typeof TRANSFER_ERROR)[keyof typeof TRANSFER_ERROR];
+
+/**
+ * errorCode values of the HT charge (REMAINDER-SPEC §C6): fee and charge
+ * routes, supplemental review / setCharge, installment routes.
+ */
+export const ORDER_CHARGE_ERROR = {
+  /**
+   * 409: the cash sent as `expectedCash` is not what the server would
+   * store (the fee, a rate or the stamp changed): reload, nothing written.
+   * Also the card's own check at checkout.
+   */
+  PAYMENT_CHARGE_CHANGED: 'PAYMENT_CHARGE_CHANGED',
+  /** 400: review approved chargeable without `chargeHt`. */
+  SUPPLEMENTAL_CHARGE_REQUIRED: 'SUPPLEMENTAL_CHARGE_REQUIRED',
+  /**
+   * 400 on review (`chargeHt` on a rejection or a non-chargeable
+   * coverage); 409 on setCharge (not chargeable, or abandoned) and on the
+   * fee routes of an abandoned child.
+   */
+  SUPPLEMENTAL_CHARGE_NOT_ALLOWED: 'SUPPLEMENTAL_CHARGE_NOT_ALLOWED',
+  /** 409: fee routes and card checkout of a child without an amount. */
+  SUPPLEMENTAL_CHARGE_NOT_SET: 'SUPPLEMENTAL_CHARGE_NOT_SET',
+  /** 409: setCharge, re-review, resubmit, override while paid, awaiting or a card in flight. */
+  SUPPLEMENTAL_CHARGE_LOCKED: 'SUPPLEMENTAL_CHARGE_LOCKED',
+  /** 409: a child with a live quote (paid through it, never the fee routes). */
+  SUPPLEMENTAL_CHARGE_QUOTE_EXISTS: 'SUPPLEMENTAL_CHARGE_QUOTE_EXISTS',
+  /** 400: quote create on any child. */
+  SUPPLEMENTAL_NOT_QUOTABLE: 'SUPPLEMENTAL_NOT_QUOTABLE',
+} as const;
+export type OrderChargeErrorCode = (typeof ORDER_CHARGE_ERROR)[keyof typeof ORDER_CHARGE_ERROR];
+
+/**
+ * `amountSource` of an admin-recorded fee transfer (fee route only):
+ * 'live' (the server's default) charges the live figures;
+ * 'refused_declaration' keeps the refused declaration's (409
+ * TRANSFER_ALREADY_PROCESSED when the fee is not refused).
+ */
+export type FeeRecordAmountSource = 'live' | 'refused_declaration';
+
+/**
+ * Fields the invoice customer lookup (GET admin/invoices/clients) adds to
+ * each order since prices are HT (REMAINDER-SPEC §C12). They extend
+ * InvoiceClientMatch['orders'][number] (lib/types/invoice.ts): read an
+ * order as `InvoiceClientMatch['orders'][number] & InvoiceClientOrderHtFields`
+ * until that type carries them. Absent on an older API.
+ */
+export interface InvoiceClientOrderHtFields {
+  quotation: {
+    /** The quote total HT; with `tvaRate`, the HT invoicing base. */
+    subTotalHt?: number | null;
+    tvaRate?: number | null;
+    /** false = priced HT; true or null = legacy TTC. */
+    pricesIncludeTax?: boolean | null;
+  } | null;
+  /** Σ subTotalHt of the order's non-fee, non-cancelled invoices. */
+  quoteInvoicedHt?: number;
+  /** The fee's TVA snapshot (null = legacy TTC fee, or none). */
+  treatmentFeeTvaRate?: number | null;
+}
 
 /** Retenue à la source errorCode values. */
 export const WITHHOLDING_ERROR = {

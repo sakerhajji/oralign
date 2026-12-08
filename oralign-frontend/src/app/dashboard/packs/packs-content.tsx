@@ -217,7 +217,57 @@ function DoctorPacksCatalogue() {
       </header>
 
       <AvailablePacks />
+      <DoctorTariffsCard />
     </div>
+  );
+}
+
+/**
+ * « Tarifs hors forfait » under the doctor's catalogue: the HT price of
+ * each paid request (refinements, replacement, transfer template,
+ * retainers) with its TTC at the live rate. Only the tariffs above 0 are
+ * listed; with none (or the defaults not loaded) the card is not shown.
+ */
+function DoctorTariffsCard() {
+  const { t, lang } = useT();
+  const { data: defaults } = useBillingPublicDefaults();
+  if (!defaults) return null;
+  const rawRate = Number(defaults.defaultTvaRate);
+  const tvaRate = Number.isFinite(rawRate) && rawRate >= 0 ? rawRate : null;
+  const currency = defaults.defaultCurrency ?? 'TND';
+  const rows: TariffRow[] = (
+    [
+      ['packsAdmin.beyondPackRefinementTwo', defaults.refinementTwoArchesFee],
+      ['packsAdmin.beyondPackRefinementOne', defaults.refinementSingleArchFee],
+      ['packsAdmin.beyondPackReplacement', defaults.replacementAlignerFee],
+      ['taxBasis.packs.transferTemplate', defaults.transferTemplateFee],
+      ['packsAdmin.beyondPackRetainers', defaults.retainersFee],
+    ] as const
+  )
+    .filter(([, amount]) => typeof amount === 'number' && amount > 0)
+    .map(([key, amount]) => ({
+      label: t(key),
+      value: formatPrice(amount, currency),
+      ttc:
+        tvaRate !== null
+          ? t('taxBasis.ttcLine', {
+              amount: formatPrice(previewExclusiveSplit(amount, tvaRate).ttc, currency),
+            })
+          : undefined,
+    }));
+  if (rows.length === 0) return null;
+
+  return (
+    <SectionCard
+      title={t('taxBasis.packs.doctorTariffsTitle')}
+      description={
+        tvaRate !== null
+          ? t('taxBasis.packs.doctorTariffsBody', { rate: formatRate(tvaRate, lang) })
+          : t('taxBasis.packs.doctorTariffsBodyNoRate')
+      }
+    >
+      <TariffRows rows={rows} />
+    </SectionCard>
   );
 }
 
@@ -708,7 +758,7 @@ function BeyondPackCard() {
         })
       : undefined;
 
-  const rows: { label: string; value: string; ttc?: string; hint?: string }[] = [
+  const rows: TariffRow[] = [
     {
       label: t('packsAdmin.beyondPackStudy'),
       value: money(defaults?.defaultTreatmentFee),
@@ -739,6 +789,17 @@ function BeyondPackCard() {
       value: money(defaults?.replacementAlignerFee),
       ttc: ttc(defaults?.replacementAlignerFee),
     },
+    // Transfer template (grille 2026): listed once configured (an older
+    // API without the column, or 0, hides the row).
+    ...((defaults?.transferTemplateFee ?? 0) > 0
+      ? [
+          {
+            label: t('taxBasis.packs.transferTemplate'),
+            value: money(defaults?.transferTemplateFee),
+            ttc: ttc(defaults?.transferTemplateFee),
+          },
+        ]
+      : []),
     {
       label: t('packsAdmin.beyondPackRetainers'),
       value: money(defaults?.retainersFee),
@@ -774,29 +835,52 @@ function BeyondPackCard() {
           </Button>
         </div>
       ) : (
-        <dl className="grid gap-x-8 sm:grid-cols-2">
-          {rows.map((row) => (
-            <div
-              key={row.label}
-              className="flex items-baseline justify-between gap-4 border-b py-2.5 last:border-b-0 sm:[&:nth-last-child(2)]:border-b-0"
-            >
-              <div className="min-w-0">
-                <dt className="text-sm">{row.label}</dt>
-                {row.hint ? (
-                  <dd className="text-xs text-muted-foreground">{row.hint}</dd>
-                ) : null}
-              </div>
-              <dd className="shrink-0 text-right text-sm font-medium whitespace-nowrap tabular-nums">
-                {row.value}
-                {row.ttc ? (
-                  <span className="block text-xs font-normal text-muted-foreground">{row.ttc}</span>
-                ) : null}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <TariffRows rows={rows} />
       )}
     </SectionCard>
+  );
+}
+
+/** One tariff line: its label, the HT amount (or why none), the muted TTC. */
+interface TariffRow {
+  label: string;
+  value: string;
+  ttc?: string;
+  hint?: string;
+}
+
+/**
+ * The tariff list of the admin's beyond-pack card and of the doctor's
+ * « Tarifs hors forfait »: one column on a phone, two from `sm`. A row's
+ * bottom rule is dropped on the last visual line only: the last row, and
+ * the one beside it when the count is even (with an odd count the
+ * second-to-last row sits on the line above and keeps its rule).
+ */
+function TariffRows({ rows }: { rows: TariffRow[] }) {
+  const pairedLast = rows.length % 2 === 0;
+  return (
+    <dl className="grid gap-x-8 sm:grid-cols-2">
+      {rows.map((row, index) => (
+        <div
+          key={row.label}
+          className={cn(
+            'flex items-baseline justify-between gap-4 border-b py-2.5 last:border-b-0',
+            pairedLast && index === rows.length - 2 && 'sm:border-b-0',
+          )}
+        >
+          <div className="min-w-0">
+            <dt className="text-sm">{row.label}</dt>
+            {row.hint ? <dd className="text-xs text-muted-foreground">{row.hint}</dd> : null}
+          </div>
+          <dd className="shrink-0 text-right text-sm font-semibold whitespace-nowrap tabular-nums">
+            {row.value}
+            {row.ttc ? (
+              <span className="block text-xs font-normal text-muted-foreground">{row.ttc}</span>
+            ) : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -1007,6 +1091,17 @@ function PackFormDialog({
   const defaultCurrency = billing.data?.defaultCurrency ?? 'TND';
   // Prices are typed HT; « soit x TTC » under each, at the live rate.
   const tvaRate = useTvaRate();
+  // Above the prices: they are HT, the TVA and the stamp come on top.
+  const stampDuty = Number(billing.data?.stampDuty);
+  const pricesHtHint =
+    tvaRate === null
+      ? null
+      : Number.isFinite(stampDuty) && stampDuty > 0
+        ? t('taxBasis.packs.pricesHtHint', {
+            rate: formatRate(tvaRate, lang),
+            stamp: formatPrice(stampDuty, defaultCurrency),
+          })
+        : t('taxBasis.packs.pricesHtHintNoStamp', { rate: formatRate(tvaRate, lang) });
   const initialTwo = pack ? priceForArch(pack, ArchType.TWO_ARCHES) : null;
   const initialSingle = pack ? priceForArch(pack, ArchType.ONE_ARCH) : null;
 
@@ -1300,6 +1395,9 @@ function PackFormDialog({
 
           {/* 3 · Pricing */}
           <FormSection title={t('packsAdmin.sectionPricing')}>
+            {pricesHtHint ? (
+              <p className="text-xs leading-snug text-muted-foreground">{pricesHtHint}</p>
+            ) : null}
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="grid gap-2">
                 <Label htmlFor="price-two">

@@ -37,9 +37,11 @@ import { DEFAULT_MERCHANT_CURRENCY, formatPrice } from '@/lib/utils/currency';
 import { formatCalendarDay, isCalendarDate } from '@/lib/utils/business-day';
 import type { OrderHistoryEntry, UserRole } from '@/lib/types';
 import {
+  CHARGE_PAID_REASON,
   NOTE_REASON_ACTIONS,
   actionKeyOf,
   amountOf,
+  chargeSetSummary,
   displaySource,
   distinctCash,
   textOf,
@@ -104,6 +106,7 @@ const ACTION_ICONS: Record<string, typeof History> = {
   supplemental_reviewed: ShieldCheck,
   supplemental_child_reviewed: ShieldCheck,
   supplemental_converted: ArrowRightLeft,
+  supplemental_charge_set: CircleDollarSign,
 };
 
 /**
@@ -236,7 +239,8 @@ function HistoryRow({
   const metadata = entry.metadata ?? {};
   const changes = Object.entries(entry.changes ?? {});
   const message = typeof metadata.message === 'string' ? metadata.message : null;
-  const reason = textOf(metadata.reason);
+  // A status moved by a charge paid carries a machine reason, not a refusal.
+  const reason = metadata.reason === CHARGE_PAID_REASON ? null : textOf(metadata.reason);
   const reasonIsNote = NOTE_REASON_ACTIONS.has(entry.action);
   // An admin's override note (confirming without a receipt…): the server
   // sends it to staff only.
@@ -245,6 +249,9 @@ function HistoryRow({
     ? metadata.fileNames.filter((item): item is string => typeof item === 'string')
     : [];
   const details = metadataDetails(metadata, t, lang);
+  // A supplemental charge set: the amount (HT), and the admin's note to the doctor.
+  const charge = chargeSetSummary(entry);
+  const chargeNote = textOf(metadata.chargeNote);
 
   return (
     <li className="relative flex gap-3 p-4 sm:gap-4 sm:p-5">
@@ -304,6 +311,22 @@ function HistoryRow({
           <p className="mt-3 rounded-md border-l-2 border-amber-300 bg-amber-50/70 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
             <span className="font-medium">{t('orderDetail.history.overrideNote')}:</span>{' '}
             {overrideNote}
+          </p>
+        ) : null}
+        {charge ? (
+          <p className="mt-3 text-sm font-medium text-foreground/85 tabular-nums">
+            {charge.key === 'taxBasis.history.chargeChanged'
+              ? t(charge.key, {
+                  before: formatPrice(charge.before, DEFAULT_MERCHANT_CURRENCY),
+                  ht: formatPrice(charge.ht, DEFAULT_MERCHANT_CURRENCY),
+                })
+              : t(charge.key, { ht: formatPrice(charge.ht, DEFAULT_MERCHANT_CURRENCY) })}
+          </p>
+        ) : null}
+        {chargeNote ? (
+          <p className="mt-3 whitespace-pre-wrap rounded-md border-l-2 border-border bg-muted/60 px-3 py-2 text-sm text-foreground/85">
+            <span className="font-medium">{t('orderDetail.history.note')}:</span>{' '}
+            {chargeNote}
           </p>
         ) : null}
         {message ? (
@@ -385,9 +408,15 @@ function isSupplementalAction(action: string): boolean {
 /**
  * The label of `key` (an action, or a refinement of it such as
  * `batch_unlocked_manual`), else of the bare `action`, else a readable
- * form of the raw key.
+ * form of the raw key. The HT-pricing actions dict.ts cannot hold
+ * (`quotation_updated_ht_switch`, `supplemental_charge_set`,
+ * `status_changed_charge_paid`) live under taxBasis.history.actions and
+ * are tried first.
  */
 function actionLabel(key: string, action: string, t: Translate) {
+  const taxKey = `taxBasis.history.actions.${key}`;
+  const taxLabel = t(taxKey);
+  if (taxLabel !== taxKey) return taxLabel;
   if (key !== action) {
     const refined = `orderDetail.history.actions.${key}`;
     const translatedRefined = t(refined);
@@ -470,7 +499,8 @@ function metadataDetails(
   };
 
   add('planVersion', metadata.version);
-  add('quotationNumber', metadata.number);
+  // Derived quote rows carry `number`; the HT switch rows `quotationNumber`.
+  add('quotationNumber', metadata.number ?? metadata.quotationNumber);
   if (metadata.amount !== null && metadata.amount !== undefined) {
     add('amount', money(metadata.amount) ?? metadata.amount);
   } else if (typeof metadata.total === 'number') {

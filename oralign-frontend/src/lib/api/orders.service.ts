@@ -2,12 +2,19 @@ import apiClient from './client';
 import { asBlob } from './blob-download';
 import {
   RECEIPT_UPLOAD_TIMEOUT_MS,
+  appendExpectedCash,
+  expectedCashValue,
   proofError,
   recordTransferForm,
   serialisePaymentFilters,
   uploadProgress,
 } from './payments.service';
-import type { TransferState } from '@/lib/types';
+import type {
+  FeeRecordAmountSource,
+  OrderChargeView,
+  OrderType,
+  TransferState,
+} from '@/lib/types';
 import {
   CreateOrderDto,
   DentalOrder,
@@ -33,6 +40,20 @@ import {
 export interface TreatmentFeeRow {
   orderId: string;
   orderCode: string;
+  /**
+   * The order's type: a supplemental child pays its charge on the fee
+   * rails and is listed here too. Absent on an older API (= initial).
+   */
+  orderType?: OrderType;
+  /** A child's parent order code; null on an initial order. */
+  parentOrderCode?: string | null;
+  /**
+   * The TVA snapshot of what was charged (rate, fee or charge HT, CBCT
+   * HT); null = legacy TTC figures, or nothing charged yet.
+   */
+  tvaRate?: number | null;
+  ht?: number | null;
+  cbctHt?: number | null;
   /**
    * Cash collected: fee due (TTC) + stamp - retenue. null when no fee was
    * set; 0 when the welcome gift waived it.
@@ -184,27 +205,42 @@ export const ordersService = {
   },
 
   /**
-   * Pay the treatment fee on an order. The backend routes by method:
+   * What the order charges now (initial: the treatment fee + CBCT; a
+   * supplemental child: its charge), its status and the exact cash to send
+   * back as `expectedCash`. The owner dentist and admins; 404 otherwise.
+   */
+  getTreatmentFeeDue: async (id: string): Promise<OrderChargeView> => {
+    const response = await apiClient.get<OrderChargeView>(`/orders/${id}/treatment-fee/due`);
+    return response.data;
+  },
+
+  /**
+   * Pay the treatment fee (or a child's supplemental charge) on an order.
+   * The backend routes by method:
    *   • cash / cheque       → admin only, instant success
    *   • bank_transfer       → admins only now: a dentist's transfer is
    *     declared WITH its receipt, through `uploadTreatmentFeeProof`
    *     (POST …/pay bank_transfer answers a dentist 400 PROOF_REQUIRED).
    *     An admin confirms it once the funds land.
+   * The server computes the amount (audit M-4); `expectedCash` is the
+   * cash the payer was shown (getTreatmentFeeDue's `cash`), checked
+   * against it: 409 PAYMENT_CHARGE_CHANGED, nothing written, when the
+   * charge moved. null / undefined = no check.
    */
   payTreatmentFee: async (
     id: string,
     method: 'card' | 'cash' | 'cheque' | 'bank_transfer',
-    // `amount` is accepted for call-site compatibility but is NOT sent:
-    // the backend computes the fee server-side (audit M-4) and the strict
-    // ValidationPipe rejects any extra body field.
-    _amount?: number,
+    expectedCash?: number | null,
     // The practitioner keeps the retenue à la source back; the server
     // computes it from the fee due and the company rate.
     applyWithholding = false,
   ): Promise<DentalOrder> => {
+    const cash = expectedCashValue(expectedCash);
     const response = await apiClient.post<DentalOrder>(
       `/orders/${id}/treatment-fee/pay`,
-      { method, applyWithholding },
+      cash === undefined
+        ? { method, applyWithholding }
+        : { method, applyWithholding, expectedCash: cash },
     );
     return response.data;
   },
@@ -213,14 +249,15 @@ export const ordersService = {
    * Declare the treatment-fee bank transfer with its receipt (JPEG / PNG /
    * WebP / PDF ≤ 10 MB, prepared by lib/payments/compress-receipt.ts): the
    * fee turns `awaiting_confirmation`. A receipt still awaiting
-   * confirmation is REPLACED (its file kept); a refused one is cleared.
+   * confirmation is REPLACED (its file and declared amounts kept); a
+   * refused one is cleared. `expectedCash`: the cash shown (409
+   * PAYMENT_CHARGE_CHANGED when the live charge moved; not checked on a
+   * replacement, whose amounts are kept).
    */
   uploadTreatmentFeeProof: async (
     id: string,
     proof: File,
-    // `amount` kept for call-site compatibility; not sent — the backend
-    // derives the fee server-side (audit M-4).
-    _amount?: number,
+    expectedCash?: number | null,
     applyWithholding = false,
     options: {
       /** One key per declaration intent, reused by its retries (CONTRACT §0). */
@@ -233,6 +270,7 @@ export const ordersService = {
     form.append('proof', proof);
     // Multipart fields are strings; the server reads the raw value.
     form.append('applyWithholding', applyWithholding ? 'true' : 'false');
+    appendExpectedCash(form, expectedCash);
     const response = await apiClient.post<DentalOrder>(
       `/orders/${id}/treatment-fee/proof`,
       form,
@@ -251,9 +289,13 @@ export const ordersService = {
    * Admin records the treatment-fee transfer the doctor made (already seen
    * on the statement): the fee is paid at once, dated `transferDate`
    * (YYYY-MM-DD, Africa/Tunis, today by default, never after today). A
-   * receipt, or an overrideNote when there is none. 409
-   * TRANSFER_ALREADY_PROCESSED / PAYMENT_ATTEMPT_IN_PROGRESS, 400
-   * TRANSFER_DATE_IN_FUTURE / TRANSFER_DATE_TOO_EARLY (before the order or quote existed).
+   * receipt, or an overrideNote when there is none. A declaration still
+   * awaiting is recorded with its declared amounts (kept); over a refused
+   * one, `amountSource` says which figures to record. 409
+   * TRANSFER_ALREADY_PROCESSED (also `refused_declaration` on a fee that
+   * is not refused) / PAYMENT_ATTEMPT_IN_PROGRESS / PAYMENT_CHARGE_CHANGED
+   * (`expectedCash` is not the live cash), 400 TRANSFER_DATE_IN_FUTURE /
+   * TRANSFER_DATE_TOO_EARLY (before the order or quote existed).
    */
   recordTreatmentFeeTransfer: async (
     id: string,
@@ -263,15 +305,21 @@ export const ordersService = {
       proofFile?: File | Blob | null;
       applyWithholding?: boolean;
       overrideNote?: string;
+      /** The cash shown to the admin (getTreatmentFeeDue's `cash`, or the kept figure). */
+      expectedCash?: number | null;
+      /** Over a refused declaration: record its figures or the live ones (server default 'live'). */
+      amountSource?: FeeRecordAmountSource | null;
       /** One key per record intent, reused by its retries. */
       idempotencyKey?: string;
       /** Upload progress, 0..1. */
       onUploadProgress?: (fraction: number) => void;
     },
   ): Promise<DentalOrder> => {
+    const form = recordTransferForm(args, 'proof');
+    if (args.amountSource) form.append('amountSource', args.amountSource);
     const response = await apiClient.post<DentalOrder>(
       `/orders/${id}/treatment-fee/record-bank-transfer`,
-      recordTransferForm(args, 'proof'),
+      form,
       {
         headers: args.idempotencyKey
           ? { 'Idempotency-Key': args.idempotencyKey }

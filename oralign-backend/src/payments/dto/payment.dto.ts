@@ -13,6 +13,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Max,
@@ -96,13 +97,59 @@ const REASON_MAX_INPUT = 2000;
 const OVERRIDE_NOTE_MAX_INPUT = 2000;
 
 /**
+ * `expectedCash` read raw (D4): a JSON number, or the multipart string of
+ * one. Absent, null or blank means "no check" (a client built before the
+ * field). Anything else that is not a finite number stays as sent, so
+ * @IsNumber answers 400 instead of implicit conversion turning it into
+ * NaN or 0.
+ */
+export function toExpectedCash({
+  obj,
+  key,
+}: {
+  obj: Record<string, unknown>;
+  key: string;
+}): unknown {
+  const raw = obj[key];
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'string') return raw;
+  const trimmed = raw.trim();
+  if (trimmed === '') return undefined;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : raw;
+}
+
+/** The Swagger text of every `expectedCash` field. */
+export const EXPECTED_CASH_DESCRIPTION =
+  'The cash the client showed before sending (due + droit de timbre - retenue, 3 decimals): exactly cash.withWithholding or cash.withoutWithholding of the charge it priced. When the cash the server is about to store differs, 409 PAYMENT_CHARGE_CHANGED and nothing is written. Omitted: no check. Multipart: the string of the number.';
+
+/**
+ * `expectedCash` on a payment request (D4): optional, a number with at
+ * most 3 decimals, never negative. Shared by the installment and the fee
+ * routes so the rule is written once.
+ */
+export class ExpectedCashDto {
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: 0,
+    example: 413.335,
+    description: EXPECTED_CASH_DESCRIPTION,
+  })
+  @IsOptional()
+  @Transform(toExpectedCash)
+  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 3 })
+  @Min(0)
+  expectedCash?: number;
+}
+
+/**
  * Declare a bank transfer. The doctor sends this AFTER initiating
  * the wire from their bank; the optional `bankReference` is the
  * doctor's note to the admin. `proofFile` rides on multipart and is
  * NOT modelled here — multer attaches it (JPEG / PNG / WebP / PDF,
  * 10 MB, required for a dentist).
  */
-export class DeclareBankTransferDto {
+export class DeclareBankTransferDto extends ExpectedCashDto {
   @ApiPropertyOptional({ example: 'TRF-2026-05-24-12345' })
   @IsOptional()
   @IsString()
@@ -141,7 +188,7 @@ export class DeclareBankTransferDto {
  * field `proof`). Multipart; the receipt rides beside these fields
  * (JPEG / PNG / WebP / PDF, 10 MB) and is NOT modelled here.
  */
-export class RecordBankTransferDto {
+export class RecordBankTransferDto extends ExpectedCashDto {
   @ApiPropertyOptional({
     example: 'TRF-2026-11-28-0042',
     description:
@@ -273,7 +320,7 @@ export type RecordedPaymentMethod = (typeof RECORDED_PAYMENT_METHODS)[number];
  * the installment server-side — the receipt (or cheque number) + notes
  * are optional admin metadata.
  */
-export class RecordCashPaymentDto {
+export class RecordCashPaymentDto extends ExpectedCashDto {
   @ApiPropertyOptional({
     example: 'CSH-1042',
     description: 'Cash receipt or cheque number.',

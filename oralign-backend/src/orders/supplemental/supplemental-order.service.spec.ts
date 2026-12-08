@@ -24,6 +24,7 @@ import {
   admin,
   argOf,
   auditRows,
+  AWAITING_CHARGE,
   childRow,
   designer,
   doctor,
@@ -33,6 +34,7 @@ import {
   NEW_CHILD_ID,
   NOW,
   otherDoctor,
+  PAID_CHARGE,
   PARENT_ID,
   parentRow,
   PLAN_ID,
@@ -607,6 +609,12 @@ describe('SupplementalOrderService.submit', () => {
         reviewedByName: null,
         coverageStatus: SupplementalCoverageStatus.included,
         coverageReason: 'within_pack_allowance',
+        // A (re)submission clears any price: the next review sets it.
+        chargeHt: null,
+        chargeNote: null,
+        chargeSetAt: null,
+        chargeSetById: null,
+        chargeSetByName: null,
       },
     });
     expect(auditRows(db)).toMatchObject([
@@ -673,6 +681,28 @@ describe('SupplementalOrderService.submit', () => {
     expect(db.tx.orderAuditLog.createMany).not.toHaveBeenCalled();
     expect(emit).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['paid', PAID_CHARGE, false],
+    ['awaiting the admin', AWAITING_CHARGE, false],
+    ['being paid by card', {}, true],
+  ])(
+    'refuses to resubmit a draft whose charge is %s (409 LOCKED): nothing written',
+    async (_label, fee, cardInFlight) => {
+      // A draft an override sent back after money reached its charge.
+      const db = withSubmittableDraft();
+      Object.assign(db.state.children[0], fee);
+      db.state.cardInFlight = cardInFlight;
+      const { requests, emit } = makeServices(db);
+      await expect(requests.submit('child-1', doctor)).rejects.toMatchObject({
+        statusCode: 409,
+        errorCode: SUPPLEMENTAL_ERROR.CHARGE_LOCKED,
+      });
+      expect(db.tx.dentalOrder.update).not.toHaveBeenCalled();
+      expect(db.tx.supplementalOrderRequest.update).not.toHaveBeenCalled();
+      expect(emit).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps the price a doctor accepted after a rejected warranty', async () => {
     const db = fakeDb({

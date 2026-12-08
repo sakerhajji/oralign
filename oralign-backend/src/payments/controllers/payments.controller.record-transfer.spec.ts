@@ -159,6 +159,14 @@ describe('PaymentsController record-bank-transfer over HTTP', () => {
     });
   });
 
+  it('hands expectedCash (a multipart string) to the service as a number', async () => {
+    await request(server())
+      .post(url)
+      .field('overrideNote', 'Relevé vu')
+      .field('expectedCash', '991');
+    expect(firstArg(recordBankTransfer)).toMatchObject({ expectedCash: 991 });
+  });
+
   it('a super_admin may record too', async () => {
     caller = asUser('u-root', UserRole.super_admin);
     const res = await request(server()).post(url).field('overrideNote', 'ok');

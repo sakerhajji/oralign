@@ -582,6 +582,66 @@ describe('PaymentsService.declareBankTransfer (spec §1)', () => {
     });
   });
 
+  describe('expectedCash (D4)', () => {
+    it('the cash the doctor saw (1 000 + 1 stamp): declared', async () => {
+      const { service, tx } = setup({ payments: [] });
+      const payment = await service.declareBankTransfer({
+        installmentId: 'i-1',
+        caller: doctor,
+        receipt,
+        expectedCash: 1001,
+      });
+      expect(payment.status).toBe(PaymentRecordStatus.awaiting_confirmation);
+      expect(tx.payment.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('the stamp changed since the page was loaded: 409 PAYMENT_CHARGE_CHANGED, nothing written, the receipt unlinked', async () => {
+      const { service, tx, audits, order, events, settings } = setup({
+        payments: [],
+        orderStatus: OrderStatus.payment_pending,
+      });
+      settings.stampDuty = d('2');
+      const error = await rejection(
+        service.declareBankTransfer({
+          installmentId: 'i-1',
+          caller: doctor,
+          receipt,
+          expectedCash: 1001,
+        }),
+      );
+      expect(error.statusCode).toBe(409);
+      expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+      expect(tx.payment.create).not.toHaveBeenCalled();
+      expect(audits).toHaveLength(0);
+      expect(order.status).toBe(OrderStatus.payment_pending);
+      expect(events.emit).not.toHaveBeenCalled();
+      expect(removed).toHaveBeenCalledWith(NEW_PROOF);
+    });
+
+    it('omitted: no check', async () => {
+      const { service, tx, settings } = setup({ payments: [] });
+      settings.stampDuty = d('2');
+      await service.declareBankTransfer({
+        installmentId: 'i-1',
+        caller: doctor,
+        receipt,
+      });
+      expect(tx.payment.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('a receipt replacement (a declaration still awaiting) is not checked', async () => {
+      const { service, rows } = setup();
+      const payment = await service.declareBankTransfer({
+        installmentId: 'i-1',
+        caller: doctor,
+        receipt,
+        expectedCash: 1,
+      });
+      expect(rows.get('p-1')!.status).toBe(PaymentRecordStatus.cancelled);
+      expect(payment.status).toBe(PaymentRecordStatus.awaiting_confirmation);
+    });
+  });
+
   describe('Idempotency-Key', () => {
     it('stores the key; a repeat by the same caller answers the same row, nothing written again', async () => {
       const { service, tx } = setup({ payments: [] });

@@ -1,6 +1,10 @@
+// uuid is ESM-only (the storage service behind the public controller).
+jest.mock('uuid', () => ({ v4: () => 'uuid-test' }), { virtual: true });
+
 import { type ArgumentMetadata, ValidationPipe } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { PublicBillingDefaultsController } from '../controllers/company-billing-settings.controller';
 import { UpsertCompanyBillingSettingsDto } from '../dto/company-billing-settings.dto';
 import { CompanyBillingSettingsService } from './company-billing-settings.service';
 
@@ -44,6 +48,7 @@ const stored = {
   refinementSingleArchFee: d('0'),
   replacementAlignerFee: d('0'),
   retainersFee: d('0'),
+  transferTemplateFee: d('12.5'),
   loyaltyEnabled: true,
   welcomeGiftEnabled: true,
   defaultCurrency: 'TND',
@@ -432,5 +437,102 @@ describe('CompanyBillingSettingsService.listHistory', () => {
     expect(prisma.billingSettingsAuditLog.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ skip: 0, take: 100 }),
     );
+  });
+});
+
+describe('settings: the transfer-template fee and a 3-decimal TVA rate (D12, D13)', () => {
+  it('the DTO accepts a rate of 7.5 % and the transfer-template fee (HT)', async () => {
+    const dto = await parse({
+      defaultTvaRate: 7.5,
+      transferTemplateFee: 25.125,
+    });
+    expect(dto).toMatchObject({
+      defaultTvaRate: 7.5,
+      transferTemplateFee: 25.125,
+    });
+  });
+
+  it.each([
+    [{ defaultTvaRate: 7.5555 }],
+    [{ defaultTvaRate: 101 }],
+    [{ transferTemplateFee: 1.0005 }],
+    [{ transferTemplateFee: -1 }],
+    [{ transferTemplateFee: 1e12 }],
+  ])('refuses %p with a 400', async (raw) => {
+    await expect(parse(raw)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('round-trips the fee: saved, then read back as a number', async () => {
+    const { service, update } = makeService();
+    const saved = await service.upsert(
+      await parse({ transferTemplateFee: 40 }),
+      admin,
+    );
+    expect(written(update).transferTemplateFee).toBe(40);
+    expect(
+      CompanyBillingSettingsService.toDto(saved as never).transferTemplateFee,
+    ).toBe(40);
+  });
+
+  it('keeps the stored fee when a save does not send it', async () => {
+    const { service, update } = makeService();
+    const saved = await service.upsert(
+      await parse({ companyName: 'Aura Aligners' }),
+      admin,
+    );
+    expect(written(update).transferTemplateFee).toEqual(d('12.5'));
+    expect(
+      CompanyBillingSettingsService.toDto(saved as never).transferTemplateFee,
+    ).toBe(12.5);
+  });
+
+  it('the first save stores 0 (the line hidden)', async () => {
+    const { service, create } = makeService(null);
+    await service.upsert(await parse({ companyName: 'Aura Aligners' }), admin);
+    const data = (
+      create.mock.calls[0] as [{ data: Record<string, unknown> }]
+    )[0].data;
+    expect(data.transferTemplateFee).toBe(0);
+  });
+
+  it('saves and journals a 7.5 % rate', async () => {
+    const { service, update, createMany } = makeService();
+    await service.upsert(await parse({ defaultTvaRate: 7.5 }), admin);
+    expect(written(update).defaultTvaRate).toBe(7.5);
+    expect(
+      auditRows(createMany).map((r) => [r.field, r.before, r.after]),
+    ).toEqual([['defaultTvaRate', 19, 7.5]]);
+  });
+});
+
+describe('public defaults: the transfer-template fee and its TTC twin', () => {
+  const controller = (settings: Record<string, unknown> | null) =>
+    new PublicBillingDefaultsController({
+      getActive: jest.fn().mockResolvedValue(settings),
+    } as unknown as CompanyBillingSettingsService);
+
+  it('adds the company TVA to the HT fee (12.5 @ 19 % -> 14.875)', async () => {
+    const out = await controller(stored).getPublicDefaults();
+    expect(out).toMatchObject({
+      priceBasis: 'ht',
+      transferTemplateFee: 12.5,
+      transferTemplateFeeTtc: 14.875,
+    });
+  });
+
+  it('taxes at a 3-decimal rate the same way (12.5 @ 7.5 % -> 13.438)', async () => {
+    const out = await controller({
+      ...stored,
+      defaultTvaRate: 7.5,
+    }).getPublicDefaults();
+    expect(out.transferTemplateFeeTtc).toBe(13.438);
+  });
+
+  it('reads 0 when nothing is configured', async () => {
+    const out = await controller(null).getPublicDefaults();
+    expect(out).toMatchObject({
+      transferTemplateFee: 0,
+      transferTemplateFeeTtc: 0,
+    });
   });
 });

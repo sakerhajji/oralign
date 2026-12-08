@@ -115,7 +115,8 @@ export class ReportsService {
               'sold',
               'revenue_tnd',
               'collected_tnd',
-              'current_price',
+              // Pack prices are HT since the 2026-12-04 switch.
+              'current_price_ht',
               'currency',
             ],
             summary.bestPacks.map((p) => [

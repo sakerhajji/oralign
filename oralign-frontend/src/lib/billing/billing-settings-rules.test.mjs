@@ -35,6 +35,10 @@ describe('parsing', () => {
   it('bounds the TVA rate to 100 and the retenue rate to 99.99 (2 decimals)', () => {
     assert.equal(parseRate('19'), 19);
     assert.equal(parseRate('100.5'), null);
+    // The TVA rate keeps up to 3 decimals, comma or point (D.3 task 6).
+    assert.equal(parseRate('7,5'), 7.5);
+    assert.equal(parseRate('12.555'), 12.555);
+    assert.equal(parseRate('12.5555'), null);
     assert.equal(parseWithholdingRate('1,5'), 1.5);
     assert.equal(parseWithholdingRate('99.99'), 99.99);
     assert.equal(parseWithholdingRate('100'), null);

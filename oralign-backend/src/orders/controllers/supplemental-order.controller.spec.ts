@@ -19,7 +19,11 @@ jest.mock('../supplemental/supplemental-order.service', () => ({
 jest.mock('../supplemental/supplemental-review.service', () => ({
   SupplementalReviewService: class SupplementalReviewService {},
 }));
+jest.mock('../supplemental/supplemental-charge.service', () => ({
+  SupplementalChargeService: class SupplementalChargeService {},
+}));
 
+import { SupplementalChargeService } from '../supplemental/supplemental-charge.service';
 import { SupplementalOrderService } from '../supplemental/supplemental-order.service';
 import { SupplementalReviewService } from '../supplemental/supplemental-review.service';
 import { SupplementalOrderController } from './supplemental-order.controller';
@@ -37,10 +41,13 @@ const VIEW = { order: { id: 'child-1' } };
  */
 describe('SupplementalOrderController over HTTP', () => {
   let app: INestApplication<App>;
-  const caller = asUser('u-doc', UserRole.dentist);
+  const dentist = asUser('u-doc', UserRole.dentist);
+  // The guard reads it per request: a test may act as another role.
+  let caller = dentist;
   const create = jest.fn();
   const update = jest.fn();
   const review = jest.fn();
+  const setCharge = jest.fn();
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -48,6 +55,7 @@ describe('SupplementalOrderController over HTTP', () => {
       providers: [
         { provide: SupplementalOrderService, useValue: { create, update } },
         { provide: SupplementalReviewService, useValue: { review } },
+        { provide: SupplementalChargeService, useValue: { setCharge } },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -82,6 +90,8 @@ describe('SupplementalOrderController over HTTP', () => {
     create.mockReset().mockResolvedValue(VIEW);
     update.mockReset().mockResolvedValue(VIEW);
     review.mockReset().mockResolvedValue(VIEW);
+    setCharge.mockReset().mockResolvedValue(VIEW);
+    caller = dentist;
   });
 
   const server = () => request(app.getHttpServer());
@@ -210,15 +220,86 @@ describe('SupplementalOrderController over HTTP', () => {
       );
     });
 
-    it.each([{ decision: 'pending' }, { decision: 'draft' }, {}])(
-      '%j is a 400, before the service',
-      async (body) => {
+    it('passes the HT price and its trimmed note along with an approval', async () => {
+      const res = await server()
+        .post('/api/orders/supplemental-requests/child-1/review')
+        .send({
+          decision: 'approved',
+          coverageStatus: 'chargeable',
+          chargeHt: 120.5,
+          chargeNote: '  2 aligneurs x 2 arcades  ',
+        });
+      expect(res.status).toBe(200);
+      expect(review).toHaveBeenCalledWith(
+        'child-1',
+        {
+          decision: 'approved',
+          coverageStatus: 'chargeable',
+          chargeHt: 120.5,
+          chargeNote: '2 aligneurs x 2 arcades',
+        },
+        expect.anything(),
+      );
+    });
+
+    it.each([
+      { decision: 'pending' },
+      { decision: 'draft' },
+      {},
+      { decision: 'approved', chargeHt: 0 },
+      { decision: 'approved', chargeHt: -5 },
+      { decision: 'approved', chargeHt: 10.1234 },
+      { decision: 'approved', chargeHt: 'abc' },
+      { decision: 'approved', chargeHt: 10, chargeNote: 'x'.repeat(501) },
+    ])('%j is a 400, before the service', async (body) => {
+      const res = await server()
+        .post('/api/orders/supplemental-requests/child-1/review')
+        .send(body);
+      expect(res.status).toBe(400);
+      expect(review).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('PUT /api/orders/supplemental-requests/:requestId/charge', () => {
+    it('is for admins only: a dentist is refused (403) before the service', async () => {
+      const res = await server()
+        .put('/api/orders/supplemental-requests/child-1/charge')
+        .send({ chargeHt: 120 });
+      expect(res.status).toBe(403);
+      expect(setCharge).not.toHaveBeenCalled();
+    });
+
+    it.each([UserRole.admin, UserRole.super_admin])(
+      'hands the price to the charge service (%s)',
+      async (role) => {
+        caller = asUser('u-admin', role);
         const res = await server()
-          .post('/api/orders/supplemental-requests/child-1/review')
-          .send(body);
-        expect(res.status).toBe(400);
-        expect(review).not.toHaveBeenCalled();
+          .put('/api/orders/supplemental-requests/child-1/charge')
+          .send({ chargeHt: 99.999, chargeNote: '   ' });
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual(VIEW);
+        expect(setCharge).toHaveBeenCalledWith(
+          'child-1',
+          { chargeHt: 99.999, chargeNote: null },
+          { userId: 'u-admin', role },
+        );
       },
     );
+
+    it.each([
+      {},
+      { chargeHt: null },
+      { chargeHt: 0 },
+      { chargeHt: 1.0005 },
+      { chargeHt: 1_000_000_000 },
+      { chargeHt: 10, extra: true },
+    ])('%j is a 400, before the service', async (body) => {
+      caller = asUser('u-admin', UserRole.admin);
+      const res = await server()
+        .put('/api/orders/supplemental-requests/child-1/charge')
+        .send(body);
+      expect(res.status).toBe(400);
+      expect(setCharge).not.toHaveBeenCalled();
+    });
   });
 });

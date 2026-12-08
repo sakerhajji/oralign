@@ -23,8 +23,10 @@ import {
   reviewStartState,
   reviewStep,
   rowInstant,
+  feeSubjectLabel,
   rowSplit,
   rowSubjectLabel,
+  subjectLabelText,
   transferRefOf,
 } from './queue-format.ts';
 
@@ -241,6 +243,57 @@ describe('row reading', () => {
     assert.deepEqual(rowSubjectLabel({ kind: 'treatment_fee', installmentNumber: null }), {
       key: 'pendingDesk.kind.treatment_fee',
     });
+  });
+
+  it('labels a supplemental child paying on the fee rails by its kind and code', () => {
+    const child = {
+      kind: 'treatment_fee',
+      installmentNumber: null,
+      orderType: 'replacement',
+      orderCode: 'ORD-12-S1',
+    };
+    assert.deepEqual(rowSubjectLabel(child), {
+      key: 'pendingDesk.kind.supplemental',
+      vars: { code: 'ORD-12-S1' },
+      kindKey: 'supplemental.type.replacement',
+    });
+    // An initial order, or an older API without the type: the fee label.
+    for (const orderType of ['initial', null, undefined]) {
+      assert.deepEqual(rowSubjectLabel({ ...child, orderType }), {
+        key: 'pendingDesk.kind.treatment_fee',
+      });
+    }
+    // An installment never reads as a supplement, whatever its order.
+    assert.equal(
+      rowSubjectLabel({ ...child, kind: 'installment', installmentNumber: 1 }).key,
+      'pendingDesk.kind.installment',
+    );
+    assert.deepEqual(feeSubjectLabel({ orderType: 'transfer_template', orderCode: 'C-9' }), {
+      key: 'pendingDesk.kind.supplemental',
+      vars: { code: 'C-9' },
+      kindKey: 'supplemental.type.transfer_template',
+    });
+  });
+
+  it('words a label with the child kind translated first', () => {
+    const t = (path, vars) => `${path}${vars ? JSON.stringify(vars) : ''}`;
+    assert.equal(
+      subjectLabelText(
+        rowSubjectLabel({
+          kind: 'treatment_fee',
+          installmentNumber: null,
+          orderType: 'additional_aligners',
+          orderCode: 'X-1',
+        }),
+        t,
+      ),
+      'pendingDesk.kind.supplemental{"code":"X-1","kind":"supplemental.type.additional_aligners"}',
+    );
+    assert.equal(
+      subjectLabelText({ key: 'pendingDesk.kind.installment', vars: { n: 2 } }, t),
+      'pendingDesk.kind.installment{"n":2}',
+    );
+    assert.equal(subjectLabelText({ key: 'pendingDesk.kind.treatment_fee' }, t), 'pendingDesk.kind.treatment_fee');
   });
 
   it('splits the money only when a stamp or a retenue applies', () => {

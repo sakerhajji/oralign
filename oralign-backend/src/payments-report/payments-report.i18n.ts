@@ -1,4 +1,9 @@
-import type { PaymentMethod, PaymentRecordStatus } from '@prisma/client';
+import {
+  OrderType,
+  type PaymentMethod,
+  type PaymentRecordStatus,
+} from '@prisma/client';
+import { chargeLineLabel } from '../orders/supplemental/supplemental-charge.rules';
 import type { PaymentsReportLanguage } from './dto/payments-report.dto';
 
 /** The two money kinds a report section covers. */
@@ -7,7 +12,8 @@ export type ReportSectionKind = 'treatment_fee' | 'installment';
 /**
  * Every word the payments report prints, in French and English (the
  * dashboard's two languages). The vocabulary follows the dashboard:
- * "Honoraires de traitement" / "Paiements échelonnés", the payment
+ * "Honoraires et suppléments" (the fee rails also carry the charge of a
+ * paid supplemental request) / "Paiements échelonnés", the payment
  * statuses of the desk, "Espèces / Chèque / Carte bancaire / Virement
  * bancaire".
  */
@@ -119,7 +125,7 @@ const FR: PaymentsReportLabels = {
   labelled: (label, value) => `${label} : ${value}`,
   documentTitle: 'Rapport des paiements',
   kinds: {
-    treatment_fee: 'Honoraires de traitement',
+    treatment_fee: 'Honoraires et suppléments',
     installment: 'Paiements échelonnés',
     consolidated: 'Rapport consolidé',
   },
@@ -227,7 +233,7 @@ const EN: PaymentsReportLabels = {
   labelled: (label, value) => `${label}: ${value}`,
   documentTitle: 'Payments report',
   kinds: {
-    treatment_fee: 'Treatment fees',
+    treatment_fee: 'Treatment fees and supplements',
     installment: 'Installment payments',
     consolidated: 'Consolidated report',
   },
@@ -333,4 +339,21 @@ export function paymentsReportLabels(
   lang: PaymentsReportLanguage,
 ): PaymentsReportLabels {
   return lang === 'en' ? EN : FR;
+}
+
+/**
+ * What a fee-section row names: the case code for a treatment fee;
+ * « Supplément — {kind} — {code} » for the charge of a paid supplemental
+ * request (paid on the same fee rails), so the accountant tells the two
+ * apart in the one section. A row without its kind reads as a fee.
+ */
+export function feeRowLabel(
+  order: { orderType?: OrderType; orderCode: string },
+  lang: PaymentsReportLanguage,
+): string {
+  if (!order.orderType || order.orderType === OrderType.initial) {
+    return order.orderCode;
+  }
+  const prefix = lang === 'en' ? 'Supplement' : 'Supplément';
+  return `${prefix} — ${chargeLineLabel(order.orderType, order.orderCode, lang)}`;
 }

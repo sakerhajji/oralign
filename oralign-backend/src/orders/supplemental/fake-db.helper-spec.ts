@@ -7,6 +7,8 @@ import {
   ArchTreatment,
   OrderStatus,
   OrderType,
+  PaymentMethod,
+  PaymentRecordStatus,
   Prisma,
   QuotationPaymentStatus,
   QuotationStatus,
@@ -19,6 +21,7 @@ import { OrderAccessPolicy } from '../../common/access/order-access.policy';
 import { AppException } from '../../common/exceptions/app.exception';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { SupplementalAudit } from './supplemental-audit';
+import { SupplementalChargeService } from './supplemental-charge.service';
 import type { SupplementalClock } from './supplemental-clock';
 import { SupplementalOrderService } from './supplemental-order.service';
 import { SupplementalReviewService } from './supplemental-review.service';
@@ -136,6 +139,11 @@ export function requestRow(over: Row = {}): Row {
     warrantyComments: null,
     convertedReplacementOrderId: null,
     convertedReplacementOrder: null,
+    chargeHt: null,
+    chargeNote: null,
+    chargeSetAt: null,
+    chargeSetById: null,
+    chargeSetByName: null,
     teeth: [],
     contacts: [],
     createdAt: NOW,
@@ -178,10 +186,72 @@ export function childRow(over: Row = {}, request: Row = {}): Row {
       coverageExpiresAt: null,
     },
     warrantyConversion: null,
+    ...UNPAID_FEE,
+    quotation: null,
     ...over,
     supplementalRequest: requestRow({ orderId: id, ...request }),
   };
 }
+
+/** The fee (or charge) columns of an order nobody paid. */
+export const UNPAID_FEE: Row = {
+  treatmentFeePaidAt: null,
+  treatmentFeePaymentStatus: null,
+  treatmentFeeDeclaredAt: null,
+  treatmentFeePaymentMethod: null,
+  treatmentFeeAmount: null,
+  treatmentFeeWithholdingAmount: null,
+  treatmentFeeWithholdingRate: null,
+  treatmentFeeStampAmount: null,
+  treatmentFeeRejectedAt: null,
+  treatmentFeeRejectionReason: null,
+  treatmentFeeTvaRate: null,
+  treatmentFeeHt: null,
+  treatmentFeeCbctHt: null,
+  cbctFeeAmount: null,
+};
+
+/** A charge paid by transfer: 142.8 TTC (120 HT @ 19) + 1 stamp. */
+export const PAID_CHARGE: Row = {
+  treatmentFeePaidAt: new Date('2026-06-14T09:00:00.000Z'),
+  treatmentFeePaymentStatus: PaymentRecordStatus.success,
+  treatmentFeePaymentMethod: PaymentMethod.bank_transfer,
+  treatmentFeeAmount: new Prisma.Decimal(143.8),
+  treatmentFeeWithholdingAmount: new Prisma.Decimal(0),
+  treatmentFeeStampAmount: new Prisma.Decimal(1),
+  treatmentFeeTvaRate: new Prisma.Decimal(19),
+  treatmentFeeHt: new Prisma.Decimal(120),
+};
+
+/** A transfer declared on the charge, awaiting the admin. */
+export const AWAITING_CHARGE: Row = {
+  ...PAID_CHARGE,
+  treatmentFeePaidAt: null,
+  treatmentFeePaymentStatus: PaymentRecordStatus.awaiting_confirmation,
+  treatmentFeeDeclaredAt: new Date('2026-06-14T09:00:00.000Z'),
+};
+
+/** A declaration the admin refused: the charge is open again. */
+export const REFUSED_CHARGE: Row = {
+  ...AWAITING_CHARGE,
+  treatmentFeePaymentStatus: PaymentRecordStatus.rejected,
+  treatmentFeeRejectedAt: new Date('2026-06-14T12:00:00.000Z'),
+  treatmentFeeRejectionReason: 'Montant incorrect',
+};
+
+/** An approved chargeable request priced `ht` HT (the request columns). */
+export const chargedRequest = (
+  ht: number | null = 120,
+  over: Row = {},
+): Row => ({
+  reviewStatus: SupplementalReviewStatus.approved,
+  coverageStatus: SupplementalCoverageStatus.chargeable,
+  chargeHt: ht === null ? null : new Prisma.Decimal(ht),
+  chargeSetAt: ht === null ? null : NOW,
+  chargeSetById: ht === null ? null : 'u-admin',
+  chargeSetByName: ht === null ? null : 'Admin',
+  ...over,
+});
 
 /** A file uploaded through an upload slot (`<slot>__<name>`). */
 export const slotFile = (slot: string, category: string, index = 0): Row => ({
@@ -200,6 +270,10 @@ export interface FakeState {
   /** What findReplay's findUnique returns. */
   replay: Row | null;
   existingCodes: string[];
+  /** A card attempt on the child's charge is still undecided. */
+  cardInFlight?: boolean;
+  /** The active CompanyBillingSettings row (null: the defaults, 19 %). */
+  settings?: Row | null;
 }
 
 /**
@@ -240,6 +314,29 @@ export function fakeDb(initial: Partial<FakeState> = {}) {
           return Promise.resolve(live(byId(state.parents, where.id), where));
         },
       ),
+      // lockFee's read of the fee columns, under the row lock.
+      findUnique: jest.fn((args: { where: Row; select?: Row }) => {
+        const row =
+          byId(state.children, args.where.id) ??
+          byId(state.parents, args.where.id);
+        if (!row || !args.select?.treatmentFeePaidAt) {
+          return Promise.resolve(row ?? null);
+        }
+        const request = row.supplementalRequest as Row | null | undefined;
+        return Promise.resolve({
+          ...UNPAID_FEE,
+          ...row,
+          supplementalRequest: request
+            ? {
+                id: request.id,
+                reviewStatus: request.reviewStatus,
+                coverageStatus: request.coverageStatus,
+                chargeHt: request.chargeHt ?? null,
+              }
+            : null,
+          quotation: request ? (row.quotation ?? null) : null,
+        });
+      }),
       findMany: jest.fn((args: { where: Row; select?: Row }) =>
         Promise.resolve(
           args.select?.orderCode
@@ -305,6 +402,16 @@ export function fakeDb(initial: Partial<FakeState> = {}) {
     },
     orderAuditLog: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
     user: { findUnique: jest.fn().mockResolvedValue({ fullName: 'Actor' }) },
+    // hasCardFeeInFlight.
+    payment: {
+      findFirst: jest.fn(() =>
+        Promise.resolve(state.cardInFlight ? { id: 'payment-1' } : null),
+      ),
+    },
+    // readTreatmentFeeSettings (the live rate, stamp and currency).
+    companyBillingSettings: {
+      findFirst: jest.fn(() => Promise.resolve(state.settings ?? null)),
+    },
   };
   const prisma = {
     ...tx,
@@ -340,7 +447,15 @@ export function makeServices(db: FakeDb) {
     events,
     requests,
   );
-  return { requests, reviews, emit };
+  const charges = new SupplementalChargeService(
+    prisma,
+    access,
+    audit,
+    clock,
+    events,
+    requests,
+  );
+  return { requests, reviews, charges, emit };
 }
 
 /**

@@ -12,6 +12,13 @@ import {
   type DiscountMode,
 } from '@/components/billing/discount-field';
 import { InvoiceHistory } from '@/components/invoices/invoice-history';
+import {
+  LINE_REFUSAL_KEY,
+  feeLine,
+  packLine,
+  quoteLine,
+  type InvoiceOrder,
+} from '@/components/invoices/invoice-line-builders';
 import { formatRate } from '@/components/payments/withholding';
 import { Button } from '@/components/ui/button';
 import { DecimalInput } from '@/components/ui/decimal-input';
@@ -126,7 +133,8 @@ const METHOD_OPTIONS: PaymentMethod[] = [
 /** The DTO caps the retenue below 100 %. */
 const MAX_WITHHOLDING = 99.99;
 
-type DoctorOrder = InvoiceClientMatch['orders'][number];
+/** A doctor's order in the lookup, with its HT fields (REMAINDER-SPEC §C12). */
+type DoctorOrder = InvoiceOrder;
 
 /** The client fields a practitioner prefills (and the server snapshots). */
 type ClientField =
@@ -352,18 +360,6 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice | null }) {
     }));
   };
 
-  /**
-   * Prices quoted to a practitioner are TTC. In TTC mode a line takes the
-   * price as is; in HT mode (older invoices) the net unit price is derived
-   * backwards at the invoice rate, as before.
-   */
-  const netFromGross = (gross: number) => {
-    const rate = Number.isFinite(form.tvaRate) ? Math.max(0, Math.min(100, form.tvaRate)) : 0;
-    return round3(gross / (1 + rate / 100));
-  };
-  const unitFromGross = (gross: number) =>
-    form.pricesIncludeTax ? round3(gross) : netFromGross(gross);
-
   const appendLine = (line: Omit<EditableLine, 'key'>) =>
     setLines((prev) => [...prev.filter((l) => l.description.trim() !== ''), { ...blankLine(), ...line }]);
 
@@ -378,21 +374,29 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice | null }) {
       docLang,
     );
     // Catalogue pack prices are HT (owner decision 2026-12-03): a TTC
-    // invoice takes the price with its TVA added at the invoice rate (half-up
-    // to the millime, as a quote prices it), an HT one takes it as is.
-    const ht = round3(Math.max(0, n(price.price)));
-    const ttc = previewExclusiveSplit(ht, form.tvaRate).ttc;
+    // invoice takes the price with its TVA added at the invoice rate, an
+    // HT one takes it as is (invoice-line-builders).
+    const line = packLine({
+      priceHt: price.price,
+      formRate: form.tvaRate,
+      pricesIncludeTax: form.pricesIncludeTax,
+      ttcOf: (ht, rate) => previewExclusiveSplit(ht, rate).ttc,
+    });
     appendLine({
       description: translate('packPicker.invoiceLine', docLang, { name, arch }),
       quantity: 1,
-      unitPrice: form.pricesIncludeTax ? ttc : ht,
+      unitPrice: line.unitPrice,
     });
     toast.success(t('packPicker.packAdded'), {
       description: form.pricesIncludeTax
-        ? t('invoicesAdmin.packAddedTtcHint', { price: formatPrice(ttc, price.currency) })
+        ? t('taxBasis.invoices.packAddedTtcHint', {
+            price: formatPrice(line.ht, price.currency),
+            rate: formatRate(form.tvaRate, lang),
+            ttc: formatPrice(line.ttc, price.currency),
+          })
         : t('packPicker.packAddedHint', {
-            price: formatPrice(ht, price.currency),
-            rate: form.tvaRate,
+            price: formatPrice(line.ht, price.currency),
+            rate: formatRate(form.tvaRate, lang),
           }),
     });
   };
@@ -406,16 +410,17 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice | null }) {
     order.patientName ? `${head} · ${order.patientName}` : head;
 
   /**
-   * Bill the order's quote: the line takes what is still to invoice (quote
-   * TTC minus what the order's other invoices already carry for the
-   * quote), with a warning when part or all of it was invoiced before.
-   * The treatment-fee facture also points at the order but is not part of
-   * the quote, so it is never subtracted here.
+   * Bill the order's quote: the line takes what is still to invoice, at
+   * the quote's rate (invoice-line-builders quoteLine: its TTC left in TTC
+   * mode, its HT left in HT mode, a legacy TTC quote refused in HT mode),
+   * with a warning when part or all of it was invoiced before.
    */
   const addOrderLine = (order: DoctorOrder) => {
-    const total = n(order.quotation?.totalTtc);
-    const invoiced = n(order.quoteInvoicedTotal);
-    const remaining = Math.max(0, round3(total - invoiced));
+    const line = quoteLine(order, form.pricesIncludeTax);
+    if (!line.ok) {
+      toast.error(t(LINE_REFUSAL_KEY[line.reason]));
+      return;
+    }
     linkOrder(order);
     appendLine({
       description: orderLabel(
@@ -425,11 +430,16 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice | null }) {
           : order.orderCode,
       ),
       quantity: 1,
-      unitPrice: unitFromGross(remaining),
+      unitPrice: line.unitPrice,
+      tvaRate: line.tvaRate,
     });
-    if (invoiced > 0 && total > 0) {
-      const vars = { invoiced: money(invoiced), total: money(total), remaining: money(remaining) };
-      if (remaining <= 0) {
+    if (line.invoiced > 0 && line.total > 0) {
+      const vars = {
+        invoiced: money(line.invoiced),
+        total: money(line.total),
+        remaining: money(line.remaining),
+      };
+      if (line.remaining <= 0) {
         toast.warning(t('invoicesAdmin.orderFullyInvoiced'), {
           description: t('invoicesAdmin.orderFullyInvoicedBody', vars),
         });
@@ -441,22 +451,28 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice | null }) {
       return;
     }
     toast.success(t('invoiceDesk.lineAdded'), {
-      description: form.pricesIncludeTax
-        ? t('invoicesAdmin.orderLineTtcHint')
-        : t('invoiceDesk.orderLineHint', { rate: form.tvaRate }),
+      description:
+        line.basis === 'ttc'
+          ? t('invoicesAdmin.orderLineTtcHint')
+          : t('invoiceDesk.orderLineHint', {
+              rate: formatRate(line.tvaRate ?? form.tvaRate, lang),
+            }),
     });
   };
 
   /**
-   * Bill the order's treatment fee (+ CBCT): the fee due, retenue
-   * included. A paid fee usually has its automatic facture already: the
-   * line then takes only what that facture leaves (0 for a whole fee),
-   * with a warning, so the fee is not invoiced twice by mistake.
+   * Bill the order's treatment fee (+ CBCT): the fee due, TTC (TTC mode
+   * only), at the fee's TVA snapshot. A paid fee usually has its automatic
+   * facture already: the line then takes only what that facture leaves (0
+   * for a whole fee), with a warning, so the fee is not invoiced twice by
+   * mistake.
    */
   const addFeeLine = (order: DoctorOrder) => {
-    const fee = n(order.treatmentFeeDue);
-    const invoiced = n(order.feeInvoicedTotal);
-    const remaining = Math.max(0, round3(fee - invoiced));
+    const line = feeLine(order, form.pricesIncludeTax);
+    if (!line.ok) {
+      toast.error(t(LINE_REFUSAL_KEY[line.reason]));
+      return;
+    }
     linkOrder(order);
     appendLine({
       description: orderLabel(
@@ -464,22 +480,21 @@ export function InvoiceForm({ invoice }: { invoice?: Invoice | null }) {
         translate('invoicesAdmin.feeLine', form.language, { code: order.orderCode }),
       ),
       quantity: 1,
-      unitPrice: unitFromGross(remaining),
+      unitPrice: line.unitPrice,
+      tvaRate: line.tvaRate,
     });
-    if (invoiced > 0) {
+    if (line.invoiced > 0) {
       toast.warning(t('invoicesAdmin.feeAlreadyInvoiced'), {
         description: t('invoicesAdmin.feeAlreadyInvoicedBody', {
-          invoiced: money(invoiced),
-          total: money(fee),
-          remaining: money(remaining),
+          invoiced: money(line.invoiced),
+          total: money(line.total),
+          remaining: money(line.remaining),
         }),
       });
       return;
     }
     toast.success(t('invoiceDesk.lineAdded'), {
-      description: form.pricesIncludeTax
-        ? t('invoicesAdmin.feeLineTtcHint')
-        : t('invoiceDesk.orderLineHint', { rate: form.tvaRate }),
+      description: t('invoicesAdmin.feeLineTtcHint'),
     });
   };
 

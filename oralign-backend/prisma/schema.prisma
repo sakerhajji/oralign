@@ -607,6 +607,7 @@ model User {
   reviewedCommunitySubmissions CommunitySubmission[] @relation("CommunitySubmissionReviewedBy")
   createdSupplementalRequests  SupplementalOrderRequest[] @relation("SupplementalRequestCreatedBy")
   reviewedSupplementalRequests SupplementalOrderRequest[] @relation("SupplementalRequestReviewedBy")
+  chargedSupplementalRequests  SupplementalOrderRequest[] @relation("SupplementalRequestChargeSetBy")
 
   // Manual/admin invoicing. All three are SetNull on the Invoice side:
   // a financial document outlives the account that issued or was billed.
@@ -822,6 +823,16 @@ model DentalOrder {
   // Retenue threshold in force when the fee was charged (snapshot; null =
   // charged before the threshold existed).
   treatmentFeeWithholdingThreshold Decimal?               @db.Decimal(12, 3)
+  // TVA snapshot of the fee (initial order) or of the supplemental charge
+  // (child), written with the fee columns by every LIVE settlement or
+  // declaration since prices became HT. null = priced while prices were TTC
+  // (legacy: stored amounts and cbctFeeAmount are TTC) or nothing declared.
+  // A kept declaration keeps its snapshot as is. All three are null or the
+  // rate and HT are set together: SQL-only CHECK
+  // "DentalOrder_fee_snapshot_check" (migration 20261207000001_ht_remainder).
+  treatmentFeeTvaRate           Decimal?                  @db.Decimal(6, 3)
+  treatmentFeeHt                Decimal?                  @db.Decimal(12, 3) // fee HT (0 when only CBCT), or the supplemental charge HT
+  treatmentFeeCbctHt            Decimal?                  @db.Decimal(12, 3) // null when no CBCT
 
   // Sequential treatment-fee receipt number (TF-000001) — a SEPARATE
   // sequence from the installment FAC- invoices. Allocated lazily on
@@ -985,6 +996,17 @@ model SupplementalOrderRequest {
   // Rank of an included correction within the pack allowance, assigned at
   // approval under the parent row lock.
   correctionNumber             Int?
+  // HT price an admin set at approval (chargeable only, > 0); TVA added at
+  // payment and snapshotted on the child order (treatmentFeeTvaRate/Ht).
+  // SQL-only CHECK "SupplementalOrderRequest_charge_check" (migration
+  // 20261207000001_ht_remainder): null, or chargeable with an amount > 0.
+  // The setter is an actor reference (SetNull + name snapshot).
+  chargeHt                     Decimal?                         @db.Decimal(12, 3)
+  chargeNote                   String?
+  chargeSetAt                  DateTime?
+  chargeSetById                String?
+  chargeSetBy                  User?                            @relation("SupplementalRequestChargeSetBy", fields: [chargeSetById], references: [id], onDelete: SetNull)
+  chargeSetByName              String?
 
   // ── additional_aligners (questions Q1..Q13 of the form) ────────────
   reason                       SupplementalRequestReason?
@@ -1982,6 +2004,10 @@ model CompanyBillingSettings {
   refinementSingleArchFee  Decimal      @default(0) @db.Decimal(12, 3)
   replacementAlignerFee    Decimal      @default(0) @db.Decimal(12, 3)
   retainersFee             Decimal      @default(0) @db.Decimal(12, 3)
+  // Transfer template, per tray and per arch (grille 2026, HT; TVA added at
+  // payment). Prefills the amount an admin sets on a paid transfer-template
+  // request; 0 hides the line and the prefill.
+  transferTemplateFee      Decimal      @default(0) @db.Decimal(12, 3)
 
   // Master switch of the quarterly loyalty program. Off = no discount
   // is ever applied at pack-attach time; history stays intact.
@@ -2038,6 +2064,19 @@ model BillingSettingsAuditLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// One row per one-off data job run by the application after a release
+// (not by a migration: it needs locks, the services' rules or bells). The
+// INSERT ... ON CONFLICT DO NOTHING RETURNING on `key` elects the single
+// instance that does the once-only part; startedAt anchors the job's
+// window, finishedAt ends it, report keeps what it left behind. First key:
+// 'ht_switch_followup_2026_12' (quotations/services/ht-switch-followup).
+model DataMigrationRun {
+  key        String    @id
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  report     Json?
 }
 
 // ─────────────────────────────────────────
@@ -2529,6 +2568,13 @@ model Payment {
   // Retenue threshold in force when the charge was computed (snapshot;
   // null = created before the threshold existed).
   withholdingThreshold Decimal?       @db.Decimal(12, 3)
+  // treatment_fee card attempts only: the TVA snapshot of the charge, copied
+  // onto the order at settlement (nulls included). null on installments and
+  // on attempts opened while prices were TTC. SQL-only CHECK
+  // "Payment_fee_snapshot_check" (migration 20261207000001_ht_remainder).
+  tvaRate              Decimal?       @db.Decimal(6, 3)
+  chargeHt             Decimal?       @db.Decimal(12, 3)
+  cbctHt               Decimal?       @db.Decimal(12, 3)
 
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
@@ -2613,6 +2659,9 @@ enum NotificationType {
   // ── Admin-facing (lab production) ────────────────────────────
   production_act_declared         // a technician declared a production act (one row per declaration and admin)
   production_act_cancelled        // a technician cancelled rows of one of her declarations
+  // ── Doctor-facing (HT pricing, 2026-12) ──────────────────────
+  quotation_repriced              // switch to HT: a sent/approved quote's total changed (doctor)
+  supplemental_charge_set         // an admin set or changed a paid supplemental request's amount (doctor)
   // ── Generic ──────────────────────────────────────────────────
   system_message
 }

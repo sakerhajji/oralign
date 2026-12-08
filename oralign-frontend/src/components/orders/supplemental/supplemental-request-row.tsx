@@ -9,6 +9,7 @@ import { buildSupplementalWizardHref } from '@/lib/orders/order-navigation';
 import { SupplementalReviewStatus, type SupplementalKind, type SupplementalOrderView } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { formatBusinessDay } from '@/lib/utils/business-day';
+import { ChargeBadge } from './charge-badge';
 import { isCoverageEstimate, KIND_ICON } from './supplemental-constants';
 import { CoverageBadge, ReviewStatusBadge } from './status-badges';
 
@@ -52,6 +53,11 @@ export function SupplementalRequestRow({
             <CoverageBadge
               status={view.request.coverageStatus}
               estimate={isCoverageEstimate(view.request.reviewStatus)}
+            />
+            {/* A paid request still to pay (or to price, for an admin). */}
+            <ChargeBadge
+              status={view.request.charge?.status}
+              adminView={!!view.permissions.canSetCharge}
             />
           </div>
         </div>

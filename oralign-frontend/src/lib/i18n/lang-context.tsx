@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { DEFAULT_LANG, translate, type Lang } from './dict';
+import { keepPercentWithNumber } from './typography';
 import { useLang } from './use-lang';
 
 /**
@@ -59,9 +60,11 @@ export function LangProvider({ children }: { children: ReactNode }) {
 
   // `t` keeps a stable identity per (lang) change so call sites can
   // depend on it in `useMemo`/`useEffect` deps lists without churn.
+  // Every string goes through the typography rules (« 19 % » never
+  // wraps between the number and its sign; dict.ts included).
   const t = useCallback(
     (path: string, vars?: Record<string, string | number>) =>
-      translate(path, effectiveLang, vars),
+      keepPercentWithNumber(translate(path, effectiveLang, vars)),
     [effectiveLang],
   );
 

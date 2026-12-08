@@ -7,6 +7,7 @@ import type {
   AvailablePack,
   DashboardRange,
   DoctorDashboardKpis,
+  OrderType,
 } from '@/lib/types';
 
 /** Lightweight attention counts for the admin sidebar badges. */
@@ -82,20 +83,32 @@ export const adminDashboardService = {
 };
 
 /**
+ * Where the money of a popup row comes from (backend
+ * `DoctorMoneyRowSource`): the order's approved quote, or the charge of a
+ * paid supplemental request, paid on the fee rails (no quote).
+ */
+export type DoctorMoneyRowSource = 'quote' | 'supplemental_charge';
+
+/**
  * Per-order breakdown of the doctor's outstanding balance. Powers the
  * KPI popup on the doctor dashboard. Shape is dictated by
- * `DoctorDashboardService.listOutstandingOrders` on the backend.
+ * `DoctorDashboardService.listOutstandingOrders` on the backend
+ * (`DoctorMoneyRow`).
  */
 export interface DoctorOutstandingOrder {
   orderId: string;
   orderCode: string;
+  /** initial, or the kind of a supplemental child. */
+  orderType?: OrderType;
+  /** Absent from an older backend: a quote row. */
+  source?: DoctorMoneyRowSource;
   patientName: string | null;
   packName: string | null;
   totalPrice: number;
   paidAmount: number;
   remaining: number;
   currency: string;
-  paymentStatus: 'pending' | 'partially_paid';
+  paymentStatus: 'pending' | 'partially_paid' | 'paid';
   updatedAt: string;
 }
 

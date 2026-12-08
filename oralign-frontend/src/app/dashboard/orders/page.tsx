@@ -82,6 +82,7 @@ import {
 } from '@/components/ui/table';
 import { OrderStatusBadge } from '@/components/orders/order-status-badge';
 import { TreatmentFeeBadge } from '@/components/orders/treatment-fee-badge';
+import { ChargeBadge } from '@/components/orders/supplemental/charge-badge';
 import { OrderKindBadge } from '@/components/dashboard/order-kind-badge';
 import { WelcomeGiftBanner } from '@/components/welcome-gift/welcome-gift-banner';
 import { useAuth } from '@/lib/providers/auth-provider';
@@ -552,7 +553,7 @@ export default function OrdersPage() {
             <div
               className="flex h-10 min-w-0 w-full items-center gap-1 overflow-x-auto rounded-lg border bg-background p-1 scrollbar-none"
               role="tablist"
-              aria-label={t('ordersPage.statusTabsAria')}
+              aria-label={t('dashboard.orders.statusTabsAria')}
             >
               {STATUS_TABS.map((tab) => {
                 const active = statusTab === tab.key;
@@ -1096,9 +1097,15 @@ export default function OrdersPage() {
                           isAdmin={isAdmin}
                           showEmpty
                         />
-                        {/* The treatment fee belongs to the case: a child
-                            is priced by its own quote, or is free. */}
-                        {isSupplementalOrder(order) ? null : (
+                        {/* The treatment fee belongs to the case; a paid
+                            child shows its own charge (to pay, or to price
+                            for an admin). */}
+                        {isSupplementalOrder(order) ? (
+                          <ChargeBadge
+                            status={order.supplementalCharge?.status}
+                            adminView={isAdmin}
+                          />
+                        ) : (
                           <TreatmentFeeBadge order={order} />
                         )}
                       </div>
@@ -1612,7 +1619,11 @@ function OrderMobileCard({
           <OrderStatusBadge status={order.status} />
           <OrderKindBadge order={order} />
           <OrderReviewBadge order={order} isDoctor={!isAdmin} isAdmin={isAdmin} />
-          {isSupplementalOrder(order) ? null : <TreatmentFeeBadge order={order} />}
+          {isSupplementalOrder(order) ? (
+            <ChargeBadge status={order.supplementalCharge?.status} adminView={isAdmin} />
+          ) : (
+            <TreatmentFeeBadge order={order} />
+          )}
         </div>
         <div className="grid grid-cols-2 gap-2">
           <MobileMeta

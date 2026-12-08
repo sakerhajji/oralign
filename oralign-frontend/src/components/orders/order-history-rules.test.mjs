@@ -10,6 +10,7 @@ import {
   NOTE_REASON_ACTIONS,
   actionKeyOf,
   amountOf,
+  chargeSetSummary,
   displaySource,
   distinctCash,
   textOf,
@@ -86,6 +87,81 @@ describe('actionKeyOf', () => {
     );
     // Only the confirmations carry it.
     assert.equal(actionKeyOf(entry('payment_rejected', 'payment', meta)), 'payment_rejected');
+  });
+
+  it('reads a quote re-priced when prices became HT as the switch', () => {
+    const meta = { quotationId: 'q1', quotationNumber: 'DEV-2026-0012', kind: 'ht_switch', tvaRate: 19 };
+    assert.equal(
+      actionKeyOf(entry('quotation_updated', 'order', meta)),
+      'quotation_updated_ht_switch',
+    );
+    // The sweep's rows carry a source too: still the switch.
+    assert.equal(
+      actionKeyOf(entry('quotation_updated', 'order', { ...meta, source: 'sweep' })),
+      'quotation_updated_ht_switch',
+    );
+    // Any other quote update keeps its key.
+    assert.equal(actionKeyOf(entry('quotation_updated', 'quotation', null)), 'quotation_updated');
+    assert.equal(
+      actionKeyOf(entry('quotation_updated', 'order', { kind: 'manual' })),
+      'quotation_updated',
+    );
+    // The kind alone means nothing on another action.
+    assert.equal(actionKeyOf(entry('quotation_sent', 'order', meta)), 'quotation_sent');
+  });
+
+  it('reads a status moved by a supplemental charge paid as such', () => {
+    assert.equal(
+      actionKeyOf(entry('status_changed', 'order', { reason: 'supplemental_charge_paid' })),
+      'status_changed_charge_paid',
+    );
+    assert.equal(actionKeyOf(entry('status_changed', 'order', null)), 'status_changed');
+    assert.equal(
+      actionKeyOf(entry('status_changed', 'order', { reason: 'admin' })),
+      'status_changed',
+    );
+  });
+
+  it('passes a supplemental charge set through', () => {
+    const meta = { chargeHt: 300, previousChargeHt: null, chargeNote: null, tvaRate: 19, chargeTtc: 357 };
+    assert.equal(
+      actionKeyOf(entry('supplemental_charge_set', 'order', meta)),
+      'supplemental_charge_set',
+    );
+  });
+});
+
+describe('chargeSetSummary', () => {
+  const set = (metadata) => entry('supplemental_charge_set', 'order', metadata);
+
+  it('says the amount set the first time', () => {
+    assert.deepEqual(
+      chargeSetSummary(set({ chargeHt: 300, previousChargeHt: null, tvaRate: 19, chargeTtc: 357 })),
+      { key: 'taxBasis.history.chargeSet', ht: 300 },
+    );
+    assert.deepEqual(chargeSetSummary(set({ chargeHt: '300.000' })), {
+      key: 'taxBasis.history.chargeSet',
+      ht: 300,
+    });
+  });
+
+  it('says the amount it replaced on a change', () => {
+    assert.deepEqual(chargeSetSummary(set({ chargeHt: 250, previousChargeHt: '300.000' })), {
+      key: 'taxBasis.history.chargeChanged',
+      ht: 250,
+      before: 300,
+    });
+    // The same amount again reads as set, not as a change.
+    assert.deepEqual(chargeSetSummary(set({ chargeHt: 300, previousChargeHt: 300 })), {
+      key: 'taxBasis.history.chargeSet',
+      ht: 300,
+    });
+  });
+
+  it('says nothing without an amount, or on another action', () => {
+    assert.equal(chargeSetSummary(set(null)), null);
+    assert.equal(chargeSetSummary(set({ chargeNote: 'x' })), null);
+    assert.equal(chargeSetSummary(entry('status_changed', 'order', { chargeHt: 300 })), null);
   });
 });
 

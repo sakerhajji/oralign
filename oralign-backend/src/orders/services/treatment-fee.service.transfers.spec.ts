@@ -111,7 +111,23 @@ function setup(
   };
   const audits: Array<Record<string, unknown>> = [];
   const steps: string[] = [];
+  /** The company settings: fee HT, TVA, retenue, stamp (live pricing). */
+  const settingsRow = {
+    // HT, like the CBCT snapshot: each gets this TVA on top.
+    defaultTreatmentFee: d('300.000'),
+    defaultTvaRate: 19,
+    withholdingRate: d('1'),
+    stampDuty: d('1'),
+    withholdingEnabled: true,
+    withholdingThreshold: d('0'),
+    bankDetails: { rib: '123', bankName: 'Bank' },
+  };
+  const companyBillingSettings = {
+    findFirst: jest.fn(() => Promise.resolve({ ...settingsRow })),
+  };
   const tx = {
+    // The live charge is priced under the lock, through the transaction.
+    companyBillingSettings,
     $queryRaw: jest.fn((strings: TemplateStringsArray) => {
       steps.push(`lock:${strings.join('?').match(/"(\w+)"/)?.[1] ?? '?'}`);
       return Promise.resolve([]);
@@ -167,18 +183,7 @@ function setup(
   };
   const prisma = {
     user: tx.user,
-    companyBillingSettings: {
-      findFirst: jest.fn().mockResolvedValue({
-        // HT, like the CBCT snapshot: each gets this TVA on top.
-        defaultTreatmentFee: d('300.000'),
-        defaultTvaRate: 19,
-        withholdingRate: d('1'),
-        stampDuty: d('1'),
-        withholdingEnabled: true,
-        withholdingThreshold: d('0'),
-        bankDetails: { rib: '123', bankName: 'Bank' },
-      }),
-    },
+    companyBillingSettings,
     dentalOrder: {
       findFirst: jest.fn(({ where }: { where: Record<string, unknown> }) => {
         if ('treatmentFeeDeclarationKey' in where) {
@@ -211,7 +216,7 @@ function setup(
     events as unknown as EventEmitter2,
     audit as unknown as OrderAuditService,
   );
-  return { service, order, audits, steps, events, tx, prisma };
+  return { service, order, audits, steps, events, tx, prisma, settingsRow };
 }
 
 async function rejection(promise: Promise<unknown>): Promise<AppException> {
@@ -497,6 +502,123 @@ describe('TreatmentFeeService.uploadTreatmentFeeProof (the doctor declares)', ()
       doctorId: 'u-doc',
       actorId: 'u-doc',
       replacedBySubjectKey: subjectOf(declaredAt),
+    });
+  });
+
+  // ── Amounts: kept on a replacement (D3), expectedCash (D4) ──────
+
+  it('a new declaration is priced live under the lock: amounts + TVA snapshot, expectedCash matching', async () => {
+    const { service, order, audits } = setup();
+    await service.uploadTreatmentFeeProof(
+      'o-1',
+      receipt,
+      doctor,
+      false,
+      undefined,
+      417.5,
+    );
+    expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
+      '417.500',
+    );
+    expect((order.treatmentFeeTvaRate as Prisma.Decimal).toFixed(3)).toBe(
+      '19.000',
+    );
+    expect((order.treatmentFeeHt as Prisma.Decimal).toFixed(3)).toBe('300.000');
+    expect((order.treatmentFeeCbctHt as Prisma.Decimal).toFixed(3)).toBe(
+      '50.000',
+    );
+    expect(audits[0].metadata).toMatchObject({ tvaRate: 19, ht: 300 });
+    expect(audits[0].metadata).not.toHaveProperty('keptDeclaredAmounts');
+  });
+
+  it('expectedCash not the cash about to be declared: 409 PAYMENT_CHARGE_CHANGED, nothing written, the file unlinked', async () => {
+    const { service, order, audits, events, settingsRow } = setup();
+    // The company raised the TVA since the doctor's page was loaded.
+    settingsRow.defaultTvaRate = 20;
+    const error = await rejection(
+      service.uploadTreatmentFeeProof(
+        'o-1',
+        receipt,
+        doctor,
+        false,
+        undefined,
+        417.5,
+      ),
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(order.treatmentFeePaymentStatus).toBeNull();
+    expect(order.treatmentFeeAmount).toBeNull();
+    expect(audits).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
+    expect(removed).toHaveBeenCalledWith(NEW_PROOF);
+  });
+
+  it('expectedCash omitted: no check, priced at the current settings', async () => {
+    const { service, order, settingsRow } = setup();
+    settingsRow.defaultTvaRate = 20;
+    await service.uploadTreatmentFeeProof('o-1', receipt, doctor);
+    // (300 + 50) x 1.2 = 420 + 1 stamp.
+    expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
+      '421.000',
+    );
+    expect((order.treatmentFeeTvaRate as Prisma.Decimal).toFixed(3)).toBe(
+      '20.000',
+    );
+  });
+
+  it('a replacement keeps the awaiting amounts and snapshot after a price change; retenue and expectedCash ignored', async () => {
+    const { service, order, audits, settingsRow } = setup(
+      awaitingFee({
+        treatmentFeeTvaRate: d('19.000'),
+        treatmentFeeHt: d('300.000'),
+        treatmentFeeCbctHt: d('50.000'),
+        treatmentFeeAmount: d('417.500'),
+      }),
+    );
+    settingsRow.defaultTvaRate = 20;
+    await service.uploadTreatmentFeeProof(
+      'o-1',
+      receipt,
+      doctor,
+      true,
+      undefined,
+      1,
+    );
+    expect(order.treatmentFeeProofPath).toBe(NEW_PROOF);
+    expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
+      '417.500',
+    );
+    expect((order.treatmentFeeTvaRate as Prisma.Decimal).toFixed(3)).toBe(
+      '19.000',
+    );
+    expect(order.treatmentFeeWithholdingAmount).toBeNull();
+    expect(audits[0]).toMatchObject({
+      action: ORDER_AUDIT_ACTION.TREATMENT_FEE_PROOF_REPLACED,
+      metadata: { keptDeclaredAmounts: true },
+    });
+  });
+
+  it('an admin declaration without receipt over one awaiting keeps its amounts too', async () => {
+    const { service, order, audits, settingsRow } = setup(awaitingFee());
+    settingsRow.defaultTvaRate = 20;
+    await service.payTreatmentFee(
+      'o-1',
+      PaymentMethod.bank_transfer,
+      admin,
+      false,
+      NOTE,
+      1,
+    );
+    expect(order.treatmentFeeProofPath).toBeNull();
+    // The legacy 351 declared, not a live re-price.
+    expect((order.treatmentFeeAmount as Prisma.Decimal).toFixed(3)).toBe(
+      '351.000',
+    );
+    expect(order.treatmentFeeTvaRate ?? null).toBeNull();
+    expect(audits[0]).toMatchObject({
+      action: ORDER_AUDIT_ACTION.TREATMENT_FEE_DECLARED,
+      metadata: { keptDeclaredAmounts: true, overrideNote: NOTE },
     });
   });
 

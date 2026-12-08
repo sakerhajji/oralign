@@ -2,8 +2,13 @@ import type { OrderStatus, OrderType } from '@prisma/client';
 import { ConflictException } from '../../common/exceptions/app.exception';
 import { openChildrenOf } from '../order-kind';
 import { isClosedOrderStatus, isReopening } from '../order-status-groups';
+import {
+  hasCardFeeInFlight,
+  lockFee,
+} from '../services/treatment-fee-transfer';
 import { reviewStatePatch, type ReviewStatePatch } from './review-state';
 import { SUPPLEMENTAL_ERROR } from './supplemental.constants';
+import { chargeLockedError, chargeMoneyHeld } from './supplemental-permissions';
 import {
   isAllowanceExhausted,
   reclaimedCorrectionNumber,
@@ -29,10 +34,17 @@ import {
  *   • the pack allowance: a child approved as included whose cancellation
  *     gave its correction back does not take it again once the pack is
  *     used up (409 SUPPLEMENTAL_ALLOWANCE_EXHAUSTED); when it may, it keeps
- *     its number unless a live correction took it meanwhile.
+ *     its number unless a live correction took it meanwhile;
+ *   • a frozen charge (I3): a child whose charge is paid, awaiting the
+ *     admin or being paid by card is not sent back to draft, submitted or
+ *     rejected, which would clear or re-decide its price (409
+ *     SUPPLEMENTAL_CHARGE_LOCKED). Fabrication, cancellation and the other
+ *     moves stay open: an admin may still move an unpaid chargeable child
+ *     to fabrication (the urgent path, journaled).
  *
- * Both are decided on the case's other requests, so they are read under
- * the case row lock, the lock creation and review take too.
+ * The first two are decided on the case's other requests, so they are read
+ * under the case row lock, the lock creation and review take too; the
+ * charge is read under the child row lock (lockFee), taken after it.
  */
 
 /** What the override reads about the child it moves. */
@@ -59,7 +71,8 @@ const proceed = (requestPatch: ChildRequestPatch | null): ChildOverride => ({
  * Decide an override of `child` to `to`. The case is locked whenever the
  * child leaves a closed status: that is the only way to reopen it or to
  * put a given-back correction back into use (an abandoned status is a
- * closed one).
+ * closed one). The child row is locked next (parent before child), with
+ * its fee columns read under it.
  */
 export async function planChildOverride(
   tx: SupplementalTx,
@@ -69,6 +82,13 @@ export async function planChildOverride(
 ): Promise<ChildOverride> {
   if (isClosedOrderStatus(child.status)) {
     await lockOrder(tx, child.parentOrderId);
+  }
+  const fee = await lockFee(tx, child.id);
+  if (
+    resetsReview(to) &&
+    (chargeMoneyHeld(fee) || (await hasCardFeeInFlight(tx, child.id)))
+  ) {
+    return { conflict: chargeLockedError() };
   }
   if (isReopening(child.status, to) && (await hasOpenSibling(tx, child))) {
     return {
@@ -86,6 +106,11 @@ export async function planChildOverride(
   // The review state is kept as is (approved, included): only the
   // allowance and the number are at stake.
   return reclaimCorrection(tx, child, claim);
+}
+
+/** The targets that rewrite the review state (draft, submitted, rejected). */
+function resetsReview(to: OrderStatus): boolean {
+  return reviewStatePatch(to, { submittedAt: null }) !== null;
 }
 
 async function hasOpenSibling(

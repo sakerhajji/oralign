@@ -28,6 +28,8 @@ import {
 } from 'class-validator';
 import { rawBoolean } from '../../common/dto/query-transforms';
 import type { DoctorSummary } from '../../common/doctor/doctor-identity';
+import { ExpectedCashDto } from '../../payments/dto/payment.dto';
+import type { ChargeStatus } from '../supplemental/supplemental-charge.rules';
 
 const normalizeOptionalString = (value: unknown) => {
   if (typeof value !== 'string') return value;
@@ -348,7 +350,7 @@ export class PayTreatmentFeeDto {
  * Text fields of POST /orders/:id/treatment-fee/proof (multipart; the
  * `proof` file rides beside them). The amount is never one of them.
  */
-export class TreatmentFeeProofDto {
+export class TreatmentFeeProofDto extends ExpectedCashDto {
   // Multipart: read raw so the string "false" stays false.
   @ApiProperty({
     required: false,
@@ -720,6 +722,34 @@ export type OrderDoctorDto = Pick<DoctorSummary, 'id' | 'fullName' | 'email'> &
     clinicName?: string;
   };
 
+/** The statuses of a supplemental child's charge (C3). */
+export const CHARGE_STATUSES: readonly ChargeStatus[] = [
+  'needs_amount',
+  'quoted',
+  'payable',
+  'refused',
+  'awaiting',
+  'paid',
+];
+
+/** A supplemental child's charge on the order DTO (C3). */
+export class OrderSupplementalChargeDto {
+  @ApiProperty({
+    enum: CHARGE_STATUSES,
+    description:
+      'needs_amount (no price yet), quoted (paid through its quote), payable, refused (the last transfer was refused), awaiting (a transfer awaits the admin), paid.',
+  })
+  status!: ChargeStatus;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 120,
+    description: 'The HT price the admin set; null while it is not set.',
+  })
+  ht!: number | null;
+}
+
 export class OrderResponseDto {
   @ApiProperty()
   id!: string;
@@ -884,6 +914,58 @@ export class OrderResponseDto {
       'Welcome gift (once per doctor): the treatment fee and CBCT supplement waived on this order. Null when not applied.',
   })
   welcomeGift?: OrderWelcomeGiftDto | null;
+
+  // ── TVA snapshot of the fee (C3, D14) ──────────────────────────────────────
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: Number,
+    example: 19,
+    description:
+      'TVA rate (%) the paid or declared fee was priced at; null on a legacy fee (priced TTC) or when nothing was paid or declared.',
+  })
+  treatmentFeeTvaRate?: number | null;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: Number,
+    example: 300,
+    description:
+      'HT of the fee line (a child: its charge) in the snapshot; 0 when the fee line was omitted (a CBCT-only charge); null without a snapshot.',
+  })
+  treatmentFeeHt?: number | null;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: Number,
+    example: 50,
+    description:
+      'HT of the CBCT line in the snapshot; null when there is no CBCT or no snapshot.',
+  })
+  treatmentFeeCbctHt?: number | null;
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    enum: ['ht', 'ttc'],
+    description:
+      "How the stored fee amounts read: 'ht' (snapshot set, TVA added on top), 'ttc' (legacy), null when nothing was paid or declared.",
+  })
+  feeBasis?: 'ht' | 'ttc' | null;
+  @ApiProperty({
+    required: false,
+    enum: ['ht', 'ttc'],
+    description:
+      "How cbctFeeAmount reads: 'ttc' on a legacy settlement or a gift that waived it as stored, else 'ht'.",
+  })
+  cbctBasis?: 'ht' | 'ttc';
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: OrderSupplementalChargeDto,
+    description:
+      'The charge of a supplemental child; null on an initial order, on a child that carries no charge and on an abandoned unpaid child.',
+  })
+  supplementalCharge?: OrderSupplementalChargeDto | null;
 
   // ── Notification badges shown in the orders list ───────────────────────────
   // Computed server-side so the table doesn't have to issue per-row calls to

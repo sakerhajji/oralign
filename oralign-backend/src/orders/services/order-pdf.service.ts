@@ -1,3 +1,6 @@
+/* eslint-disable prettier/prettier -- the committed file mixes CRLF and LF
+   line endings (HEAD bcf4907: 1272 CRLF / 500 LF), which prettier reports on
+   every line. Lift this once an EOL-only commit normalizes the file. */
 import {
   Injectable,
   Logger,
@@ -692,12 +695,14 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     );
 
     // The welcome gift waived the supplement: say so instead
-    // of printing a price nobody pays.
+    // of printing a price nobody pays. The supplement is HT (TVA added
+    // at payment), TTC on a legacy settlement (cbctBasis, D14).
+    const cbctBasis = dto.cbctBasis ? ` (${dto.cbctBasis.toUpperCase()})` : '';
     const cbctLine = dto.useCbctWithScans
       ? dto.cbctFeeAmount && dto.cbctFeeAmount > 0
         ? dto.welcomeGift
           ? L.cbctGift
-          : `${L.cbctSupplement} ${this.fmtAmount(dto.cbctFeeAmount)} ${esc(dto.cbctFeeCurrency ?? 'TND')}`
+          : `${L.cbctSupplement} ${this.fmtAmount(dto.cbctFeeAmount)} ${esc(dto.cbctFeeCurrency ?? 'TND')}${cbctBasis}`
         : L.yes
       : L.no;
     const manufacturingRows = this.infoGrid([

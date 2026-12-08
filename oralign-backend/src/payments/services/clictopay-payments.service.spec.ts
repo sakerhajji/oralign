@@ -36,6 +36,10 @@ const payment = (overrides: Record<string, unknown> = {}) =>
     withholdingRate: null,
     withholdingAmount: new Prisma.Decimal('0'),
     stampAmount: new Prisma.Decimal('0'),
+    // No TVA snapshot (an installment, or a fee attempt priced TTC).
+    tvaRate: null,
+    chargeHt: null,
+    cbctHt: null,
     currency: 'TND',
     purpose: PaymentPurpose.installment,
     provider: PaymentProvider.clictopay,
@@ -67,9 +71,11 @@ const makePrisma = () => ({
       .mockResolvedValue({ amount: new Prisma.Decimal('10.000') }),
   },
   dentalOrder: {
-    findUnique: jest
-      .fn()
-      .mockResolvedValue({ doctorId: 'doctor-1', cbctFeeAmount: null }),
+    findUnique: jest.fn().mockResolvedValue({
+      doctorId: 'doctor-1',
+      orderType: OrderType.initial,
+      cbctFeeAmount: null,
+    }),
   },
   companyBillingSettings: {
     findFirst: jest.fn().mockResolvedValue({
@@ -1378,6 +1384,7 @@ describe('ClicToPayPaymentsService', () => {
     prisma.payment.findUnique.mockResolvedValue(null);
     prisma.payment.findFirst.mockResolvedValue(live);
     prisma.dentalOrder.findUnique.mockResolvedValue({
+      orderType: OrderType.initial,
       cbctFeeAmount: new Prisma.Decimal('50.000'),
     });
     // The retenue was switched off after the attempt was opened.
@@ -1418,6 +1425,7 @@ describe('ClicToPayPaymentsService', () => {
     prisma.payment.findUnique.mockResolvedValue(null);
     prisma.payment.findFirst.mockResolvedValue(live);
     prisma.dentalOrder.findUnique.mockResolvedValue({
+      orderType: OrderType.initial,
       cbctFeeAmount: new Prisma.Decimal('50.000'),
     });
     prisma.companyBillingSettings.findFirst.mockResolvedValue(FEE_SETTINGS);
@@ -1438,7 +1446,11 @@ describe('ClicToPayPaymentsService', () => {
     });
     expect(prisma.dentalOrder.findUnique).toHaveBeenCalledWith({
       where: { id: 'order-1' },
-      select: { cbctFeeAmount: true },
+      select: {
+        orderType: true,
+        cbctFeeAmount: true,
+        supplementalRequest: { select: { chargeHt: true } },
+      },
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(client.register).not.toHaveBeenCalled();
@@ -1458,6 +1470,7 @@ describe('ClicToPayPaymentsService', () => {
     prisma.payment.findUnique.mockResolvedValue(null);
     prisma.payment.findFirst.mockResolvedValue(live);
     prisma.dentalOrder.findUnique.mockResolvedValue({
+      orderType: OrderType.initial,
       cbctFeeAmount: new Prisma.Decimal('50.000'),
     });
     prisma.companyBillingSettings.findFirst.mockResolvedValue(FEE_SETTINGS);
@@ -1478,7 +1491,225 @@ describe('ClicToPayPaymentsService', () => {
       stampAmount: 1,
       grossAmount: 417.5,
       settledAmount: 416.5,
+      // C11: the kind of the order the attempt pays.
+      orderType: OrderType.initial,
     });
     expect(client.register).not.toHaveBeenCalled();
+  });
+
+  // ─── TVA snapshot and supplemental children (§D.1 task 13) ─────
+
+  /** A fresh fee attempt run through the transaction and registered. */
+  const registerFeeAttempt = (order: Record<string, unknown>) => {
+    const tx = runAttemptAgainst(order);
+    tx.companyBillingSettings.findFirst.mockResolvedValue(FEE_SETTINGS);
+    tx.payment.findFirst.mockResolvedValue(null);
+    tx.payment.count.mockResolvedValue(0);
+    tx.payment.create.mockImplementation(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve(
+          payment({ ...data, paymentUrl: null, providerOrderId: null }),
+        ),
+    );
+    client.register.mockResolvedValue({
+      orderId: 'p',
+      formUrl: 'https://pay.example/f',
+    });
+    prisma.payment.update.mockImplementation(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve(
+          payment({ ...firstArg<DataArg>(tx.payment.create).data, ...data }),
+        ),
+    );
+    return tx;
+  };
+
+  it('a fee attempt stores the TVA snapshot it is priced with (19 / 300 / 50)', async () => {
+    const tx = registerFeeAttempt({});
+
+    await createTreatmentFeeSession();
+
+    const data = firstArg<DataArg>(tx.payment.create).data;
+    expect((data.tvaRate as Prisma.Decimal).toFixed(3)).toBe('19.000');
+    expect((data.chargeHt as Prisma.Decimal).toFixed(3)).toBe('300.000');
+    expect((data.cbctHt as Prisma.Decimal).toFixed(3)).toBe('50.000');
+    // 357 + 59.5 + the 1.000 stamp.
+    expect((data.amount as Prisma.Decimal).toFixed(3)).toBe('417.500');
+  });
+
+  const CHILD = {
+    orderType: OrderType.replacement,
+    status: 'under_review',
+    cbctFeeAmount: null,
+    supplementalRequest: {
+      reviewStatus: 'approved',
+      coverageStatus: 'chargeable',
+      chargeHt: new Prisma.Decimal('120.000'),
+    },
+    quotation: null,
+  };
+
+  it('a supplemental child is charged on the fee rails: its HT price + TVA + stamp, its snapshot (CBCT null)', async () => {
+    const tx = registerFeeAttempt(CHILD);
+
+    await expect(createTreatmentFeeSession()).resolves.toMatchObject({
+      purpose: PaymentPurpose.treatment_fee,
+    });
+
+    const data = firstArg<DataArg>(tx.payment.create).data;
+    // 120 + 22.8 TVA = 142.8, + 1 stamp.
+    expect((data.amount as Prisma.Decimal).toFixed(3)).toBe('143.800');
+    expect((data.chargeHt as Prisma.Decimal).toFixed(3)).toBe('120.000');
+    expect(data.cbctHt).toBeNull();
+  });
+
+  it.each([
+    [
+      'without a price',
+      {
+        supplementalRequest: { ...CHILD.supplementalRequest, chargeHt: null },
+      },
+      'SUPPLEMENTAL_CHARGE_NOT_SET',
+    ],
+    [
+      'paid through its quote',
+      { quotation: { status: QuotationStatus.sent, deletedAt: null } },
+      'SUPPLEMENTAL_CHARGE_QUOTE_EXISTS',
+    ],
+    ['abandoned', { status: 'cancelled' }, 'SUPPLEMENTAL_CHARGE_NOT_ALLOWED'],
+  ])(
+    'refuses a card session for a child %s (409), under the lock',
+    async (_label, over, errorCode) => {
+      const tx = runAttemptAgainst({ ...CHILD, ...over });
+
+      await expect(createTreatmentFeeSession()).rejects.toMatchObject({
+        statusCode: 409,
+        errorCode,
+      });
+      expect(tx.payment.create).not.toHaveBeenCalled();
+      expect(client.register).not.toHaveBeenCalled();
+    },
+  );
+
+  it('settlement copies the attempt snapshot onto the order', async () => {
+    const tx = settleFeeAttempt(
+      payment({
+        purpose: PaymentPurpose.treatment_fee,
+        installmentId: null,
+        quotationId: null,
+        amount: new Prisma.Decimal('417.500'),
+        stampAmount: new Prisma.Decimal('1.000'),
+        tvaRate: new Prisma.Decimal('19.000'),
+        chargeHt: new Prisma.Decimal('300.000'),
+        cbctHt: new Prisma.Decimal('50.000'),
+      }),
+    );
+
+    await service.verify('payment-1', admin);
+
+    const data = firstArg<DataArg>(tx.dentalOrder.update).data;
+    expect((data.treatmentFeeTvaRate as Prisma.Decimal).toFixed(3)).toBe(
+      '19.000',
+    );
+    expect((data.treatmentFeeHt as Prisma.Decimal).toFixed(3)).toBe('300.000');
+    expect((data.treatmentFeeCbctHt as Prisma.Decimal).toFixed(3)).toBe(
+      '50.000',
+    );
+    // An initial case keeps its status: no status row.
+    expect(data.status).toBeUndefined();
+  });
+
+  it('an attempt priced before the switch (no snapshot) leaves the order snapshot null, nulls included', async () => {
+    const tx = settleFeeAttempt(
+      payment({
+        purpose: PaymentPurpose.treatment_fee,
+        installmentId: null,
+        quotationId: null,
+        amount: new Prisma.Decimal('351.000'),
+        stampAmount: new Prisma.Decimal('1.000'),
+      }),
+    );
+
+    await service.verify('payment-1', admin);
+
+    const data = firstArg<DataArg>(tx.dentalOrder.update).data;
+    expect(data).toHaveProperty('treatmentFeeTvaRate', null);
+    expect(data).toHaveProperty('treatmentFeeHt', null);
+    expect(data).toHaveProperty('treatmentFeeCbctHt', null);
+  });
+
+  it('a paid child moves on to fabrication, journaled without an actor, and the bell names the parent', async () => {
+    const tx = settleFeeAttempt(
+      payment({
+        purpose: PaymentPurpose.treatment_fee,
+        installmentId: null,
+        quotationId: null,
+        amount: new Prisma.Decimal('143.800'),
+        stampAmount: new Prisma.Decimal('1.000'),
+        tvaRate: new Prisma.Decimal('19.000'),
+        chargeHt: new Prisma.Decimal('120.000'),
+        cbctHt: null,
+      }),
+    );
+    const child = {
+      id: 'order-1',
+      orderCode: 'ORD-1-R1',
+      orderType: OrderType.replacement,
+      status: 'under_review',
+      parentOrderId: 'parent-1',
+      parentOrder: { orderCode: 'ORD-1' },
+      doctorId: 'doctor-1',
+      treatmentFeePaidAt: null,
+      doctor: { fullName: 'Dr Salma' },
+      patient: { fullName: 'Ines' },
+    };
+    tx.dentalOrder.findUnique.mockResolvedValue(child);
+    tx.dentalOrder.update.mockImplementation(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({ ...child, ...data }),
+    );
+    const audit = jest.fn().mockResolvedValue({ id: 'audit-1' });
+    Object.assign(tx, { orderAuditLog: { create: audit } });
+
+    await service.verify('payment-1', admin);
+
+    expect(firstArg<DataArg>(tx.dentalOrder.update).data).toMatchObject({
+      status: 'fabrication',
+      treatmentFeeCbctHt: null,
+    });
+    expect(firstArg<DataArg>(audit).data).toMatchObject({
+      orderId: 'order-1',
+      actorId: null,
+      action: 'status_changed',
+      changes: { status: { from: 'under_review', to: 'fabrication' } },
+      metadata: { reason: 'supplemental_charge_paid' },
+    });
+    expect(events.emit).toHaveBeenCalledWith(
+      NotificationEvents.TreatmentFeePaid,
+      expect.objectContaining({
+        orderType: OrderType.replacement,
+        parentOrderId: 'parent-1',
+        parentOrderCode: 'ORD-1',
+      }),
+    );
+  });
+
+  it('an installment session carries no order kind (orderType null)', async () => {
+    prisma.payment.findUnique.mockResolvedValue(payment());
+    prisma.payment.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.createSession(
+        {
+          orderId: 'order-1',
+          purpose: PaymentPurpose.installment,
+          installmentId: 'installment-1',
+        },
+        admin,
+        'client-key',
+      ),
+    ).resolves.toMatchObject({ orderType: null });
+    // No order read for an installment.
+    expect(prisma.dentalOrder.findUnique).not.toHaveBeenCalled();
   });
 });

@@ -2,11 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   OrderType,
+  Prisma,
+  SupplementalCoverageStatus,
   SupplementalReviewStatus,
-  type SupplementalCoverageStatus,
 } from '@prisma/client';
 import type { Caller } from '../../common/access/caller';
 import { OrderAccessPolicy } from '../../common/access/order-access.policy';
+import { addTax, round3, toAmount } from '../../common/billing/tax-split';
 import {
   BadRequestException,
   ConflictException,
@@ -16,20 +18,28 @@ import {
   NotificationEvents,
   type SupplementalOrderReviewedEvent,
 } from '../../notifications/events/notification-events';
+import { readTreatmentFeeSettings } from '../../payments/services/payment-rules';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { ReviewSupplementalOrderDto } from '../dto/supplemental-order.dto';
+import {
+  assertNoCardFeeInFlight,
+  lockFee,
+} from '../services/treatment-fee-transfer';
+import { NO_CHARGE } from './review-state';
 import {
   REVIEWED_ORDER_STATUS,
   SUPPLEMENTAL_AUDIT_ACTION,
   SUPPLEMENTAL_ERROR,
   WARRANTY_CONVERSION_KEY_PREFIX,
 } from './supplemental.constants';
+import { chargeApplies, hasLiveQuote } from './supplemental-charge.rules';
 import {
   childAndParentRows,
   writeAudit,
   SupplementalAudit,
   type AuditActor,
   type AuditChanges,
+  type AuditMetadata,
 } from './supplemental-audit';
 import { SupplementalClock } from './supplemental-clock';
 import {
@@ -55,6 +65,8 @@ import { assertDoctorCanOrder } from '../../users/activity/doctor-ordering.polic
 import {
   assertCanConvert,
   assertCanReview,
+  chargeLockedError,
+  chargeMoneyHeld,
   isConvertibleWarranty,
 } from './supplemental-permissions';
 import type {
@@ -85,6 +97,15 @@ export class SupplementalReviewService {
    * the order elsewhere ends the review). Coverage must fit the kind; an
    * approval as "included" consumes one correction of the pack, checked
    * against the allowance under the parent lock and numbered then.
+   *
+   * An approval as "chargeable" carries its HT price (chargeHt, required:
+   * 400 SUPPLEMENTAL_CHARGE_REQUIRED; refused on any other decision: 400
+   * SUPPLEMENTAL_CHARGE_NOT_ALLOWED). TVA is added at payment. Under the
+   * child row lock (lockFee), a charge already paid or awaiting answers 409
+   * SUPPLEMENTAL_CHARGE_LOCKED, a card attempt in flight 409
+   * PAYMENT_ATTEMPT_IN_PROGRESS, and a child still billed through a live
+   * quote 409 SUPPLEMENTAL_CHARGE_QUOTE_EXISTS. Any other outcome clears
+   * the price.
    */
   async review(
     childOrderId: string,
@@ -102,6 +123,9 @@ export class SupplementalReviewService {
     const now = this.clock.now();
     const event = await this.prisma.$transaction(async (tx) => {
       const { child, parent } = await this.lockFamily(tx, childOrderId, caller);
+      const fee = await lockFee(tx, child.id);
+      if (chargeMoneyHeld(fee)) throw chargeLockedError();
+      await assertNoCardFeeInFlight(tx, child.id);
       assertPending(child);
       const request = child.supplementalRequest;
       const coverageStatus = resolveReviewCoverage({
@@ -110,6 +134,21 @@ export class SupplementalReviewService {
         requested: dto.coverageStatus,
         current: request.coverageStatus,
       });
+      const charged = chargeApplies(child.orderType, {
+        reviewStatus: dto.decision,
+        coverageStatus,
+        chargeHt: null,
+      });
+      const chargeHt = reviewChargeHt(charged, dto.chargeHt);
+      if (charged && hasLiveQuote(fee.quotation)) {
+        throw new ConflictException(
+          'This request is billed through its quote: cancel the quote before pricing it here.',
+          SUPPLEMENTAL_ERROR.CHARGE_QUOTE_EXISTS,
+        );
+      }
+      const price = chargeHt
+        ? await this.livePrice(tx, chargeHt)
+        : { tvaRate: null, ttc: null, currency: null };
       const correctionNumber = consumesCorrection(
         child.orderType,
         dto.decision,
@@ -134,8 +173,24 @@ export class SupplementalReviewService {
           reviewedByName: actor.actorName,
           coverageStatus,
           correctionNumber,
+          ...(chargeHt
+            ? {
+                chargeHt,
+                chargeNote: dto.chargeNote ?? null,
+                chargeSetAt: now,
+                chargeSetById: caller.userId,
+                chargeSetByName: actor.actorName,
+              }
+            : NO_CHARGE),
         },
       });
+      const chargeAudit: AuditMetadata = chargeHt
+        ? {
+            chargeHt: toAmount(chargeHt),
+            tvaRate: price.tvaRate,
+            chargeTtc: price.ttc === null ? null : toAmount(price.ttc),
+          }
+        : {};
       await writeAudit(
         tx,
         actor,
@@ -149,8 +204,9 @@ export class SupplementalReviewService {
               decision: dto.decision,
               coverageStatus,
               correctionNumber,
+              chargeHt,
             }),
-            metadata: { requestType: child.orderType, reason },
+            metadata: { requestType: child.orderType, reason, ...chargeAudit },
           },
           parent: {
             action: SUPPLEMENTAL_AUDIT_ACTION.CHILD_REVIEWED,
@@ -161,6 +217,7 @@ export class SupplementalReviewService {
               decision: dto.decision,
               coverageStatus,
               correctionNumber,
+              ...chargeAudit,
             },
           },
         }),
@@ -175,6 +232,10 @@ export class SupplementalReviewService {
         decision: dto.decision,
         coverageStatus,
         reason,
+        chargeHt: chargeHt ? chargeHt.toFixed(3) : null,
+        chargeTtc: price.ttc ? price.ttc.toFixed(3) : null,
+        tvaRate: price.tvaRate,
+        currency: price.currency,
       };
       return reviewed;
     });
@@ -297,32 +358,79 @@ export class SupplementalReviewService {
     return childId;
   }
 
-  /**
-   * Lock the case, then the child, and load both. The case may be archived:
-   * a request must stay decidable whatever happened to its case.
-   */
-  private async lockFamily(
+  private lockFamily(
     tx: SupplementalTx,
     childOrderId: string,
     caller: Caller,
   ): Promise<{ child: LoadedChild; parent: SupplementalParentSnapshot }> {
-    const parentId = await findParentIdOf(tx, childOrderId);
-    if (!parentId)
-      throw new NotFoundException('Supplemental request not found.');
-    await lockOrder(tx, parentId);
-    await lockOrder(tx, childOrderId);
-    const child = await requireReadableChild(
-      tx,
-      this.access,
-      childOrderId,
-      caller,
-    );
-    const parent = await loadParentSnapshot(tx, parentId, {
-      includeArchived: true,
-    });
-    if (!parent) throw new NotFoundException('Initial order not found.');
-    return { child, parent };
+    return lockFamily(tx, this.access, childOrderId, caller);
   }
+
+  /** The price's TTC at the live company rate (audit, bell). */
+  private async livePrice(
+    tx: SupplementalTx,
+    chargeHt: Prisma.Decimal,
+  ): Promise<{
+    tvaRate: number;
+    ttc: Prisma.Decimal;
+    currency: string;
+  }> {
+    const settings = await readTreatmentFeeSettings(tx);
+    return {
+      tvaRate: settings.defaultTvaRate.toNumber(),
+      ttc: addTax(chargeHt, settings.defaultTvaRate).ttc,
+      currency: settings.defaultCurrency ?? 'TND',
+    };
+  }
+}
+
+/**
+ * Lock the case, then the child, and load both. The case may be archived:
+ * a request must stay decidable whatever happened to its case. Shared by
+ * the review, the warranty conversion and the price an admin sets
+ * (SupplementalChargeService): parent before child, the lock order used
+ * everywhere.
+ */
+export async function lockFamily(
+  tx: SupplementalTx,
+  access: Pick<OrderAccessPolicy, 'assertCanRead'>,
+  childOrderId: string,
+  caller: Caller,
+): Promise<{ child: LoadedChild; parent: SupplementalParentSnapshot }> {
+  const parentId = await findParentIdOf(tx, childOrderId);
+  if (!parentId) throw new NotFoundException('Supplemental request not found.');
+  await lockOrder(tx, parentId);
+  await lockOrder(tx, childOrderId);
+  const child = await requireReadableChild(tx, access, childOrderId, caller);
+  const parent = await loadParentSnapshot(tx, parentId, {
+    includeArchived: true,
+  });
+  if (!parent) throw new NotFoundException('Initial order not found.');
+  return { child, parent };
+}
+
+/**
+ * The price a review writes: required when the decision charges (approved
+ * as chargeable), refused on any other decision. null = no price.
+ */
+function reviewChargeHt(
+  charged: boolean,
+  chargeHt: number | null | undefined,
+): Prisma.Decimal | null {
+  const given = chargeHt !== null && chargeHt !== undefined;
+  if (charged && !given) {
+    throw new BadRequestException(
+      'Approving as chargeable needs the price (HT) the doctor pays.',
+      SUPPLEMENTAL_ERROR.CHARGE_REQUIRED,
+    );
+  }
+  if (!charged && given) {
+    throw new BadRequestException(
+      'Only an approval as chargeable carries a price.',
+      SUPPLEMENTAL_ERROR.CHARGE_NOT_ALLOWED,
+    );
+  }
+  return given ? round3(chargeHt) : null;
 }
 
 /**
@@ -347,6 +455,7 @@ function reviewChanges(
     decision: SupplementalReviewStatus;
     coverageStatus: SupplementalCoverageStatus;
     correctionNumber: number | null;
+    chargeHt: Prisma.Decimal | null;
   },
 ): AuditChanges {
   const request = child.supplementalRequest;
@@ -365,6 +474,12 @@ function reviewChanges(
       from: request.correctionNumber,
       to: next.correctionNumber,
     };
+  }
+  const fromCharge =
+    request.chargeHt === null ? null : toAmount(request.chargeHt);
+  const toCharge = next.chargeHt === null ? null : toAmount(next.chargeHt);
+  if (fromCharge !== toCharge) {
+    changes.chargeHt = { from: fromCharge, to: toCharge };
   }
   return changes;
 }

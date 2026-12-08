@@ -36,9 +36,11 @@ import {
   PaymentsReportKind,
   PaymentsReportSort,
   type PaymentsReportInstallmentsDto,
+  type PaymentsReportLanguage,
   type PaymentsReportRequestDto,
   type PaymentsReportSectionDto,
 } from './dto/payments-report.dto';
+import { feeRowLabel } from './payments-report.i18n';
 import type {
   PaymentsReportModel,
   ReportCompany,
@@ -101,6 +103,8 @@ const INSTALLMENT_ROW_SELECT = {
 const FEE_ROW_SELECT = {
   id: true,
   orderCode: true,
+  // A supplemental request's charge is paid on the same fee rails.
+  orderType: true,
   treatmentFeeAmount: true,
   treatmentFeeWithholdingAmount: true,
   treatmentFeePaymentMethod: true,
@@ -207,7 +211,9 @@ export class PaymentsReportService {
 
     const [feeSection, installmentSection, settings, names] = await Promise.all(
       [
-        feeWhere ? this.feeSection(fees, feeScope, feeWhere) : null,
+        feeWhere
+          ? this.feeSection(fees, feeScope, feeWhere, request.lang ?? 'fr')
+          : null,
         installmentWhere
           ? this.installmentSection(
               installments,
@@ -289,6 +295,7 @@ export class PaymentsReportService {
     filters: PaymentsReportSectionDto,
     scope: SectionScope,
     where: Prisma.DentalOrderWhereInput,
+    lang: PaymentsReportLanguage,
   ): Promise<ReportSection> {
     const sort = filters.sort ?? PaymentsReportSort.recent;
     const byAmount =
@@ -318,7 +325,7 @@ export class PaymentsReportService {
     return {
       kind: 'treatment_fee',
       criteria: criteriaOf(filters, null),
-      rows: rows.map((row) => feeRow(row, invoices.get(row.id))),
+      rows: rows.map((row) => feeRow(row, lang, invoices.get(row.id))),
       collected,
     };
   }
@@ -524,11 +531,15 @@ function installmentRow(payment: InstallmentRow): ReportRow {
   };
 }
 
-function feeRow(order: FeeRow, invoiceNumber?: string): ReportRow {
+function feeRow(
+  order: FeeRow,
+  lang: PaymentsReportLanguage,
+  invoiceNumber?: string,
+): ReportRow {
   const attempt = order.payments[0];
   return {
     date: order.treatmentFeePaidAt,
-    orderCode: order.orderCode,
+    orderCode: feeRowLabel(order, lang),
     practitioner: order.doctor?.fullName ?? null,
     patient: order.patient?.fullName ?? null,
     method: order.treatmentFeePaymentMethod,

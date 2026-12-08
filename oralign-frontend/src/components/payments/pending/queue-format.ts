@@ -186,17 +186,59 @@ export function rowInstant(
   return row.declaredAt ?? row.processedAt ?? null;
 }
 
+/** A subject label: its dictionary key and variables, plus the key of a child's kind. */
+export interface SubjectLabel {
+  key: string;
+  vars?: Record<string, number | string>;
+  /**
+   * A supplemental child's kind ("supplemental.type.replacement"): translate
+   * it and pass it as the `kind` variable (see subjectLabelText).
+   */
+  kindKey?: string;
+}
+
+/**
+ * The label of a fee-rails payment: "Honoraires de traitement" on an
+ * initial order (or an older API without the type), "Supplément —
+ * Remplacement d'aligneurs — ORD-12-S1" on a supplemental child, which
+ * pays its charge on the same rails. Shared by every desk, list and
+ * history row of such a payment.
+ */
+export function feeSubjectLabel(row: {
+  orderType?: string | null;
+  orderCode?: string | null;
+}): SubjectLabel {
+  if (!row.orderType || row.orderType === 'initial') {
+    return { key: 'pendingDesk.kind.treatment_fee' };
+  }
+  return {
+    key: 'pendingDesk.kind.supplemental',
+    vars: { code: row.orderCode ?? '' },
+    kindKey: `supplemental.type.${row.orderType}`,
+  };
+}
+
 /**
  * What a row is for, as a dictionary key and its variables: "Échéance
- * n°2", "Échéance de forfait" (rank unknown), "Honoraires de traitement".
+ * n°2", "Échéance de forfait" (rank unknown), "Honoraires de traitement",
+ * or a child's "Supplément — {kind} — {code}".
  */
 export function rowSubjectLabel(
-  row: Pick<TransferQueueRow, 'kind' | 'installmentNumber'>,
-): { key: string; vars?: Record<string, number> } {
-  if (row.kind === 'treatment_fee') return { key: 'pendingDesk.kind.treatment_fee' };
+  row: Pick<TransferQueueRow, 'kind' | 'installmentNumber'> &
+    Partial<Pick<TransferQueueRow, 'orderType' | 'orderCode'>>,
+): SubjectLabel {
+  if (row.kind === 'treatment_fee') return feeSubjectLabel(row);
   return row.installmentNumber !== null
     ? { key: 'pendingDesk.kind.installment', vars: { n: row.installmentNumber } }
     : { key: 'pendingDesk.kind.installmentNoRank' };
+}
+
+/** A subject label in words, the child's kind translated first. */
+export function subjectLabelText(
+  label: SubjectLabel,
+  t: (path: string, vars?: Record<string, string | number>) => string,
+): string {
+  return t(label.key, label.kindKey ? { ...label.vars, kind: t(label.kindKey) } : label.vars);
 }
 
 /**

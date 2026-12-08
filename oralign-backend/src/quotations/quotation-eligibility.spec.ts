@@ -26,19 +26,22 @@ describe('isQuotable', () => {
     OrderType.additional_aligners,
     OrderType.replacement,
     OrderType.transfer_template,
-  ])('quotes a %s request approved as chargeable', (orderType) => {
-    expect(
-      isQuotable(
-        child(
-          orderType,
-          request(
-            SupplementalReviewStatus.approved,
-            SupplementalCoverageStatus.chargeable,
+  ])(
+    'never quotes a %s request, even approved as chargeable (paid on the fee rails)',
+    (orderType) => {
+      expect(
+        isQuotable(
+          child(
+            orderType,
+            request(
+              SupplementalReviewStatus.approved,
+              SupplementalCoverageStatus.chargeable,
+            ),
           ),
         ),
-      ),
-    ).toBe(true);
-  });
+      ).toBe(false);
+    },
+  );
 
   it.each([
     [
@@ -71,6 +74,13 @@ describe('isQuotable', () => {
       ),
     ).toBe(false);
   });
+
+  it.each(Object.values(OrderType).filter((t) => t !== OrderType.initial))(
+    'refuses every %s child, whatever its request',
+    (orderType) => {
+      expect(isQuotable(child(orderType, null))).toBe(false);
+    },
+  );
 
   it('never quotes a child whose request row is missing', () => {
     expect(isQuotable(child(OrderType.replacement, null))).toBe(false);

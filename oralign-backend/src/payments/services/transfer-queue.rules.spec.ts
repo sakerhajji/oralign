@@ -1,4 +1,5 @@
 import {
+  OrderType,
   PaymentMethod,
   PaymentPurpose,
   PaymentRecordStatus,
@@ -233,6 +234,8 @@ describe('installmentQueueRow', () => {
       paymentId: 'pay-1',
       orderId: 'order-1',
       orderCode: 'ORD-1',
+      orderType: null,
+      parentOrderCode: null,
       installmentNumber: 2,
       amounts: {
         due: 992,
@@ -298,6 +301,8 @@ const feeOrder = (
 ): TreatmentFeeQueueSource => ({
   id: 'order-2',
   orderCode: 'ORD-2',
+  orderType: OrderType.initial,
+  parentOrder: null,
   updatedAt: NOW,
   treatmentFeeAmount: decimal('301.000'),
   treatmentFeeWithholdingAmount: null,
@@ -336,8 +341,29 @@ describe('treatmentFeeQueueRow', () => {
       state: 'receipt_sent',
       hasProof: true,
       seenByMe: false,
+      orderType: OrderType.initial,
+      parentOrderCode: null,
     });
     expect(JSON.stringify(row)).not.toMatch(/uploads|proof-path|ProofPath/);
+  });
+
+  it('names the case of a supplemental charge row (a child on the fee rails)', () => {
+    const row = treatmentFeeQueueRow(
+      feeOrder({
+        id: 'child-1',
+        orderCode: 'ORD-2-REP-01',
+        orderType: OrderType.replacement,
+        parentOrder: { orderCode: 'ORD-2' },
+      }),
+      new Set(),
+    );
+    expect(row).toMatchObject({
+      kind: 'treatment_fee',
+      orderId: 'child-1',
+      orderCode: 'ORD-2-REP-01',
+      orderType: OrderType.replacement,
+      parentOrderCode: 'ORD-2',
+    });
   });
 
   it('keeps a key for a fee processed before declaredAt existed', () => {

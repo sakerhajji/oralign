@@ -30,9 +30,11 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import {
   CreateSupplementalOrderDto,
   ReviewSupplementalOrderDto,
+  SetSupplementalChargeDto,
   UpdateSupplementalOrderDto,
 } from '../dto/supplemental-order.dto';
 import { IDEMPOTENCY_KEY_HEADER } from '../supplemental/supplemental.constants';
+import { SupplementalChargeService } from '../supplemental/supplemental-charge.service';
 import { SupplementalOrderService } from '../supplemental/supplemental-order.service';
 import { SupplementalReviewService } from '../supplemental/supplemental-review.service';
 import type {
@@ -60,6 +62,7 @@ export class SupplementalOrderController {
   constructor(
     private readonly requests: SupplementalOrderService,
     private readonly reviews: SupplementalReviewService,
+    private readonly charges: SupplementalChargeService,
   ) {}
 
   @Get(':id/supplemental-eligibility')
@@ -148,6 +151,20 @@ export class SupplementalOrderController {
     @CurrentUser() user: JwtPayload,
   ): Promise<SupplementalOrderView> {
     return this.reviews.review(requestId, dto, toCaller(user));
+  }
+
+  @Put('supplemental-requests/:requestId/charge')
+  @Roles(UserRole.admin, UserRole.super_admin)
+  @ApiOperation({
+    summary:
+      'Admin: set or change the HT price of an approved chargeable request (TVA added at payment).',
+  })
+  setCharge(
+    @Param('requestId') requestId: string,
+    @Body() dto: SetSupplementalChargeDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<SupplementalOrderView> {
+    return this.charges.setCharge(requestId, dto, toCaller(user));
   }
 
   @Post('supplemental-requests/:requestId/convert-to-replacement')

@@ -179,6 +179,116 @@ describe('NotificationsListener supplemental requests', () => {
       coverageStatus: SupplementalCoverageStatus.warranty_rejected,
     });
   });
+
+  it('tells the doctor the price of a request approved as chargeable', async () => {
+    const { listener, create } = makeListener();
+
+    await listener.onSupplementalOrderReviewed({
+      ...request,
+      orderCode: 'CASE-001-REP-01',
+      requestType: OrderType.replacement,
+      decision: 'approved',
+      coverageStatus: SupplementalCoverageStatus.chargeable,
+      reason: null,
+      chargeHt: '120.000',
+      chargeTtc: '142.800',
+      tvaRate: 19,
+      currency: 'TND',
+    });
+
+    const [notification] = create.mock.calls[0];
+    expect(notification.message).toEqual({
+      en: 'patient Sarah Morgan · CASE-001-REP-01 · Amount: 142.800 TND incl. VAT (120.000 excl. VAT + 19\u00a0% VAT), to be paid before production starts.',
+      fr: 'patient Sarah Morgan · CASE-001-REP-01 · Montant : 142.800 TND TTC (120.000 HT + TVA 19\u00a0%), à régler pour lancer la fabrication.',
+    });
+    expect(notification.metadata).toMatchObject({
+      chargeHt: '120.000',
+      chargeTtc: '142.800',
+      tvaRate: 19,
+    });
+  });
+
+  it('adds no amount to an included approval', async () => {
+    const { listener, create } = makeListener();
+
+    await listener.onSupplementalOrderReviewed({
+      ...request,
+      requestType: OrderType.additional_aligners,
+      decision: 'approved',
+      coverageStatus: SupplementalCoverageStatus.included,
+      reason: null,
+      chargeHt: null,
+      chargeTtc: null,
+    });
+
+    const [notification] = create.mock.calls[0];
+    expect(notification.message).toEqual({
+      en: 'patient Sarah Morgan · CASE-001-WAR-01',
+      fr: 'patient Sarah Morgan · CASE-001-WAR-01',
+    });
+    expect(notification.metadata).not.toHaveProperty('chargeTtc');
+  });
+
+  it('tells the doctor an amount was set, to pay, with a link to the request', async () => {
+    const { listener, create } = makeListener();
+
+    await listener.onSupplementalChargeSet({
+      ...request,
+      orderCode: 'CASE-001-TRF-01',
+      requestType: OrderType.transfer_template,
+      chargeHt: '50.000',
+      chargeTtc: '59.500',
+      tvaRate: 19,
+      currency: 'TND',
+      previousChargeHt: null,
+    });
+
+    const [notification] = create.mock.calls[0];
+    expect(notification.recipientId).toBe('u-doc');
+    expect(notification.type).toBe(NotificationType.supplemental_charge_set);
+    expect(notification.link).toBe('/dashboard/orders/child-1');
+    expect(notification.title).toEqual({
+      en: 'Amount set: Transfer template',
+      fr: 'Montant fixé : Gouttière de transfert',
+    });
+    expect(notification.message).toEqual({
+      en: 'Sarah Morgan · CASE-001-TRF-01 · 59.500 TND incl. VAT to pay.',
+      fr: 'Sarah Morgan · CASE-001-TRF-01 · 59.500 TND TTC à régler.',
+    });
+  });
+});
+
+describe('NotificationsListener quotes re-priced at the switch to HT', () => {
+  it('tells the doctor the old and the new total, the rate with a no-break space', async () => {
+    const { listener, create, broadcastToAdmins } = makeListener();
+
+    await listener.onQuotationRepriced({
+      quotationId: 'q-1',
+      quotationNumber: 'DEV-2026-0007',
+      orderId: 'order-1',
+      orderCode: 'ORD-1',
+      doctorId: 'u-doc',
+      patientName: 'Sarah',
+      previousTotal: '845.000',
+      newTotal: '1005.550',
+      currency: 'TND',
+      tvaRate: 7.5,
+    });
+
+    expect(broadcastToAdmins).not.toHaveBeenCalled();
+    const [row] = create.mock.calls[0];
+    expect(row.recipientId).toBe('u-doc');
+    expect(row.type).toBe(NotificationType.quotation_repriced);
+    expect(row.link).toBe('/dashboard/orders/order-1');
+    expect(row.title).toEqual({
+      en: 'Quote updated: prices excl. VAT + VAT',
+      fr: 'Devis mis à jour : prix HT + TVA',
+    });
+    expect(row.message).toEqual({
+      en: 'The quote for Sarah (ORD-1) goes from 845.000 TND to 1005.550 TND incl. VAT: prices are now excl. VAT and 7.5\u00a0% VAT is added.',
+      fr: "Le devis de Sarah (ORD-1) passe de 845.000 TND à 1005.550 TND TTC : les tarifs sont désormais HT et la TVA (7,5\u00a0%) s'y ajoute.",
+    });
+  });
 });
 
 // ─── Bank transfers (spec §2) ─────────────────────────────────────────
@@ -488,6 +598,87 @@ describe('NotificationsListener transfer decisions (doctor)', () => {
     expect(row.type).toBe(NotificationType.treatment_fee_rejected);
     expect(row.link).toBe(`/dashboard/orders/${ORDER_ID}`);
     expect((row.message as { fr: string }).fr).toMatch(/ Motif : Mauvais RIB$/);
+  });
+
+  it('names a supplemental charge by its kind and code on every fee bell', async () => {
+    const child: TreatmentFeeEvent = {
+      ...fee,
+      orderId: 'child-1',
+      orderCode: 'CASE-001-REP-01',
+      orderType: OrderType.replacement,
+      parentOrderId: 'case-1',
+      parentOrderCode: 'CASE-001',
+      amount: '143.800',
+    };
+    const world = makeListener();
+
+    await world.listener.onTreatmentFeeDeclared(child);
+    await world.listener.onTreatmentFeePaid({
+      ...child,
+      method: PaymentMethod.card,
+    });
+    await world.listener.onTreatmentFeeConfirmed(child);
+    await world.listener.onTreatmentFeeRejected({
+      ...child,
+      declaredAt: DECLARED_AT,
+      rejectionReason: 'Mauvais RIB',
+      rejectedById: 'u-admin',
+    });
+
+    const [declared] = world.broadcastToAdmins.mock.calls[0];
+    expect(declared.title).toEqual({
+      en: 'Bank transfer awaiting confirmation: Replacement aligners',
+      fr: "Virement en attente de confirmation : Remplacement d'aligneurs",
+    });
+    expect((declared.message as { fr: string }).fr).toBe(
+      "Dr Amine · patient Sarah · commande CASE-001-REP-01 — reçu de 143.800 TND téléversé pour Remplacement d'aligneurs — CASE-001-REP-01. Vérifiez et confirmez.",
+    );
+    expect(declared.metadata).toMatchObject({
+      orderType: OrderType.replacement,
+      parentOrderId: 'case-1',
+      parentOrderCode: 'CASE-001',
+    });
+
+    const [paid] = world.broadcastToAdmins.mock.calls[1];
+    expect(paid.title).toEqual({
+      en: 'Supplemental charge paid: Replacement aligners',
+      fr: "Supplément payé : Remplacement d'aligneurs",
+    });
+    expect((paid.message as { en: string }).en).toBe(
+      'Dr. Amine · patient Sarah · order CASE-001-REP-01 — Replacement aligners — CASE-001-REP-01: 143.800 TND paid by card.',
+    );
+
+    const [confirmed] = world.create.mock.calls[0];
+    expect(confirmed.title).toEqual({
+      en: 'Payment confirmed: Replacement aligners',
+      fr: "Paiement confirmé : Remplacement d'aligneurs",
+    });
+    expect(confirmed.message).toEqual({
+      en: 'Your 143.800 TND payment for Replacement aligners — CASE-001-REP-01 (patient Sarah) has been confirmed.',
+      fr: "Votre paiement de 143.800 TND pour Remplacement d'aligneurs — CASE-001-REP-01 (patient Sarah) a été confirmé.",
+    });
+
+    const [rejected] = world.create.mock.calls[1];
+    expect(rejected.title).toEqual({
+      en: 'Bank transfer rejected: Replacement aligners',
+      fr: "Virement refusé : Remplacement d'aligneurs",
+    });
+    expect((rejected.message as { fr: string }).fr).toMatch(
+      /^Votre reçu de 143\.800 TND pour Remplacement d'aligneurs — CASE-001-REP-01 \(patient Sarah\) a été refusé\./,
+    );
+  });
+
+  it('keeps the treatment-fee wording on an initial case (and on legacy emitters)', async () => {
+    for (const orderType of [OrderType.initial, undefined]) {
+      const world = makeListener();
+      await world.listener.onTreatmentFeeConfirmed({ ...fee, orderType });
+      const [row] = world.create.mock.calls[0];
+      expect(row.title).toEqual({
+        en: 'Treatment fee confirmed',
+        fr: 'Honoraires de traitement confirmés',
+      });
+      expect(row.metadata).not.toHaveProperty('orderType');
+    }
   });
 
   it('closes the fee subject on a confirmation; every open one without declaredAt', async () => {

@@ -133,6 +133,17 @@ export const transfersDomainDict = {
         en: 'The retenue à la source has changed. Check the amount, then send again.',
         fr: 'La retenue à la source a changé. Vérifiez le montant, puis renvoyez.',
       } as T,
+      // 409 PAYMENT_CHARGE_CHANGED: the cash shown is no longer what the
+      // server would charge; nothing was written.
+      charge_changed: {
+        en: 'The amount to pay has changed. Reload the page.',
+        fr: 'Le montant à payer a changé. Rechargez la page.',
+      } as T,
+      // SUPPLEMENTAL_CHARGE_NOT_SET / _QUOTE_EXISTS / _NOT_ALLOWED.
+      charge_unavailable: {
+        en: 'This charge cannot be paid right now. Reload the page.',
+        fr: 'Ce supplément ne peut pas être payé pour le moment. Rechargez la page.',
+      } as T,
       nothing_due: {
         en: 'Nothing to pay: the fees of this case are waived.',
         fr: 'Rien à payer : les frais de ce cas sont offerts.',

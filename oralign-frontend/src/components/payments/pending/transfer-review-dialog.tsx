@@ -50,11 +50,26 @@ import {
   isAwaiting,
   reasonProblem,
   rowSplit,
+  rowSubjectLabel,
+  subjectLabelText,
   transferRefOf,
 } from './queue-format';
 import { ReceiptViewer } from './receipt-viewer';
 
 type Step = 'review' | 'confirm' | 'reject';
+
+/**
+ * A supplemental child's kind in words (« Remplacement d'aligneurs »): its
+ * charge is paid on the fee rails. null on an initial order's fee or an
+ * installment.
+ */
+function supplementalKindText(
+  row: TransferQueueRow,
+  t: (path: string, vars?: Record<string, string | number>) => string,
+): string | null {
+  const { kindKey } = rowSubjectLabel(row);
+  return kindKey ? t(kindKey) : null;
+}
 type Outcome = { kind: 'already' } | { kind: 'failed'; message: string } | null;
 type TitleComponent = ComponentType<{ className?: string; children?: ReactNode }>;
 
@@ -244,8 +259,11 @@ function ReviewBody({
 
   const split = rowSplit(row);
   const currency = row.amounts.currency;
-  const kindLabel =
-    row.kind === 'treatment_fee'
+  // A supplemental child pays its charge on the fee rails: named by its kind.
+  const childKind = supplementalKindText(row, t);
+  const kindLabel = childKind
+    ? subjectLabelText(rowSubjectLabel(row), t)
+    : row.kind === 'treatment_fee'
       ? t('pendingDesk.review.titleFee')
       : row.installmentNumber !== null
         ? t('pendingDesk.review.titleInstallment', { n: row.installmentNumber })
@@ -308,6 +326,9 @@ function ReviewBody({
               split={split}
               currency={currency}
               kind={row.kind === 'treatment_fee' ? 'fee' : 'installment'}
+              dueLabel={
+                childKind ? t('feeUi.payDialog.dueSupplemental', { kind: childKind }) : undefined
+              }
               cashLabel={t('pendingDesk.review.cash')}
             />
           )}
@@ -478,7 +499,9 @@ function ConfirmStep({
   const overrideError = touched && problem === 'override' ? reasonCopy(t, reasonProblem(overrideNote)) : null;
   const body =
     row.kind === 'treatment_fee'
-      ? t('pendingDesk.review.confirmBodyFee')
+      ? supplementalKindText(row, t)
+        ? t('pendingDesk.review.confirmBodySupplemental')
+        : t('pendingDesk.review.confirmBodyFee')
       : row.installmentNumber !== null
         ? t('pendingDesk.review.confirmBodyInstallment', { n: row.installmentNumber })
         : t('pendingDesk.review.confirmBodyInstallmentNoRank');

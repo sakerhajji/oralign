@@ -8,10 +8,12 @@ import {
   ArrowRight,
   Bell,
   CheckCircle2,
+  CircleDollarSign,
   Factory,
   FilePen,
   Landmark,
   LockOpen,
+  Receipt,
   Undo2,
   UserCheck,
   UserX,
@@ -42,16 +44,19 @@ const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
 
 /**
  * What a row is about, at a glance: a bank transfer to check, a payment
- * confirmed or refused, steps released, an account change, a lab act a
- * technician declared (the production nav icon) or cancelled (the cancel
- * action's icon in the case sheet journal), a draft waiting to be
- * finished. The title says it in words;
+ * received, confirmed or refused, steps released, an account change, a lab
+ * act a technician declared (the production nav icon) or cancelled (the
+ * cancel action's icon in the case sheet journal), a draft waiting to be
+ * finished, a quote re-priced when prices became HT, a supplemental
+ * request's amount to pay. The title says it in words;
  * the icon only helps the eye sweep the list.
  */
 const TYPE_ICON: Partial<Record<NotificationType, LucideIcon>> = {
   [NotificationType.PAYMENT_DECLARED]: Landmark,
   [NotificationType.TREATMENT_FEE_DECLARED]: Landmark,
   [NotificationType.PAYMENT_CONFIRMED]: CheckCircle2,
+  [NotificationType.TREATMENT_FEE_PAID]: CheckCircle2,
+  [NotificationType.TREATMENT_FEE_CONFIRMED]: CheckCircle2,
   [NotificationType.PAYMENT_REJECTED]: XCircle,
   [NotificationType.TREATMENT_FEE_REJECTED]: XCircle,
   [NotificationType.BATCH_UNLOCKED]: LockOpen,
@@ -62,18 +67,26 @@ const TYPE_ICON: Partial<Record<NotificationType, LucideIcon>> = {
   [NotificationType.PRODUCTION_ACT_DECLARED]: Factory,
   [NotificationType.PRODUCTION_ACT_CANCELLED]: Undo2,
   [NotificationType.ORDER_DRAFT_REMINDER]: FilePen,
+  [NotificationType.QUOTATION_REPRICED]: Receipt,
+  [NotificationType.SUPPLEMENTAL_CHARGE_SET]: CircleDollarSign,
 };
 
 /**
  * Messages whose END matters get room to show it: refusals end with
  * « Motif : … », a technician's act ends with « · patient … » (about
- * 105 characters, so 3 lines in the bell of a 375 px phone).
+ * 105 characters, so 3 lines in the bell of a 375 px phone), a re-priced
+ * quote with its new TTC total and rate (about 150), a priced request
+ * with its amount, and an approved paid request's decision with
+ * « Montant : … TTC (… HT + TVA … %) » (order_status_changed).
  */
 const ROOMY_TYPES: ReadonlySet<string> = new Set([
   NotificationType.PAYMENT_REJECTED,
   NotificationType.TREATMENT_FEE_REJECTED,
   NotificationType.PRODUCTION_ACT_DECLARED,
   NotificationType.PRODUCTION_ACT_CANCELLED,
+  NotificationType.QUOTATION_REPRICED,
+  NotificationType.SUPPLEMENTAL_CHARGE_SET,
+  NotificationType.ORDER_STATUS_CHANGED,
 ]);
 
 /**

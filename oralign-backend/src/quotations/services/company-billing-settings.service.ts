@@ -272,6 +272,7 @@ export class CompanyBillingSettingsService {
           refinementSingleArchFee: dto.refinementSingleArchFee ?? 0,
           replacementAlignerFee: dto.replacementAlignerFee ?? 0,
           retainersFee: dto.retainersFee ?? 0,
+          transferTemplateFee: dto.transferTemplateFee ?? 0,
           loyaltyEnabled: dto.loyaltyEnabled ?? true,
           welcomeGiftEnabled: dto.welcomeGiftEnabled ?? true,
           defaultCurrency: dto.defaultCurrency ?? 'TND',
@@ -372,6 +373,8 @@ export class CompanyBillingSettingsService {
         replacementAlignerFee:
           dto.replacementAlignerFee ?? current.replacementAlignerFee,
         retainersFee: dto.retainersFee ?? current.retainersFee,
+        transferTemplateFee:
+          dto.transferTemplateFee ?? current.transferTemplateFee,
         loyaltyEnabled: dto.loyaltyEnabled ?? current.loyaltyEnabled,
         welcomeGiftEnabled:
           dto.welcomeGiftEnabled ?? current.welcomeGiftEnabled,
@@ -644,6 +647,7 @@ export class CompanyBillingSettingsService {
       refinementSingleArchFee: Number(settings.refinementSingleArchFee),
       replacementAlignerFee: Number(settings.replacementAlignerFee),
       retainersFee: Number(settings.retainersFee),
+      transferTemplateFee: Number(settings.transferTemplateFee),
       loyaltyEnabled: settings.loyaltyEnabled,
       welcomeGiftEnabled: settings.welcomeGiftEnabled,
       defaultCurrency: settings.defaultCurrency,

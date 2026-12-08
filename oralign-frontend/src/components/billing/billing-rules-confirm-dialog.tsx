@@ -40,6 +40,7 @@ export function BillingRulesConfirmDialog({
   const open = changes.length > 0;
   const activations = changes.filter(isActivation);
   const turnsOn = (field: BillingRuleChange['field']) => activations.some((c) => c.field === field);
+  const tvaRateChanges = changes.some((c) => c.field === 'defaultTvaRate');
 
   return (
     <Dialog
@@ -77,6 +78,11 @@ export function BillingRulesConfirmDialog({
             ))}
           </dl>
 
+          {tvaRateChanges ? (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {t('withholdingRules.confirm.tvaRateChange')}
+            </p>
+          ) : null}
           {turnsOn('withholdingEnabled') ? (
             <Warning>{t('withholdingRules.confirm.withholdingOn')}</Warning>
           ) : null}

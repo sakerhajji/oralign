@@ -113,6 +113,12 @@ export interface TreatmentFeeReceiptDialogProps {
   settledAmount?: number | string | null;
   /** Labels the amount due: an installment (default) or a treatment fee. */
   kind?: 'installment' | 'fee';
+  /**
+   * The order's type, on a fee: a supplemental child pays its charge on the
+   * fee rails, and its due line reads « Remplacement d'aligneurs (TTC) ».
+   * Absent or 'initial': the treatment fee's label.
+   */
+  orderType?: string | null;
   /** Currency code, defaults to TND if unset. */
   currency?: string;
   /** Doctor / patient context for the details column. */
@@ -167,6 +173,7 @@ export function TreatmentFeeReceiptDialog({
   stampAmount,
   settledAmount,
   kind = 'installment',
+  orderType,
   currency = 'TND',
   doctorName,
   patientName,
@@ -206,6 +213,12 @@ export function TreatmentFeeReceiptDialog({
   const [failure, setFailure] = useState<string | null>(null);
   const overrideId = useId();
   const split = recordedSplit(amount, withholdingAmount, withholdingRate, stampAmount, settledAmount);
+  // What the payment settles: an installment, the treatment fee, or a
+  // supplemental request's charge (a child order on the fee rails).
+  const dueLabel =
+    kind === 'fee' && orderType && orderType !== 'initial'
+      ? t('feeUi.payDialog.dueSupplemental', { kind: t(`supplemental.type.${orderType}`) })
+      : t(kind === 'fee' ? 'withholdingUi.dueFee' : 'withholdingUi.dueInstallment');
 
   // An admin opening an awaiting transfer to decide on it stamps the review
   // once per opening (idempotent server-side).
@@ -326,7 +339,7 @@ export function TreatmentFeeReceiptDialog({
                       what reached the account. */}
                   <DetailRow
                     icon={<Banknote className="h-3.5 w-3.5" />}
-                    label={t(kind === 'fee' ? 'withholdingUi.dueFee' : 'withholdingUi.dueInstallment')}
+                    label={dueLabel}
                     value={<span className="tabular-nums">{formatPrice(split.due, currency)}</span>}
                   />
                   {split.stamp > 0 ? (

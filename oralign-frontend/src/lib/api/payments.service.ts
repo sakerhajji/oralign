@@ -39,6 +39,23 @@ export function uploadProgress(
   };
 }
 
+/**
+ * `expectedCash` as the API compares it: the cash the payer was shown,
+ * rounded to the millime (3 decimals). undefined = not sent (no check):
+ * nothing shown yet, or not a finite amount ≥ 0. A mismatch on the server
+ * answers 409 PAYMENT_CHARGE_CHANGED and nothing is written.
+ */
+export function expectedCashValue(value: number | null | undefined): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return undefined;
+  return Math.round(value * 1000) / 1000;
+}
+
+/** Append `expectedCash` to a multipart body, as a 3-decimal string ("413.335"). */
+export function appendExpectedCash(form: FormData, value: number | null | undefined): void {
+  const cash = expectedCashValue(value);
+  if (cash !== undefined) form.append('expectedCash', cash.toFixed(3));
+}
+
 /** A failed receipt read: the server's errorCode (PROOF_NOT_FOUND) and the HTTP status kept. */
 export type ProofReadError = Error & { status?: number; errorCode?: string };
 
@@ -134,6 +151,12 @@ export const paymentsService = {
     proofFile?: File | Blob | null;
     applyWithholding?: boolean;
     /**
+     * The cash shown to the doctor (due + stamp − retenue): 409
+     * PAYMENT_CHARGE_CHANGED when the server would store another figure.
+     * Not checked on a receipt replacement over an awaiting declaration.
+     */
+    expectedCash?: number | null;
+    /**
      * One key per declaration intent, reused by its retries: a replay with
      * the same key answers the row the first attempt created (CONTRACT §0).
      */
@@ -146,6 +169,7 @@ export const paymentsService = {
     if (args.proofFile) form.append('proofFile', args.proofFile);
     // Multipart fields are strings; the server reads the raw value.
     form.append('applyWithholding', args.applyWithholding ? 'true' : 'false');
+    appendExpectedCash(form, args.expectedCash);
     const res = await apiClient.post<Payment>(
       `/quotations/${args.quotationId}/installments/${args.installmentId}/declare-bank-transfer`,
       form,
@@ -289,14 +313,17 @@ export const paymentsService = {
     return res.data;
   },
 
+  /** `dto.expectedCash`: the cash shown to the admin (409 PAYMENT_CHARGE_CHANGED otherwise). */
   recordCash: async (args: {
     quotationId: string;
     installmentId: string;
     dto: RecordCashPaymentDto;
   }): Promise<Payment> => {
+    const { expectedCash, ...dto } = args.dto;
+    const cash = expectedCashValue(expectedCash);
     const res = await apiClient.post<Payment>(
       `/admin/quotations/${args.quotationId}/installments/${args.installmentId}/record-cash`,
-      args.dto,
+      cash === undefined ? dto : { ...dto, expectedCash: cash },
     );
     return res.data;
   },
@@ -306,8 +333,10 @@ export const paymentsService = {
    * statement): the installment is paid at once, dated `transferDate`
    * (YYYY-MM-DD, Africa/Tunis, today by default, never after today). A
    * receipt, or an overrideNote when there is none. 409
-   * INSTALLMENT_ALREADY_PAID / PAYMENT_ATTEMPT_IN_PROGRESS, 400
-   * TRANSFER_DATE_IN_FUTURE / TRANSFER_DATE_TOO_EARLY (before the order or quote existed).
+   * INSTALLMENT_ALREADY_PAID / PAYMENT_ATTEMPT_IN_PROGRESS /
+   * PAYMENT_CHARGE_CHANGED (`expectedCash` is not what the server would
+   * store), 400 TRANSFER_DATE_IN_FUTURE / TRANSFER_DATE_TOO_EARLY (before
+   * the order or quote existed).
    */
   recordBankTransfer: async (args: {
     quotationId: string;
@@ -317,6 +346,8 @@ export const paymentsService = {
     proofFile?: File | Blob | null;
     applyWithholding?: boolean;
     overrideNote?: string;
+    /** The cash shown to the admin (due + stamp − retenue). */
+    expectedCash?: number | null;
     /** One key per record intent, reused by its retries. */
     idempotencyKey?: string;
     /** Upload progress, 0..1 (absent when the browser cannot tell). */
@@ -339,8 +370,8 @@ export const paymentsService = {
 /**
  * The multipart body of an admin-recorded transfer (installment or
  * treatment fee): strings only, empty fields left out so the server's
- * defaults apply (today, no reference, no note). `fileField` is the
- * receipt's field name on that route.
+ * defaults apply (today, no reference, no note, no cash check).
+ * `fileField` is the receipt's field name on that route.
  */
 export function recordTransferForm(
   args: {
@@ -349,6 +380,7 @@ export function recordTransferForm(
     proofFile?: File | Blob | null;
     applyWithholding?: boolean;
     overrideNote?: string;
+    expectedCash?: number | null;
   },
   fileField: 'proofFile' | 'proof',
 ): FormData {
@@ -360,6 +392,7 @@ export function recordTransferForm(
   if (note) form.append('overrideNote', note);
   if (args.proofFile) form.append(fileField, args.proofFile);
   form.append('applyWithholding', args.applyWithholding ? 'true' : 'false');
+  appendExpectedCash(form, args.expectedCash);
   return form;
 }
 

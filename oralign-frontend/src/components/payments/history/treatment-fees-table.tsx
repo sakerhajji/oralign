@@ -18,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { feeSubjectLabel, subjectLabelText } from '@/components/payments/pending/queue-format';
 import type { TreatmentFeeRow } from '@/lib/api/orders.service';
 import { useT } from '@/lib/i18n/lang-context';
 import { treatmentFeeTransferState } from '@/lib/payments/transfer-state';
@@ -134,6 +135,16 @@ export function TreatmentFeesTable({
         })
       : null;
 
+  /**
+   * What a supplemental child's row pays (« Supplément — Remplacement
+   * d'aligneurs — ORD-12-S1 »): it rides the fee rails, so it is listed
+   * here; null on an initial order, which reads as its code alone.
+   */
+  const childLabel = (row: TreatmentFeeRow) =>
+    row.orderType && row.orderType !== 'initial'
+      ? subjectLabelText(feeSubjectLabel(row), t)
+      : null;
+
   const phoneAction = (row: TreatmentFeeRow): PhoneRowAction => {
     if (row.status === PaymentRecordStatus.SUCCESS) {
       return { kind: 'receipt', href: withReturnTo(receiptPath(row), returnTo) };
@@ -200,7 +211,7 @@ export function TreatmentFeesTable({
                         href={orderHref(row.orderId, returnTo)}
                         className="rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                       >
-                        {row.orderCode}
+                        {childLabel(row) ?? row.orderCode}
                       </Link>
                       {isAdmin && dentist && <span className="2xl:hidden"> · {dentist}</span>}
                     </span>
@@ -261,7 +272,7 @@ export function TreatmentFeesTable({
             row.paidAt ? dateTimeLine(row.paidAt, lang, today) : sentLine(row),
             isAdmin ? row.doctor?.fullName : null,
             methodLabel(row.method),
-            row.orderCode,
+            childLabel(row) ?? row.orderCode,
             ...recordedSplitParts(split, DEFAULT_MERCHANT_CURRENCY, t, 'fee'),
           ]
             .filter(Boolean)
@@ -305,6 +316,7 @@ export function TreatmentFeesTable({
               split={feeSplit(proofRow)}
               currency={DEFAULT_MERCHANT_CURRENCY}
               kind="fee"
+              orderType={proofRow.orderType ?? null}
               sentAt={proofRow.declaredAt ?? null}
               rejectionReason={proofRow.rejectionReason}
               patientName={proofRow.patient?.fullName ?? null}

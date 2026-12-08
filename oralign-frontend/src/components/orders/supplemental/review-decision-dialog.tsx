@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
 import { TextAreaField } from '@/components/orders/wizard';
 import { Button } from '@/components/ui/button';
@@ -12,25 +12,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useBillingPublicDefaults } from '@/lib/hooks/use-company-billing';
 import {
   useReviewSupplementalOrder,
   useSupplementalEligibility,
 } from '@/lib/hooks/use-supplemental-orders';
 import { useT } from '@/lib/i18n/lang-context';
 import {
+  SupplementalCoverageStatus,
   SupplementalReviewStatus,
-  type SupplementalCoverageStatus,
   type SupplementalKind,
   type SupplementalOrderView,
   type SupplementalReviewDecision,
 } from '@/lib/types';
+import { ChargeAmountField, parseChargeAmount } from './charge-amount-field';
 import { CoverageExplanation } from './coverage-explanation';
 import { OptionGroup } from './option-group';
 import { APPROVAL_COVERAGE, TEXT_LIMITS } from './supplemental-constants';
+import { chargeAmountInput, chargePicks } from './supplemental-charge-picks';
 
 const REASON_ID = 'supplemental-review-reason';
 
-/** Admin decision on a pending request: coverage (approve) or reason (reject). */
+/**
+ * Admin decision on a pending request: coverage (approve) or reason
+ * (reject). Approving as chargeable also prices the request: an HT amount
+ * prefilled from the billing settings tariffs, TVA added at payment.
+ */
 export function ReviewDecisionDialog({
   view,
   kind,
@@ -64,9 +71,10 @@ function DecisionForm({
   decision: SupplementalReviewDecision;
   onClose: () => void;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const review = useReviewSupplementalOrder();
   const allowance = useSupplementalEligibility(view.parentOrder.id).data?.requests[kind];
+  const { data: defaults } = useBillingPublicDefaults();
   const approving = decision === SupplementalReviewStatus.APPROVED;
   const choices = APPROVAL_COVERAGE[kind];
   const current = view.request.coverageStatus;
@@ -75,6 +83,29 @@ function DecisionForm({
   );
   const [reason, setReason] = useState('');
   const reasonMissing = !approving && reason.trim().length === 0;
+
+  // The price of a chargeable approval. `typed` null = untouched: the first
+  // pick prefills the field (once the tariffs load), and switching the
+  // coverage back to chargeable prefills it again.
+  const chargeable = approving && coverage === SupplementalCoverageStatus.CHARGEABLE;
+  const picks = useMemo(
+    () =>
+      chargePicks(
+        { kind: view.order.orderType, order: view.order, request: view.request },
+        defaults ?? {},
+      ),
+    [defaults, view.order, view.request],
+  );
+  const [typed, setTyped] = useState<string | null>(null);
+  const amount = typed ?? (picks[0] ? chargeAmountInput(picks[0].amount, lang) : '');
+  const [note, setNote] = useState('');
+  const chargeHt = chargeable ? parseChargeAmount(amount) : null;
+  const chargeMissing = chargeable && chargeHt === null;
+
+  const chooseCoverage = (next: SupplementalCoverageStatus) => {
+    if (next === SupplementalCoverageStatus.CHARGEABLE && coverage !== next) setTyped(null);
+    setCoverage(next);
+  };
 
   const confirm = () =>
     review.mutate(
@@ -86,6 +117,10 @@ function DecisionForm({
           decision,
           coverageStatus: approving ? (coverage ?? undefined) : undefined,
           reason: reason.trim() || undefined,
+          // Only a chargeable approval carries a price (400 otherwise).
+          ...(chargeable && chargeHt !== null
+            ? { chargeHt, chargeNote: note.trim() || undefined }
+            : {}),
         },
       },
       { onSuccess: onClose },
@@ -102,7 +137,8 @@ function DecisionForm({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="space-y-4">
+      {/* Scrolls on a short phone screen; the footer stays in view. */}
+      <div className="-mx-4 max-h-[70dvh] space-y-4 overflow-y-auto px-4 py-1">
         <CoverageExplanation
           status={current}
           reason={view.request.coverageReason}
@@ -117,10 +153,24 @@ function DecisionForm({
               layout="pair"
               options={choices}
               value={coverage}
-              onChange={setCoverage}
+              onChange={chooseCoverage}
               ariaLabel={t('supplemental.review.coverageLegend')}
             />
           </div>
+        )}
+        {chargeable && (
+          <ChargeAmountField
+            id="supplemental-review-charge"
+            picks={picks}
+            amount={amount}
+            onAmountChange={setTyped}
+            note={note}
+            onNoteChange={setNote}
+            tvaRate={defaults ? Number(defaults.defaultTvaRate ?? 0) || 0 : null}
+            stamp={defaults ? Number(defaults.stampDuty ?? 0) || 0 : null}
+            currency={defaults?.defaultCurrency ?? 'TND'}
+            disabled={review.isPending}
+          />
         )}
         <TextAreaField
           id={REASON_ID}
@@ -140,7 +190,7 @@ function DecisionForm({
           type="button"
           className="h-11"
           variant={approving ? 'default' : 'destructive'}
-          disabled={review.isPending || reasonMissing || (approving && coverage === null)}
+          disabled={review.isPending || reasonMissing || (approving && coverage === null) || chargeMissing}
           onClick={confirm}
         >
           {review.isPending ? (

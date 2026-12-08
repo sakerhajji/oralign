@@ -33,6 +33,12 @@ import { missingPlanTotals } from '../plan-totals';
 import { PRODUCTION_ERROR } from '../../production/production.contract';
 import { PLAN_DOCUMENT_PUBLIC_SELECT } from '../dto/treatment-plan-document.dto';
 import { releasePlanFile } from '../documents/plan-file-store';
+import { writeOrderAudit } from '../../common/audit/order-audit-entry';
+import { lockFee } from '../../orders/services/treatment-fee-transfer';
+import {
+  CHARGE_PAID_REASON,
+  refinementChargePaid,
+} from '../../orders/supplemental/supplemental-charge.rules';
 
 const PLANNER_ROLES: UserRole[] = [
   UserRole.admin,
@@ -567,6 +573,15 @@ export class TreatmentPlanService {
 
     const actorName = await lookupActorName(this.prisma, caller.userId);
     const approved = await this.prisma.$transaction(async (tx) => {
+      // The order row lock first, the one every settlement of the fee rails
+      // takes: an extra refinement whose charge is already paid goes
+      // straight to fabrication (D7), and a payment settling at the same
+      // time waits for this commit (or this one for it), so either order
+      // ends in fabrication.
+      const locked = await lockFee(tx, plan.orderId);
+      const nextStatus = refinementChargePaid(locked)
+        ? OrderStatus.fabrication
+        : OrderStatus.treatment_approved;
       const updated = await tx.treatmentPlan.update({
         where: { id },
         data: {
@@ -578,9 +593,17 @@ export class TreatmentPlanService {
         where: { id: plan.orderId },
         data: {
           approvedTreatmentPlanId: id,
-          status: OrderStatus.treatment_approved,
+          status: nextStatus,
         },
       });
+      if (nextStatus === OrderStatus.fabrication) {
+        await writeOrderAudit(tx, plan.orderId, caller, {
+          action: 'status_changed',
+          changes: { status: { from: locked.status, to: nextStatus } },
+          metadata: { reason: CHARGE_PAID_REASON },
+          actorName,
+        });
+      }
       await tx.treatmentMessage.create({
         data: {
           treatmentPlanId: id,

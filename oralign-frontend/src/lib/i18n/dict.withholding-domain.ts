@@ -179,6 +179,11 @@ export const withholdingDomainDict = {
         en: 'You are turning the inactivity rule on. The practitioners concerned are warned first: no account is deactivated before 30 days.',
         fr: 'Vous activez la règle d’inactivité. Les praticiens concernés sont d’abord avertis : aucun compte n’est désactivé avant 30 jours.',
       } as T,
+      // A muted line when the default TVA rate changes: which amounts it reaches.
+      tvaRateChange: {
+        en: 'The new VAT rate applies to new quotes and to fees and extras not yet paid. Quotes already issued keep their rate.',
+        fr: 'Le nouveau taux de TVA s’applique aux nouveaux devis et aux honoraires et suppléments pas encore payés. Les devis déjà émis gardent leur taux.',
+      } as T,
       draftRemindersOn: {
         en: 'You are turning the draft reminders on. Within the hour, practitioners whose draft has been idle for 3 days or more (and at most 30) get a reminder by e-mail and in the app.',
         fr: 'Vous activez les rappels de brouillons. Dans l’heure, les praticiens dont un brouillon n’a pas bougé depuis 3 jours ou plus (30 au maximum) reçoivent un rappel par e-mail et dans l’application.',

@@ -1,4 +1,9 @@
-import { PaymentMethod, PaymentRecordStatus, Prisma } from '@prisma/client';
+import {
+  OrderType,
+  PaymentMethod,
+  PaymentRecordStatus,
+  Prisma,
+} from '@prisma/client';
 import {
   emptyMethodTallies,
   type MethodTallies,
@@ -20,7 +25,7 @@ import {
   renderPaymentsReportFooter,
   renderPaymentsReportHtml,
 } from './payments-report.template';
-import { paymentsReportLabels } from './payments-report.i18n';
+import { feeRowLabel, paymentsReportLabels } from './payments-report.i18n';
 
 const NBSP = String.fromCharCode(0xa0);
 const d = (value: string) => new Prisma.Decimal(value);
@@ -193,7 +198,7 @@ describe('payments report template', () => {
 
     it('lists the criteria: every practitioner, method and status by default', () => {
       const html = text(renderPaymentsReportHtml(model()));
-      expect(html).toContain('Type de rapport Honoraires de traitement');
+      expect(html).toContain('Type de rapport Honoraires et suppléments');
       expect(html).toContain('Praticien Tous les praticiens');
       expect(html).toContain('Mode de paiement Tous les modes');
       expect(html).toContain('Statut Tous les statuts');
@@ -313,7 +318,7 @@ describe('payments report template', () => {
         'Brut, retenue et net Nb Brut Retenue Net encaissé',
       );
       expect(html).toContain(
-        `Honoraires de traitement 2 300,000${NBSP}TND 0,000${NBSP}TND 300,000${NBSP}TND`,
+        `Honoraires et suppléments 2 300,000${NBSP}TND 0,000${NBSP}TND 300,000${NBSP}TND`,
       );
       expect(html).toContain(
         `TOTAL ENCAISSÉ 4 2${NBSP}350,500${NBSP}TND 0,000${NBSP}TND 2${NBSP}350,500${NBSP}TND`,
@@ -349,6 +354,33 @@ describe('payments report template', () => {
   });
 
   describe('details', () => {
+    it('names the charge of a paid supplemental request apart from a fee', () => {
+      const html = renderPaymentsReportHtml(
+        model({
+          sections: [
+            section({
+              rows: [
+                row(),
+                row({
+                  orderCode: feeRowLabel(
+                    {
+                      orderType: OrderType.transfer_template,
+                      orderCode: 'ORD-1001-TPL-01',
+                    },
+                    'fr',
+                  ),
+                }),
+              ],
+            }),
+          ],
+        }),
+      );
+      expect(html).toContain(
+        '<div class="strong">Supplément — Gouttière de transfert — ORD-1001-TPL-01</div>',
+      );
+      expect(html).toContain('<div class="strong">ORD-1001</div>');
+    });
+
     it('one row per payment, the amount right-aligned, the header repeated on each page', () => {
       const html = renderPaymentsReportHtml(model());
       expect(html).toContain('.lines thead { display: table-header-group; }');
@@ -484,7 +516,7 @@ describe('payments report template', () => {
       const html = text(renderPaymentsReportHtml(model({ lang: 'en' })));
       expect(html).toContain('PAYMENTS REPORT');
       expect(html).toContain('From 1 November 2026');
-      expect(html).toContain('Report type Treatment fees');
+      expect(html).toContain('Report type Treatment fees and supplements');
       expect(html).toContain(`TOTAL COLLECTED 1 1${NBSP}200,000${NBSP}TND`);
       expect(html).toContain('Payment date');
       expect(html).not.toContain('Encaissé');
@@ -504,7 +536,7 @@ describe('payments report template', () => {
         ),
       );
       expect(html).toContain(
-        'Treatment fees Installment payments Total collected',
+        'Treatment fees and supplements Installment payments Total collected',
       );
       expect(html).toContain('No. Amount No. Amount No. Amount');
     });
@@ -545,5 +577,35 @@ describe('payments report template', () => {
         '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#96;',
       );
     });
+  });
+});
+
+describe('feeRowLabel (the fee section also carries supplemental charges)', () => {
+  it('keeps the case code of a treatment fee', () => {
+    expect(
+      feeRowLabel({ orderType: OrderType.initial, orderCode: 'ORD-1' }, 'fr'),
+    ).toBe('ORD-1');
+  });
+
+  it.each<[OrderType, 'fr' | 'en', string]>([
+    [
+      OrderType.replacement,
+      'fr',
+      "Supplément — Remplacement d'aligneurs — ORD-1-REP-01",
+    ],
+    [
+      OrderType.additional_aligners,
+      'fr',
+      'Supplément — Finition supplémentaire — ORD-1-REP-01',
+    ],
+    [
+      OrderType.transfer_template,
+      'en',
+      'Supplement — Transfer template — ORD-1-REP-01',
+    ],
+  ])('labels a %s charge (%s)', (orderType, lang, label) => {
+    expect(feeRowLabel({ orderType, orderCode: 'ORD-1-REP-01' }, lang)).toBe(
+      label,
+    );
   });
 });

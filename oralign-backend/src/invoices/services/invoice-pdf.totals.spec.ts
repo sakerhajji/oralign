@@ -4,7 +4,13 @@ jest.mock('puppeteer-core', () => ({
   default: { launch: jest.fn() },
 }));
 
-import { InvoiceStatus, PaymentMethod, Prisma } from '@prisma/client';
+import {
+  InvoiceStatus,
+  OrderType,
+  PaymentMethod,
+  PaymentRecordStatus,
+  Prisma,
+} from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { CompanyBillingSettingsService } from '../../quotations/services/company-billing-settings.service';
 import { getInvoiceLabels, invoiceLanguageFor } from './invoice-i18n';
@@ -651,5 +657,119 @@ describe('InvoicePdfService — legacy on-the-fly renderer (no stored invoice)',
       '351,000 TND',
       'final',
     ]);
+  });
+});
+
+describe('InvoicePdfService — treatment-fee fallback receipt (the FAC split rule)', () => {
+  const D = (v: string) => new Prisma.Decimal(v);
+
+  function feeOrder(over: Record<string, unknown> = {}) {
+    return {
+      id: 'o-1',
+      orderCode: 'ORD-1',
+      orderType: OrderType.initial,
+      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+      // 357 + 59.5 = 416.5 due, + 1 stamp, no retenue.
+      treatmentFeeAmount: D('417.500'),
+      treatmentFeeWithholdingAmount: null,
+      treatmentFeeWithholdingRate: null,
+      treatmentFeeStampAmount: D('1.000'),
+      treatmentFeePaymentMethod: PaymentMethod.cash,
+      treatmentFeePaymentStatus: PaymentRecordStatus.success,
+      treatmentFeePaidAt: new Date('2026-12-05T10:00:00.000Z'),
+      treatmentFeeInvoiceNumber: 'FAC-000100',
+      treatmentFeeTvaRate: D('19.000'),
+      treatmentFeeHt: D('300.000'),
+      treatmentFeeCbctHt: D('50.000'),
+      cbctFeeAmount: D('50.000'),
+      cbctFeeCurrency: 'TND',
+      doctor: {
+        id: 'doc-1',
+        fullName: 'Dr Amel',
+        email: 'amel@clinic.tn',
+        phone: null,
+        dentistProfile: null,
+      },
+      patient: { fullName: 'Sami' },
+      ...over,
+    };
+  }
+
+  function load(order: Record<string, unknown>, liveRate = 19) {
+    const service = new InvoicePdfService(
+      {
+        dentalOrder: { findUnique: jest.fn().mockResolvedValue(order) },
+      } as unknown as PrismaService,
+      {
+        requireActive: jest
+          .fn()
+          .mockResolvedValue({ defaultTvaRate: liveRate, stampDuty: D('1') }),
+      } as unknown as CompanyBillingSettingsService,
+    );
+    const internals = service as unknown as {
+      loadTreatmentFeeForRender(
+        id: string,
+        lang: 'fr' | 'en' | undefined,
+      ): Promise<InvoiceRenderPayload>;
+      buildLineItems(
+        payload: InvoiceRenderPayload,
+        labels: typeof fr,
+      ): { description: string; amount: number }[];
+    };
+    return internals;
+  }
+
+  it('a snapshot fee: its own rate (not the live one) and the CBCT HT taxed forward', async () => {
+    const internals = load(feeOrder(), 7);
+    const p = await internals.loadTreatmentFeeForRender('o-1', 'fr');
+    expect(p.quotation.tvaRate).toBe(19);
+    expect(p.cbctFeeAmount).toBe(59.5);
+    expect(p.feeLineLabel).toBeNull();
+    expect(
+      internals.buildLineItems(p, fr).map((l) => [l.description, l.amount]),
+    ).toEqual([
+      ['Honoraires de traitement', 357],
+      ['Supplément CBCT', 59.5],
+    ]);
+  });
+
+  it('a legacy fee (no snapshot): the live rate and the stored CBCT as charged (TTC)', async () => {
+    const internals = load(
+      feeOrder({
+        treatmentFeeAmount: D('351.000'),
+        treatmentFeeTvaRate: null,
+        treatmentFeeHt: null,
+        treatmentFeeCbctHt: null,
+      }),
+      19,
+    );
+    const p = await internals.loadTreatmentFeeForRender('o-1', 'fr');
+    expect(p.quotation.tvaRate).toBe(19);
+    expect(p.cbctFeeAmount).toBe(50);
+    expect(
+      internals.buildLineItems(p, fr).map((l) => [l.description, l.amount]),
+    ).toEqual([
+      ['Honoraires de traitement', 300],
+      ['Supplément CBCT', 50],
+    ]);
+  });
+
+  it('a supplemental child: one line named after its kind and code', async () => {
+    const internals = load(
+      feeOrder({
+        orderType: OrderType.transfer_template,
+        orderCode: 'ORD-1-T1',
+        treatmentFeeAmount: D('143.800'),
+        treatmentFeeHt: D('120.000'),
+        treatmentFeeCbctHt: null,
+        cbctFeeAmount: null,
+      }),
+    );
+    const p = await internals.loadTreatmentFeeForRender('o-1', 'en');
+    expect(p.cbctFeeAmount).toBeNull();
+    expect(p.feeLineLabel).toBe('Transfer template — ORD-1-T1');
+    expect(
+      internals.buildLineItems(p, en).map((l) => [l.description, l.amount]),
+    ).toEqual([['Transfer template — ORD-1-T1', 142.8]]);
   });
 });

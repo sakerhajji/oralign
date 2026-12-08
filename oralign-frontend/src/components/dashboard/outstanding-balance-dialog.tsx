@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { useDoctorOutstandingOrders } from '@/lib/hooks';
 import type { DoctorOutstandingOrder } from '@/lib/api/dashboard.service';
 import { useT } from '@/lib/i18n/lang-context';
+import { moneyRowHref, moneyRowLabel } from './money-row-link';
 import { fr as frLocale } from 'date-fns/locale';
 import type { Locale } from 'date-fns';
 
@@ -329,10 +330,10 @@ function DesktopTable({
                 </div>
               </td>
               <td className="border-b border-border/60 px-5 py-3 text-xs">
-                {row.packName ? (
+                {moneyRowLabel(row, t) ? (
                   <span className="inline-flex items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1 font-medium">
                     <PackageIcon className="h-3 w-3 text-muted-foreground" />
-                    {row.packName}
+                    {moneyRowLabel(row, t)}
                   </span>
                 ) : (
                   <span className="text-muted-foreground">—</span>
@@ -364,7 +365,7 @@ function DesktopTable({
                   className="h-9 gap-1.5"
                   onClick={onRowOpen}
                 >
-                  <Link href={`/dashboard/orders/${row.orderId}?tab=quote`}>
+                  <Link href={moneyRowHref(row)}>
                     {t('dashboard.outstandingDialog.openAction')}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
@@ -398,7 +399,7 @@ function MobileCardList({
       {rows.map((row) => (
         <li key={row.orderId}>
           <Link
-            href={`/dashboard/orders/${row.orderId}?tab=quote`}
+            href={moneyRowHref(row)}
             onClick={onRowOpen}
             className="block rounded-xl border bg-card p-4 shadow-sm transition active:scale-[0.99] active:shadow-md"
           >
@@ -432,10 +433,10 @@ function MobileCardList({
                 total={row.totalPrice}
               />
               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                {row.packName ? (
+                {moneyRowLabel(row, t) ? (
                   <span className="inline-flex items-center gap-1">
                     <PackageIcon className="h-3 w-3" />
-                    {row.packName}
+                    {moneyRowLabel(row, t)}
                   </span>
                 ) : (
                   <span />

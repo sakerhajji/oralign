@@ -78,13 +78,29 @@ function makeService(
   const update = jest.fn((args: { data: Record<string, unknown> }) =>
     Promise.resolve({ ...current, ...args.data }),
   );
+  const companyBillingSettings = {
+    findFirst: jest.fn().mockResolvedValue({
+      // HT, like the CBCT snapshot: each gets this TVA on top.
+      defaultTreatmentFee: d('300.000'),
+      defaultTvaRate: 19,
+      withholdingRate: d(options.withholdingRate ?? '1'),
+      stampDuty: d(options.stampDuty ?? '1'),
+      // The retenue switched on, no threshold (P-D1's rule).
+      withholdingEnabled: true,
+      withholdingThreshold: d('0'),
+      bankDetails: { rib: '123', bankName: 'Bank' },
+    }),
+  };
   const tx = {
     $queryRaw: jest.fn().mockResolvedValue([]),
     dentalOrder: {
       update,
+      // The fee columns as they stand under the lock.
       findUnique: jest.fn().mockResolvedValue({
-        treatmentFeePaidAt: options.paidWhenLocked ? new Date() : null,
-        treatmentFeePaymentStatus: current.treatmentFeePaymentStatus,
+        ...current,
+        treatmentFeePaidAt: options.paidWhenLocked
+          ? new Date()
+          : current.treatmentFeePaidAt,
       }),
     },
     payment: {
@@ -93,21 +109,11 @@ function makeService(
         .mockResolvedValue(options.cardInFlight ? { id: 'p-card' } : null),
     },
     orderAuditLog: { create: jest.fn() },
+    // The live charge is priced under the lock, through the transaction.
+    companyBillingSettings,
   };
   const prisma = {
-    companyBillingSettings: {
-      findFirst: jest.fn().mockResolvedValue({
-        // HT, like the CBCT snapshot: each gets this TVA on top.
-        defaultTreatmentFee: d('300.000'),
-        defaultTvaRate: 19,
-        withholdingRate: d(options.withholdingRate ?? '1'),
-        stampDuty: d(options.stampDuty ?? '1'),
-        // The retenue switched on, no threshold (P-D1's rule).
-        withholdingEnabled: true,
-        withholdingThreshold: d('0'),
-        bankDetails: { rib: '123', bankName: 'Bank' },
-      }),
-    },
+    companyBillingSettings,
     // The actor's name snapshot of the audit rows.
     user: {
       findUnique: jest.fn().mockResolvedValue({ fullName: 'Admin One' }),
@@ -167,7 +173,7 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
         method: PaymentMethod.cash,
       }),
     );
-    // The audit trail keeps the fee due and the split.
+    // The audit trail keeps the fee due, the split and the TVA snapshot.
     expect(auditMetadata(audit)).toEqual({
       method: PaymentMethod.cash,
       amount: 416.5,
@@ -175,7 +181,14 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
       withholdingRate: 1,
       withholdingAmount: 4.165,
       cashAmount: 413.335,
+      tvaRate: 19,
+      ht: 300,
+      cbctHt: 50,
     });
+    // The snapshot is written with the payment (D1).
+    expect(money(data.treatmentFeeTvaRate)).toBe('19.000');
+    expect(money(data.treatmentFeeHt)).toBe('300.000');
+    expect(money(data.treatmentFeeCbctHt)).toBe('50.000');
   });
 
   it('an admin records a cheque: paid at once, method cheque, the fee + the stamp', async () => {
@@ -193,6 +206,9 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
       amount: 416.5,
       stampAmount: 1,
       cashAmount: 417.5,
+      tvaRate: 19,
+      ht: 300,
+      cbctHt: 50,
     });
   });
 
@@ -205,6 +221,9 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
     expect(auditMetadata(audit)).toEqual({
       method: PaymentMethod.cash,
       amount: 416.5,
+      tvaRate: 19,
+      ht: 300,
+      cbctHt: 50,
     });
   });
 
@@ -221,14 +240,15 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
   );
 
   it('refuses the retenue when the company rate is 0 (400 WITHHOLDING_DISABLED)', async () => {
-    const { service, prisma } = makeService(order(), { withholdingRate: '0' });
+    const { service, update } = makeService(order(), { withholdingRate: '0' });
     await expect(
       service.payTreatmentFee('o-1', PaymentMethod.cash, admin, true),
     ).rejects.toMatchObject({
       statusCode: 400,
       errorCode: 'WITHHOLDING_DISABLED',
     });
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    // Checked on the settings read under the lock: nothing written.
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('a transfer proof stores the declared retenue; confirming keeps it', async () => {
@@ -297,10 +317,34 @@ describe('TreatmentFeeService — the stamp and the retenue à la source', () =>
     );
   });
 
-  it('a re-declaration without the retenue clears the earlier one', async () => {
+  it('a replacement over a declaration awaiting keeps its retenue (D3): applyWithholding is ignored', async () => {
     const { service, update } = makeService(
       order({
+        treatmentFeePaymentMethod: PaymentMethod.bank_transfer,
         treatmentFeePaymentStatus: PaymentRecordStatus.awaiting_confirmation,
+        treatmentFeeAmount: d('347.500'),
+        treatmentFeeWithholdingRate: d('1'),
+        treatmentFeeWithholdingAmount: d('3.500'),
+        treatmentFeeStampAmount: d('1.000'),
+        treatmentFeeProofPath: PROOF,
+      }),
+    );
+    await service.uploadTreatmentFeeProof('o-1', receipt, doctor, false);
+    const data = written(update);
+    // Only the declaration itself changes: no amount column is written.
+    expect(data).not.toHaveProperty('treatmentFeeAmount');
+    expect(data).not.toHaveProperty('treatmentFeeWithholdingRate');
+    expect(data).not.toHaveProperty('treatmentFeeWithholdingAmount');
+    expect(data).not.toHaveProperty('treatmentFeeTvaRate');
+    expect(data.treatmentFeeProofPath).toBe(PROOF);
+  });
+
+  it('a re-declaration after a refusal, without the retenue, clears the earlier one', async () => {
+    const { service, update } = makeService(
+      order({
+        treatmentFeePaymentMethod: PaymentMethod.bank_transfer,
+        treatmentFeePaymentStatus: PaymentRecordStatus.rejected,
+        treatmentFeeRejectedAt: new Date('2026-11-21T10:00:00.000Z'),
         treatmentFeeWithholdingRate: d('1'),
         treatmentFeeWithholdingAmount: d('3.500'),
       }),

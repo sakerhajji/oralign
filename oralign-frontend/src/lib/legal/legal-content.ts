@@ -727,7 +727,7 @@ function buildTerms(lang: LegalLang): LegalSection[] {
       heading: '2. Paiement des frais d’étude',
       paragraphs: [
         'Après la transmission du dossier, le praticien procède au paiement des frais d’étude ou de traitement indiqués sur la plateforme.',
-        'Les prix sont affichés dans la même devise que celle utilisée pour le paiement et incluent les taxes applicables, sauf indication contraire.',
+        'Les prix sont affichés dans la devise utilisée pour le paiement. Ils sont indiqués hors taxes (HT) : la TVA au taux en vigueur s’y ajoute, puis le droit de timbre à chaque paiement ; le devis et la facture détaillent ces montants.',
         `Le paiement des frais d’étude permet à l’équipe ${brand} de commencer l’analyse du dossier et l’élaboration de la proposition de traitement.`,
         'Ces frais peuvent être distincts du prix du pack d’aligneurs choisi ultérieurement.',
       ],
@@ -913,7 +913,7 @@ function buildTerms(lang: LegalLang): LegalSection[] {
       heading: '2. Payment of study fees',
       paragraphs: [
         'After submitting the case, the practitioner pays the study or treatment fees shown on the platform.',
-        'Prices are displayed in the same currency as the one used for payment and include applicable taxes, unless otherwise stated.',
+        'Prices are shown in the currency used for payment. They are stated excluding taxes: VAT at the applicable rate is added, then the stamp duty on each payment; the quote and the invoice detail these amounts.',
         `Payment of the study fees allows the ${brand} team to begin analyzing the case and preparing the treatment proposal.`,
         'These fees may be separate from the price of the aligner pack chosen later.',
       ],

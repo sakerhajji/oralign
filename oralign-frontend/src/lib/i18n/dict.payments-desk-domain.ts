@@ -60,6 +60,9 @@ export const paymentsDeskDomainDict = {
       installment: { en: 'Installment {n}', fr: 'Échéance n°{n}' } as T,
       installmentNoRank: { en: 'Pack installment', fr: 'Échéance de forfait' } as T,
       treatment_fee: { en: 'Treatment fee', fr: 'Honoraires de traitement' } as T,
+      // A paid supplemental request (a child order) on the fee rails:
+      // every desk, list and history row of its payment.
+      supplemental: { en: 'Supplement — {kind} — {code}', fr: 'Supplément — {kind} — {code}' } as T,
     },
     seen: {
       new: { en: 'New', fr: 'Nouveau' } as T,
@@ -196,6 +199,11 @@ export const paymentsDeskDomainDict = {
       confirmBodyFee: {
         en: 'The treatment fee will be marked paid and the treatment plan can be prepared. The practitioner is notified.',
         fr: 'Les honoraires seront marqués payés et le plan de traitement pourra être préparé. Le praticien en est informé.',
+      } as T,
+      // A supplemental request's charge (a child order on the fee rails).
+      confirmBodySupplemental: {
+        en: 'The request will be marked paid and its production can start. The practitioner is notified.',
+        fr: 'La demande sera marquée payée et sa fabrication pourra démarrer. Le praticien en est informé.',
       } as T,
       notesLabel: { en: 'Internal note (optional)', fr: 'Note interne (facultatif)' } as T,
       notesPh: {

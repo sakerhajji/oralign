@@ -23,6 +23,7 @@ import {
 import { toast } from '@/lib/toast';
 import { useT } from '@/lib/i18n/lang-context';
 import type { TransferQueuePage } from '@/lib/types';
+import { SUPPLEMENTAL_ORDERS_KEY } from './order-keys';
 import { invalidatePaymentViews, transferQueueKeys } from './payment-keys';
 import { orderKeys } from './use-orders';
 import { quotationKeys } from './use-quotations';
@@ -59,6 +60,9 @@ function invalidateTransfer(queryClient: QueryClient, ref: TransferRef): void {
   invalidatePaymentViews(queryClient);
   void queryClient.invalidateQueries({ queryKey: orderKeys.lists() });
   void queryClient.invalidateQueries({ queryKey: orderKeys.detail(ref.orderId) });
+  // A fee settled or refused on a supplemental child moves its request
+  // card's charge status (payable → paid / refused).
+  void queryClient.invalidateQueries({ queryKey: SUPPLEMENTAL_ORDERS_KEY });
   if (ref.kind === 'installment') {
     void queryClient.invalidateQueries({ queryKey: quotationKeys.all });
   }
@@ -89,6 +93,7 @@ export function useOpenTransferReview(): UseMutationResult<
       invalidatePaymentViews(queryClient);
       // The order's own fee state reads « À vérifier » from now on.
       void queryClient.invalidateQueries({ queryKey: orderKeys.detail(ref.orderId) });
+      void queryClient.invalidateQueries({ queryKey: SUPPLEMENTAL_ORDERS_KEY });
     },
   });
 }

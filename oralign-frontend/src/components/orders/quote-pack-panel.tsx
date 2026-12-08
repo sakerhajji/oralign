@@ -130,6 +130,7 @@ import {
 import {
   isHtPricedQuote,
   previewInstallmentCharges,
+  previewPaymentCharge,
   previewPlanStamps,
 } from '@/lib/billing/tax-split';
 import { formatTimestampDay } from '@/lib/utils/calendar-date';
@@ -2214,6 +2215,10 @@ function RecordCashDialog({
                     notes: notes.trim() || undefined,
                     method,
                     applyWithholding: apply,
+                    // The cash shown on the button: a stale figure (the
+                    // quote re-priced meanwhile) is refused with a 409 and
+                    // the hook reloads the quote.
+                    expectedCash: charge.cash,
                   },
                 },
                 { onSuccess: onClose },
@@ -2503,6 +2508,7 @@ function DoctorPlanView({
             tvaRate={rates.tvaRate}
             stamp={rates.stampDuty}
             currency={quote.currency}
+            basis={isHtPricedQuote(quote) ? 'ht' : 'ttc'}
           />
         </CardContent>
       </Card>
@@ -3080,6 +3086,17 @@ function PaymentMethodDialog({
           bankReference: bankReference.trim() || undefined,
           proofFile: receipt.file,
           applyWithholding: withholdingApplied,
+          // This installment's own cash as shown (each is its own payment:
+          // its stamp, its retenue). A replacement keeps the declared
+          // amounts, so the server does not compare it there.
+          expectedCash: replacing
+            ? undefined
+            : previewPaymentCharge(
+                row.amount,
+                rates.stampDuty,
+                rates.withholdingRate,
+                withholdingApplied,
+              ).cash,
           idempotencyKey: installmentIdempotencyKey(baseKey, row.installmentNumber),
           onUploadProgress: setUploadFraction,
           intent: replacing ? 'replace' : 'declare',

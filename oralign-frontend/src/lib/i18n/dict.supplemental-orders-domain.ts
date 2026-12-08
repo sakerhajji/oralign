@@ -55,7 +55,7 @@ export const supplementalOrdersDomainDict = {
     coverage: {
       review_required: { en: 'Pending admin review', fr: 'À valider par l’administration' } as T,
       included: { en: 'Included in the pack', fr: 'Incluse dans le forfait' } as T,
-      chargeable: { en: 'On quotation', fr: 'Sur devis' } as T,
+      chargeable: { en: 'Chargeable', fr: 'Payante' } as T,
       warranty_approved: { en: 'Warranty accepted · free', fr: 'Garantie acceptée · gratuite' } as T,
       warranty_rejected: { en: 'Warranty declined', fr: 'Garantie refusée' } as T,
       estimate: { en: 'Estimate: {coverage}', fr: 'Estimation : {coverage}' } as T,
@@ -79,12 +79,12 @@ export const supplementalOrdersDomainDict = {
         fr: 'Cette correction entre dans le nombre de corrections prévu par le forfait.',
       } as T,
       included_corrections_exhausted: {
-        en: 'The corrections included in the pack have all been used: a quotation will follow.',
-        fr: 'Les corrections incluses dans le forfait ont toutes été utilisées : un devis sera établi.',
+        en: 'The corrections included in the pack have all been used: this request is chargeable.',
+        fr: 'Les corrections incluses dans le forfait ont toutes été utilisées : cette demande est payante.',
       } as T,
       coverage_expired: {
-        en: 'The treatment period covered by the pack has ended: a quotation will follow.',
-        fr: 'La durée de traitement couverte par le forfait est dépassée : un devis sera établi.',
+        en: 'The treatment period covered by the pack has ended: this request is chargeable.',
+        fr: 'La durée de traitement couverte par le forfait est dépassée : cette demande est payante.',
       } as T,
       allowance_unknown: {
         en: 'The pack does not state how many corrections it includes: the administration will decide.',
@@ -99,8 +99,8 @@ export const supplementalOrdersDomainDict = {
         fr: 'Aucun forfait réglé n’est enregistré pour ce dossier : l’administration tranchera.',
       } as T,
       requires_quote: {
-        en: 'This request is billed on a quotation.',
-        fr: 'Cette demande est facturée sur devis.',
+        en: 'This request is chargeable: its amount (excl. VAT) is set on approval.',
+        fr: 'Cette demande est payante : son montant HT est fixé à l’acceptation.',
       } as T,
       warranty_review_required: {
         en: 'The administration examines the defect before deciding.',
@@ -701,7 +701,7 @@ export const supplementalOrdersDomainDict = {
       },
       coverage: {
         included: { en: 'Included in the pack', fr: 'Incluse dans le forfait' } as T,
-        chargeable: { en: 'On quotation', fr: 'Sur devis' } as T,
+        chargeable: { en: 'Chargeable', fr: 'Payante' } as T,
         warranty_approved: { en: 'Accept the warranty (free)', fr: 'Accepter la garantie (gratuit)' } as T,
       },
     },
@@ -966,8 +966,8 @@ export const supplementalOrdersDomainDict = {
         fr: 'La garantie a été refusée : {reason}',
       } as T,
       charge: {
-        en: 'A replacement request will be created for the aligners in this claim. It is not covered: it will be billed on a quotation once approved.',
-        fr: 'Une demande de remplacement sera créée pour les aligneurs de cette réclamation. Elle n’est pas couverte : elle sera facturée sur devis après validation.',
+        en: 'A replacement request will be created for the aligners in this claim. It is not covered: its amount will be set on approval, and production starts after payment.',
+        fr: 'Une demande de remplacement sera créée pour les aligneurs de cette réclamation. Elle n’est pas couverte : son montant sera fixé à l’acceptation, et la fabrication démarrera après paiement.',
       } as T,
       confirm: { en: 'Create the paid replacement', fr: 'Créer le remplacement payant' } as T,
     },
@@ -986,6 +986,123 @@ export const supplementalOrdersDomainDict = {
         fr: 'Brouillon de remplacement payant créé : complétez-le puis envoyez-le.',
       } as T,
       deleted: { en: 'Draft deleted.', fr: 'Brouillon supprimé.' } as T,
+      chargeSet: { en: 'Amount saved.', fr: 'Montant enregistré.' } as T,
+    },
+
+    /**
+     * A paid request's price (REMAINDER-SPEC §D.4): set HT by an admin at
+     * approval (prefilled from the billing settings tariffs), TVA added at
+     * payment, paid once from the child's banner.
+     */
+    charge: {
+      title: { en: 'Amount', fr: 'Montant' } as T,
+      status: {
+        needs_amount: { en: 'Amount to set', fr: 'Montant à définir' } as T,
+        quoted: { en: 'Paid through its quote', fr: 'Réglée par devis' } as T,
+        payable: { en: 'To pay', fr: 'À régler' } as T,
+        refused: { en: 'Transfer refused', fr: 'Virement refusé' } as T,
+        awaiting: { en: 'Transfer being checked', fr: 'Virement en vérification' } as T,
+        paid: { en: 'Paid on {date}', fr: 'Payé le {date}' } as T,
+        paidNoDate: { en: 'Paid', fr: 'Payé' } as T,
+      },
+      ht: { en: 'Amount excl. VAT', fr: 'Montant HT' } as T,
+      tva: { en: 'VAT ({rate} %)', fr: 'TVA ({rate} %)' } as T,
+      ttc: { en: 'Total incl. VAT', fr: 'Total TTC' } as T,
+      stamp: { en: 'Stamp duty', fr: 'Droit de timbre' } as T,
+      withholding: { en: 'Withholding tax', fr: 'Retenue à la source' } as T,
+      cashPaid: { en: 'Amount paid', fr: 'Montant réglé' } as T,
+      cashDeclared: { en: 'Transfer amount', fr: 'Montant du virement' } as T,
+      stampNote: {
+        en: '+ {stamp} stamp duty at payment',
+        fr: '+ droit de timbre {stamp} au paiement',
+      } as T,
+      amountLabel: { en: 'Amount excl. VAT ({currency})', fr: 'Montant HT ({currency})' } as T,
+      amountHint: {
+        en: 'Prefilled from the Billing settings tariffs; you can change it.',
+        fr: 'Prérempli depuis les tarifs des Réglages de facturation ; modifiable.',
+      } as T,
+      amountInvalid: {
+        en: 'Enter an amount excl. VAT above 0, with at most 3 decimals.',
+        fr: 'Saisissez un montant HT supérieur à 0, avec 3 décimales au plus.',
+      } as T,
+      picksLabel: { en: 'Suggested prices', fr: 'Tarifs proposés' } as T,
+      pick: {
+        refinementTwo: { en: 'Refinement, two arches', fr: 'Finition deux arcades' } as T,
+        refinementOne: { en: 'Refinement, one arch', fr: 'Finition une arcade' } as T,
+        replacementCount: {
+          en: '{aligners} aligner(s) × {copies} cop. × {arches} arch(es)',
+          fr: '{aligners} aligneur(s) × {copies} ex. × {arches} arcade(s)',
+        } as T,
+        replacementOne: { en: '1 aligner, one arch', fr: '1 aligneur, une arcade' } as T,
+        transferCount: {
+          en: '{trays} tray(s) × {arches} arch(es)',
+          fr: '{trays} gouttière(s) × {arches} arcade(s)',
+        } as T,
+        transferOne: { en: '1 tray, one arch', fr: '1 gouttière, une arcade' } as T,
+        retainers: { en: 'Retainers', fr: 'Contention' } as T,
+      },
+      pickAmount: { en: '{amount} excl. VAT', fr: '{amount} HT' } as T,
+      preview: {
+        en: '{ht} excl. VAT + {rate} % VAT ({tva}) = {ttc} incl. VAT · + {stamp} stamp duty at payment',
+        fr: '{ht} HT + TVA {rate} % ({tva}) = {ttc} TTC · + timbre {stamp} au paiement',
+      } as T,
+      previewNoStamp: {
+        en: '{ht} excl. VAT + {rate} % VAT ({tva}) = {ttc} incl. VAT',
+        fr: '{ht} HT + TVA {rate} % ({tva}) = {ttc} TTC',
+      } as T,
+      noteLabel: {
+        en: 'Note about the amount, for the practitioner (optional)',
+        fr: 'Note sur le montant, pour le praticien (facultatif)',
+      } as T,
+      setTitle: { en: 'Set the amount', fr: 'Définir le montant' } as T,
+      editTitle: { en: 'Change the amount', fr: 'Modifier le montant' } as T,
+      dialogDescription: {
+        en: 'Request {code}: amount excl. VAT. VAT and the stamp duty are added at payment.',
+        fr: 'Demande {code} : montant HT. La TVA et le droit de timbre s’ajoutent au paiement.',
+      } as T,
+      edit: { en: 'Change the amount', fr: 'Modifier le montant' } as T,
+      save: { en: 'Save', fr: 'Enregistrer' } as T,
+      quotedHint: {
+        en: 'This request has a quote: pay it from the Quote tab.',
+        fr: 'Cette demande a un devis : réglez-la depuis l’onglet Devis.',
+      } as T,
+      viewQuote: { en: 'View the quote', fr: 'Voir le devis' } as T,
+      payFromBanner: {
+        en: 'Pay for this request from the banner at the top of the page.',
+        fr: 'Réglez cette demande depuis le bandeau en haut de la page.',
+      } as T,
+      setFromBanner: {
+        en: 'Set the amount from the banner at the top of the page.',
+        fr: 'Définissez le montant depuis le bandeau en haut de la page.',
+      } as T,
+      waitingAmount: {
+        en: 'The Oralign team is setting the amount of this request; you can pay it afterwards.',
+        fr: 'L’équipe Oralign fixe le montant de cette demande ; vous pourrez la régler ensuite.',
+      } as T,
+      badge: {
+        due: { en: 'Charge to pay', fr: 'Supplément à régler' } as T,
+        missing: { en: 'Amount to set', fr: 'Montant à définir' } as T,
+      },
+    },
+
+    /** The child order's banner, above its tabs. */
+    gate: {
+      setAmountTitle: { en: 'Amount to set: {kind}', fr: 'Montant à définir : {kind}' } as T,
+      setAmountHint: {
+        en: 'Set this request’s amount excl. VAT: the practitioner can then pay for it.',
+        fr: 'Fixez le montant HT de cette demande : le praticien pourra ensuite la régler.',
+      } as T,
+      setAmount: { en: 'Set the amount', fr: 'Définir le montant' } as T,
+      payTitle: {
+        en: 'Charge to pay: {kind} — {amount} incl. VAT',
+        fr: 'Supplément à régler : {kind} — {amount} TTC',
+      } as T,
+      payHint: {
+        en: 'Production starts once the payment is received. The stamp duty is added at payment.',
+        fr: 'La fabrication démarre dès le paiement reçu. Le droit de timbre s’ajoute au paiement.',
+      } as T,
+      pay: { en: 'Pay', fr: 'Payer' } as T,
+      paidTitle: { en: 'Charge paid: {kind}', fr: 'Supplément payé : {kind}' } as T,
     },
 
     /** Server error codes (messages stay English server side). */
@@ -1039,8 +1156,8 @@ export const supplementalOrdersDomainDict = {
         fr: 'Indiquez le motif du refus.',
       } as T,
       SUPPLEMENTAL_ALLOWANCE_EXHAUSTED: {
-        en: 'The corrections included in the pack are used up: choose “On quotation”.',
-        fr: 'Les corrections incluses dans le forfait sont épuisées : choisissez « Sur devis ».',
+        en: 'The corrections included in the pack are used up: choose “Chargeable”.',
+        fr: 'Les corrections incluses dans le forfait sont épuisées : choisissez « Payante ».',
       } as T,
       SUPPLEMENTAL_CONVERSION_NOT_ALLOWED: {
         en: 'Only a declined warranty claim can become a paid replacement.',
@@ -1059,8 +1176,8 @@ export const supplementalOrdersDomainDict = {
         fr: 'Les honoraires de traitement ne concernent que le dossier initial.',
       } as T,
       SUPPLEMENTAL_NOT_QUOTABLE: {
-        en: 'Only a request approved as “On quotation” can be quoted.',
-        fr: 'Seule une demande validée « Sur devis » peut faire l’objet d’un devis.',
+        en: 'Supplemental requests no longer go through a quote: their amount is set on approval.',
+        fr: 'Les demandes supplémentaires ne passent plus par un devis : leur montant est fixé à l’acceptation.',
       } as T,
       SUPPLEMENTAL_PLAN_NOT_AVAILABLE: {
         en: 'This request type has no treatment plan of its own: it uses the case’s plan.',
@@ -1069,6 +1186,31 @@ export const supplementalOrdersDomainDict = {
       SUPPLEMENTAL_PLAN_REQUIRES_APPROVAL: {
         en: 'A treatment plan can be created once the request is approved.',
         fr: 'Un plan de traitement peut être créé une fois la demande approuvée.',
+      } as T,
+      SUPPLEMENTAL_CHARGE_REQUIRED: {
+        en: 'Enter the amount excl. VAT of this chargeable request.',
+        fr: 'Indiquez le montant HT de cette demande payante.',
+      } as T,
+      SUPPLEMENTAL_CHARGE_NOT_ALLOWED: {
+        en: 'An amount only applies to a request approved as chargeable.',
+        fr: 'Un montant ne s’applique qu’à une demande acceptée comme payante.',
+      } as T,
+      SUPPLEMENTAL_CHARGE_NOT_SET: {
+        en: 'This request’s amount is not set yet: the Oralign team must set it before payment.',
+        fr: 'Le montant de cette demande n’est pas encore fixé : l’équipe Oralign doit le définir avant le paiement.',
+      } as T,
+      SUPPLEMENTAL_CHARGE_LOCKED: {
+        en: 'A payment for this request was already received or is being checked: the amount can no longer be changed.',
+        fr: 'Un paiement de cette demande est déjà reçu ou en attente de vérification : le montant ne peut plus être modifié.',
+      } as T,
+      SUPPLEMENTAL_CHARGE_QUOTE_EXISTS: {
+        en: 'This request already has a quote: pay it through its quote, or cancel the quote before setting an amount.',
+        fr: 'Cette demande a déjà un devis : réglez-la par son devis, ou annulez le devis avant de fixer un montant.',
+      } as T,
+      /** setCharge / review while a card payment of the child is open. */
+      PAYMENT_ATTEMPT_IN_PROGRESS: {
+        en: 'A card payment for this request is in progress: wait until it ends or expires, then try again.',
+        fr: 'Un paiement par carte de cette demande est en cours : attendez qu’il aboutisse ou expire, puis réessayez.',
       } as T,
       /** A refused value without an error code (draft save). */
       invalidInput: {

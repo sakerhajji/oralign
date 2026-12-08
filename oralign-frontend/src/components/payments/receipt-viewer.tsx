@@ -45,6 +45,7 @@ export function ReceiptSummary({
   split,
   currency,
   kind = 'installment',
+  orderType,
   sentAt,
   rejectionReason,
   patientName,
@@ -62,12 +63,22 @@ export function ReceiptSummary({
   split: RecordedSplit | null;
   currency: string;
   kind?: 'installment' | 'fee';
+  /**
+   * The order's type on a fee receipt: a supplemental child's due line
+   * names the request (« Remplacement d'aligneurs (TTC) »), as in
+   * TreatmentFeeReceiptDialog.
+   */
+  orderType?: string | null;
   sentAt?: string | null;
   rejectionReason?: string | null;
   patientName?: string | null;
 }) {
   const { t, lang } = useT();
   const reason = refusalReasonOf(rejectionReason);
+  const dueLabel =
+    kind === 'fee' && orderType && orderType !== 'initial'
+      ? t('feeUi.payDialog.dueSupplemental', { kind: t(`supplemental.type.${orderType}`) })
+      : undefined;
   return (
     <div className="space-y-4">
       <h3 className="text-sm font-medium">{t('transfers.viewer.summary')}</h3>
@@ -108,6 +119,7 @@ export function ReceiptSummary({
           split={split}
           currency={currency}
           kind={kind}
+          dueLabel={dueLabel}
           cashLabel={t('transfers.viewer.amount')}
         />
       ) : null}

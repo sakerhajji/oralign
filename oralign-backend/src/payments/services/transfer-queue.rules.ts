@@ -1,4 +1,5 @@
 import {
+  OrderType,
   PaymentMethod,
   PaymentPurpose,
   PaymentRecordStatus,
@@ -68,6 +69,14 @@ export interface TransferQueueRow {
   paymentId: string | null;
   orderId: string;
   orderCode: string;
+  /**
+   * treatment_fee: the order's kind (initial = the treatment fee; any
+   * other = the charge of a paid supplemental request). installment: null
+   * (a pack quote bills the case).
+   */
+  orderType: OrderType | null;
+  /** The case's code when the order is a supplemental request; else null. */
+  parentOrderCode: string | null;
   quotationId: string | null;
   installmentNumber: number | null;
   doctor: { id: string; fullName: string } | null;
@@ -422,6 +431,8 @@ export type InstallmentQueueSource = Prisma.PaymentGetPayload<{
 export const TREATMENT_FEE_QUEUE_SELECT = {
   id: true,
   orderCode: true,
+  orderType: true,
+  parentOrder: { select: { orderCode: true } },
   updatedAt: true,
   treatmentFeeAmount: true,
   treatmentFeeWithholdingAmount: true,
@@ -460,6 +471,8 @@ export function installmentQueueRow(
     paymentId: payment.id,
     orderId: payment.orderId,
     orderCode: payment.order.orderCode,
+    orderType: null,
+    parentOrderCode: null,
     quotationId: payment.quotationId,
     installmentNumber: payment.installment?.installmentNumber ?? null,
     doctor: person(payment.order.doctor),
@@ -526,6 +539,8 @@ export function treatmentFeeQueueRow(
     paymentId: null,
     orderId: order.id,
     orderCode: order.orderCode,
+    orderType: order.orderType,
+    parentOrderCode: order.parentOrder?.orderCode ?? null,
     quotationId: null,
     installmentNumber: null,
     doctor: person(order.doctor),

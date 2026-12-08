@@ -172,9 +172,9 @@ export const chromeDomainDict = {
       colSold: { en: 'Sold', fr: 'Vendus' } as T,
       // Phone row: the count with its word, in sentence case.
       soldCount: { en: '{count} sold', fr: '{count} vendus' } as T,
-      colRevenue: { en: 'Revenue', fr: 'Chiffre d’affaires' } as T,
+      colRevenue: { en: 'Revenue incl. VAT', fr: 'CA TTC' } as T,
       colCollected: { en: 'Collected', fr: 'Encaissé' } as T,
-      colCurrentPrice: { en: 'Current price', fr: 'Prix actuel' } as T,
+      colCurrentPrice: { en: 'Current price excl. VAT', fr: 'Prix actuel HT' } as T,
       inactive: { en: 'inactive', fr: 'inactif' } as T,
     },
   },

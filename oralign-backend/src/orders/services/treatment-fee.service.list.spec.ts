@@ -285,10 +285,57 @@ describe('TreatmentFeeService.listTreatmentFees (treatment-fee history)', () => 
         submittedAt: null,
         updatedAt,
         invoiceNumber: 'TF-000042',
+        // C8: the kind of case and the TVA snapshot (none: legacy TTC).
+        orderType: 'initial',
+        parentOrderCode: null,
+        tvaRate: null,
+        ht: null,
+        cbctHt: null,
         doctor: { id: 'u-doc', fullName: 'Dr Amine', email: 'a@example.com' },
         patient: { id: 'p-1', fullName: 'Sarah Morgan' },
       });
       expect(page.data[1].invoiceNumber).toBeNull();
+    });
+
+    it('a child charge row: its kind, its parent code and the TVA snapshot (C8)', async () => {
+      const { service, findMany } = makeService([
+        {
+          id: 'o-9',
+          orderCode: 'WAR_20261205',
+          orderType: 'warranty',
+          parentOrder: { orderCode: 'Sarah_Morgan_20261106' },
+          treatmentFeeAmount: new Prisma.Decimal('120.000'),
+          treatmentFeeTvaRate: new Prisma.Decimal('19.000'),
+          treatmentFeeHt: new Prisma.Decimal('100.000'),
+          treatmentFeeCbctHt: null,
+          treatmentFeePaymentMethod: PaymentMethod.cash,
+          treatmentFeePaymentStatus: PaymentRecordStatus.success,
+          treatmentFeePaidAt: new Date('2026-12-05T09:00:00.000Z'),
+          treatmentFeeProofPath: null,
+          treatmentFeeInvoiceNumber: null,
+          submittedAt: null,
+          updatedAt: new Date('2026-12-05T09:00:01.000Z'),
+          doctor: { id: 'u-doc', fullName: 'Dr Amine', email: 'a@example.com' },
+          patient: { id: 'p-1', fullName: 'Sarah Morgan' },
+        },
+      ]);
+
+      const page = await service.listTreatmentFees({}, admin);
+
+      expect(findManyArgs(findMany).select).toMatchObject({
+        orderType: true,
+        parentOrder: { select: { orderCode: true } },
+        treatmentFeeTvaRate: true,
+        treatmentFeeHt: true,
+        treatmentFeeCbctHt: true,
+      });
+      expect(page.data[0]).toMatchObject({
+        orderType: 'warranty',
+        parentOrderCode: 'Sarah_Morgan_20261106',
+        tvaRate: 19,
+        ht: 100,
+        cbctHt: null,
+      });
     });
 
     it('shows the retenue a practitioner kept back, next to the cash', async () => {

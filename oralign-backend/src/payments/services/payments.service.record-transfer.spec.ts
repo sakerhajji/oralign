@@ -809,6 +809,59 @@ describe('PaymentsService.recordBankTransfer (« Saisir un virement »)', () => 
     });
   });
 
+  it('expectedCash matching the cash about to be stored: recorded', async () => {
+    const { service } = setup();
+    const payment = await service.recordBankTransfer({
+      installmentId: 'i-1',
+      caller: admin,
+      receipt,
+      expectedCash: 1001,
+    });
+    expect(payment.status).toBe(PaymentRecordStatus.success);
+  });
+
+  it('expectedCash not the cash about to be stored: 409 PAYMENT_CHARGE_CHANGED, nothing written, the receipt unlinked', async () => {
+    const { service, tx, audits, settings } = setup();
+    settings.stampDuty = d('2');
+    const error = await rejection(
+      service.recordBankTransfer({
+        installmentId: 'i-1',
+        caller: admin,
+        receipt,
+        expectedCash: 1001,
+      }),
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(tx.payment.create).not.toHaveBeenCalled();
+    expect(audits).toHaveLength(0);
+    expect(removed).toHaveBeenCalledWith(ADMIN_PROOF);
+  });
+
+  it('record-cash beside it: the cash the admin saw is recorded; another figure is a 409, nothing written', async () => {
+    const ok = setup();
+    await ok.service.recordCash({
+      installmentId: 'i-1',
+      caller: admin,
+      expectedCash: 1001,
+    });
+    expect(ok.tx.payment.create).toHaveBeenCalledTimes(1);
+
+    const changed = setup();
+    changed.settings.stampDuty = d('2');
+    const error = await rejection(
+      changed.service.recordCash({
+        installmentId: 'i-1',
+        caller: admin,
+        expectedCash: 1001,
+      }),
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.errorCode).toBe('PAYMENT_CHARGE_CHANGED');
+    expect(changed.tx.payment.create).not.toHaveBeenCalled();
+    expect(changed.audits).toHaveLength(0);
+  });
+
   it('the written receipt is unlinked when the transaction fails', async () => {
     const { service, tx } = setup();
     tx.orderAuditLog.create.mockRejectedValueOnce(new Error('db down'));

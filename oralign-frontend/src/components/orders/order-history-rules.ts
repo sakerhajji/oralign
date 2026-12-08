@@ -41,6 +41,9 @@ const ADMIN_RECORDABLE_ACTIONS: ReadonlySet<string> = new Set([
   'treatment_fee_confirmed',
 ]);
 
+/** The `status_changed` reason of a supplemental charge paid (backend CHARGE_PAID_REASON). */
+export const CHARGE_PAID_REASON = 'supplemental_charge_paid';
+
 /**
  * The dictionary key of an entry's action: a journaled batch unlock says
  * what released it (`batch_unlocked_payment`, `_installment_cancelled`,
@@ -48,9 +51,20 @@ const ADMIN_RECORDABLE_ACTIONS: ReadonlySet<string> = new Set([
  * A transfer an admin recorded (source admin_recorded) reads as recorded,
  * not as a declaration confirmed (`payment_confirmed_admin_recorded`,
  * `treatment_fee_confirmed_admin_recorded`).
+ * A quote re-priced when prices became HT (metadata kind `ht_switch`, the
+ * switch-day SQL or the sweep) reads as `quotation_updated_ht_switch`; a
+ * status moved by a supplemental charge paid (reason
+ * `supplemental_charge_paid`) as `status_changed_charge_paid`. Any other
+ * action, `supplemental_charge_set` included, keeps its own key.
  */
 export function actionKeyOf(entry: EntryLike): string {
   const source = entry.metadata?.source;
+  if (entry.action === 'quotation_updated' && entry.metadata?.kind === 'ht_switch') {
+    return 'quotation_updated_ht_switch';
+  }
+  if (entry.action === 'status_changed' && entry.metadata?.reason === CHARGE_PAID_REASON) {
+    return 'status_changed_charge_paid';
+  }
   if (entry.action === 'batch_unlocked' && typeof source === 'string' && /^[a-z_]+$/.test(source)) {
     return `batch_unlocked_${source}`;
   }
@@ -58,6 +72,26 @@ export function actionKeyOf(entry: EntryLike): string {
     return `${entry.action}_admin_recorded`;
   }
   return entry.action;
+}
+
+/**
+ * What a `supplemental_charge_set` row says (metadata `{ chargeHt,
+ * previousChargeHt, chargeNote, tvaRate, chargeTtc }`): the amount set, or
+ * changed from the previous one; null when the row carries no amount.
+ */
+export function chargeSetSummary(
+  entry: EntryLike,
+):
+  | { key: 'taxBasis.history.chargeSet'; ht: number }
+  | { key: 'taxBasis.history.chargeChanged'; ht: number; before: number }
+  | null {
+  if (entry.action !== 'supplemental_charge_set') return null;
+  const ht = amountOf(entry.metadata?.chargeHt);
+  if (ht === null) return null;
+  const before = amountOf(entry.metadata?.previousChargeHt);
+  return before === null || Math.abs(before - ht) < 0.0005
+    ? { key: 'taxBasis.history.chargeSet', ht }
+    : { key: 'taxBasis.history.chargeChanged', ht, before };
 }
 
 /** A trimmed, non-blank string from metadata, else null. */

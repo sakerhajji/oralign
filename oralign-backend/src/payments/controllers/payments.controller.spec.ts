@@ -136,7 +136,10 @@ describe('PaymentsController over HTTP', () => {
     it('no field: the retenue is not applied', async () => {
       const res = await post(url).field('bankReference', 'TRF-1');
       expect(res.status).toBe(200);
-      expect(declareBankTransfer.mock.calls[0][0].applyWithholding).toBeUndefined();
+      const [args] = declareBankTransfer.mock.calls[0] as [
+        { applyWithholding?: boolean },
+      ];
+      expect(args.applyWithholding).toBeUndefined();
     });
 
     it('anything but true / false is a 400', async () => {
@@ -182,6 +185,33 @@ describe('PaymentsController over HTTP', () => {
         settledAmount: 1000,
       });
     });
+
+    it('passes expectedCash through (D4); omitted means no check', async () => {
+      caller = asUser('u-admin', UserRole.admin);
+      const withCash = await post(url).send({
+        method: 'cash',
+        expectedCash: 1001,
+      });
+      expect(withCash.status).toBe(200);
+      expect(recordCash).toHaveBeenLastCalledWith(
+        expect.objectContaining({ method: 'cash', expectedCash: 1001 }),
+      );
+      const without = await post(url).send({ method: 'cash' });
+      expect(without.status).toBe(200);
+      expect(recordCash).toHaveBeenLastCalledWith(
+        expect.objectContaining({ expectedCash: undefined }),
+      );
+    });
+
+    it.each([-1, 1.0005, 'abc'])(
+      'expectedCash %p is a 400',
+      async (expectedCash) => {
+        caller = asUser('u-admin', UserRole.admin);
+        const res = await post(url).send({ method: 'cash', expectedCash });
+        expect(res.status).toBe(400);
+        expect(recordCash).not.toHaveBeenCalled();
+      },
+    );
 
     it.each(['card', 'bank_transfer'])('method %s is a 400', async (method) => {
       caller = asUser('u-admin', UserRole.admin);

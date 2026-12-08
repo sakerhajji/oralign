@@ -134,6 +134,56 @@ describe('InvoiceService.computeMoney', () => {
       netPayable: 118.81,
     });
   });
+
+  it('HT mode rounds the TVA half-up in Decimal: 0.35 @ 19 % -> 0.067 (binary floats gave 0.066)', () => {
+    const totals = InvoiceService.computeTotals(
+      [{ description: 'Élastiques', quantity: 1, unitPrice: 0.35 }],
+      19,
+      0,
+      0,
+    );
+    expect(totals).toEqual({
+      subTotalHt: 0.35,
+      tvaAmount: 0.067,
+      totalTtc: 0.417,
+      discountApplied: 0,
+      lineHt: [0.35],
+    });
+  });
+
+  it('HT mode: per-line rates, a remise spread over the lines, clamped to the gross', () => {
+    const totals = InvoiceService.computeTotals(
+      [
+        { description: 'A', quantity: 3, unitPrice: 0.35 },
+        { description: 'B', quantity: 1, unitPrice: 10, tvaRate: 7 },
+      ],
+      19,
+      1.05,
+      1,
+    );
+    // Gross 1.05 + 10 = 11.05; remise 1.05 -> 10, ratio 10 / 11.05.
+    // TVA = 1.05 x r x 19 % + 10 x r x 7 % = 0.180543 + 0.633484 = 0.814.
+    expect(totals).toEqual({
+      subTotalHt: 10,
+      tvaAmount: 0.814,
+      totalTtc: 11.814,
+      discountApplied: 1.05,
+      lineHt: [1.05, 10],
+    });
+    const clamped = InvoiceService.computeTotals(
+      [{ description: 'A', quantity: 1, unitPrice: 5 }],
+      19,
+      9,
+      1,
+    );
+    expect(clamped).toEqual({
+      subTotalHt: 0,
+      tvaAmount: 0,
+      totalTtc: 1,
+      discountApplied: 5,
+      lineHt: [5],
+    });
+  });
 });
 
 describe('toInvoiceJson', () => {
@@ -723,9 +773,13 @@ describe('InvoiceService.searchPractitioners', () => {
             treatmentFeeAmount: D('199.000'),
             treatmentFeeWithholdingAmount: D('2.000'),
             treatmentFeeStampAmount: D('1.000'),
+            treatmentFeeTvaRate: null,
             quotation: {
               id: 'q-1',
               totalTtc: 2380,
+              subTotalHt: 2000,
+              tvaRate: 19,
+              pricesIncludeTax: null,
               packName: 'Pack Confort',
               status: 'approved',
               deletedAt: null,
@@ -735,12 +789,16 @@ describe('InvoiceService.searchPractitioners', () => {
             invoices: [
               {
                 totalTtc: D('201.000'),
+                subTotalHt: D('168.067'),
                 stampDuty: D('1.000'),
+                status: InvoiceStatus.paid,
                 treatmentFeeOrderId: 'o-1',
               },
               {
                 totalTtc: D('1191.000'),
+                subTotalHt: D('1000.840'),
                 stampDuty: D('1.000'),
+                status: InvoiceStatus.paid,
                 treatmentFeeOrderId: null,
               },
             ],
@@ -789,15 +847,20 @@ describe('InvoiceService.searchPractitioners', () => {
           treatmentFeeAmount: 199,
           // cash + retenue - stamp: the fee itself, comparable to the facture.
           treatmentFeeDue: 200,
+          treatmentFeeTvaRate: null,
           quotation: {
             id: 'q-1',
             totalTtc: 2380,
+            subTotalHt: 2000,
+            tvaRate: 19,
+            pricesIncludeTax: null,
             packName: 'Pack Confort',
             status: 'approved',
           },
           // The quote line must not subtract the fee's facture (#17), and
           // both figures leave the stamps out (TTC billed, stamp excluded).
           quoteInvoicedTotal: 1190,
+          quoteInvoicedHt: 1000.84,
           feeInvoicedTotal: 200,
         },
       ],
@@ -808,7 +871,13 @@ describe('InvoiceService.searchPractitioners', () => {
     ];
     expect(query.select.doctorOrders.select.invoices).toEqual({
       where: { deletedAt: null, status: { not: InvoiceStatus.cancelled } },
-      select: { totalTtc: true, stampDuty: true, treatmentFeeOrderId: true },
+      select: {
+        totalTtc: true,
+        subTotalHt: true,
+        stampDuty: true,
+        status: true,
+        treatmentFeeOrderId: true,
+      },
     });
   });
 

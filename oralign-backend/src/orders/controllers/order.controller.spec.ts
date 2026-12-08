@@ -75,6 +75,7 @@ describe('OrderController treatment-fee lists over HTTP', () => {
   const markTreatmentFeeReviewOpened = jest.fn();
   const confirmTreatmentFeePayment = jest.fn();
   const rejectTreatmentFeePayment = jest.fn();
+  const getDue = jest.fn();
   const getDownloadFile = jest.fn();
 
   beforeAll(async () => {
@@ -98,6 +99,7 @@ describe('OrderController treatment-fee lists over HTTP', () => {
             markTreatmentFeeReviewOpened,
             confirmTreatmentFeePayment,
             rejectTreatmentFeePayment,
+            getDue,
           },
         },
       ],
@@ -146,6 +148,7 @@ describe('OrderController treatment-fee lists over HTTP', () => {
     });
     confirmTreatmentFeePayment.mockReset().mockResolvedValue({ id: 'o-1' });
     rejectTreatmentFeePayment.mockReset().mockResolvedValue({ id: 'o-1' });
+    getDue.mockReset().mockResolvedValue({ orderId: 'o-1', status: 'payable' });
   });
 
   const get = (url: string) => request(app.getHttpServer()).get(url);
@@ -259,6 +262,7 @@ describe('OrderController treatment-fee lists over HTTP', () => {
         { userId: 'u-admin', role: UserRole.admin },
         expected,
         undefined,
+        undefined,
       );
     });
 
@@ -274,6 +278,7 @@ describe('OrderController treatment-fee lists over HTTP', () => {
         { userId: 'u-admin', role: UserRole.admin },
         undefined,
         'Virement vu sur le relevé',
+        undefined,
       );
     });
 
@@ -281,6 +286,52 @@ describe('OrderController treatment-fee lists over HTTP', () => {
       const res = await pay({ method: 'cash', amount: 1 });
       expect(res.status).toBe(400);
       expect(payTreatmentFee).not.toHaveBeenCalled();
+    });
+
+    it('passes expectedCash (the cash the client showed) through', async () => {
+      const res = await pay({
+        method: 'cash',
+        applyWithholding: true,
+        expectedCash: 413.335,
+      });
+      expect(res.status).toBe(200);
+      expect(payTreatmentFee).toHaveBeenCalledWith(
+        'o-1',
+        'cash',
+        { userId: 'u-admin', role: UserRole.admin },
+        true,
+        undefined,
+        413.335,
+      );
+    });
+
+    it.each([[413.3351], [-1], ['abc'], [true]])(
+      'refuses expectedCash %p (3 decimals, >= 0)',
+      async (expectedCash) => {
+        const res = await pay({ method: 'cash', expectedCash });
+        expect(res.status).toBe(400);
+        expect(payTreatmentFee).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('GET /api/orders/:id/treatment-fee/due', () => {
+    it.each([UserRole.dentist, UserRole.admin, UserRole.super_admin])(
+      'a %s reads the charge view',
+      async (role) => {
+        caller = asUser('u-x', role);
+        const res = await get('/api/orders/o-1/treatment-fee/due');
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ orderId: 'o-1', status: 'payable' });
+        expect(getDue).toHaveBeenCalledWith('o-1', { userId: 'u-x', role });
+      },
+    );
+
+    it('a designer is refused (403)', async () => {
+      caller = asUser('u-designer', UserRole.designer);
+      const res = await get('/api/orders/o-1/treatment-fee/due');
+      expect(res.status).toBe(403);
+      expect(getDue).not.toHaveBeenCalled();
     });
   });
 
@@ -297,8 +348,33 @@ describe('OrderController treatment-fee lists over HTTP', () => {
         { userId: 'u-admin', role: UserRole.admin },
         false,
         undefined,
+        undefined,
       );
     });
+
+    it('reads expectedCash from its multipart string; a blank one means no check', async () => {
+      const res = await proof()
+        .field('applyWithholding', 'true')
+        .field('expectedCash', '413.335');
+      expect(res.status).toBe(200);
+      const sent = () =>
+        (uploadTreatmentFeeProof.mock.calls[0] as unknown[])[5];
+      expect(sent()).toBe(413.335);
+
+      uploadTreatmentFeeProof.mockClear();
+      const blank = await proof().field('expectedCash', '');
+      expect(blank.status).toBe(200);
+      expect(sent()).toBeUndefined();
+    });
+
+    it.each([['12.3456'], ['-2'], ['abc']])(
+      'refuses expectedCash %p',
+      async (raw) => {
+        const res = await proof().field('expectedCash', raw);
+        expect(res.status).toBe(400);
+        expect(uploadTreatmentFeeProof).not.toHaveBeenCalled();
+      },
+    );
 
     it('hands the in-memory receipt and the Idempotency-Key to the service', async () => {
       const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);

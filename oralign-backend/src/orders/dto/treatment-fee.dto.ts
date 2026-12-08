@@ -1,12 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PaymentMethod, PaymentRecordStatus } from '@prisma/client';
+import { OrderType, PaymentMethod, PaymentRecordStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Max,
@@ -22,6 +24,16 @@ import {
   TRANSFER_STATES,
   type TransferState,
 } from '../../payments/services/transfer-state';
+import {
+  EXPECTED_CASH_DESCRIPTION,
+  RecordBankTransferDto,
+  toExpectedCash,
+} from '../../payments/dto/payment.dto';
+import type {
+  ChargeLineCode,
+  OrderChargeKind,
+} from '../../payments/services/order-charge';
+import type { FeeAmountSource } from '../services/treatment-fee-transfer';
 import { PayTreatmentFeeDto, SortOrder } from './order.dto';
 
 export enum TreatmentFeeSortBy {
@@ -180,6 +192,47 @@ export class TreatmentFeeRowDto {
   orderCode!: string;
 
   @ApiProperty({
+    enum: OrderType,
+    description:
+      'initial: the treatment fee; any other kind: the charge of a supplemental request.',
+  })
+  orderType!: OrderType;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "A supplemental request: its parent case's code.",
+  })
+  parentOrderCode!: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 19,
+    description:
+      'TVA rate (%) of the snapshot the fee was priced with; null on a legacy fee (priced TTC).',
+  })
+  tvaRate!: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 300,
+    description:
+      'HT of the fee (or charge) line in the snapshot; null on a legacy fee.',
+  })
+  ht!: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 50,
+    description:
+      'HT of the CBCT line in the snapshot; null without a CBCT or on a legacy fee.',
+  })
+  cbctHt!: number | null;
+
+  @ApiProperty({
     type: Number,
     nullable: true,
     example: 347.5,
@@ -314,6 +367,40 @@ export class PayTreatmentFeeRequestDto extends PayTreatmentFeeDto {
   @IsString()
   @MaxLength(NOTE_MAX_INPUT)
   overrideNote?: string;
+
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: 0,
+    example: 413.335,
+    description: EXPECTED_CASH_DESCRIPTION,
+  })
+  @IsOptional()
+  @Transform(toExpectedCash)
+  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 3 })
+  @Min(0)
+  expectedCash?: number;
+}
+
+/** Where the amounts of an admin record come from (C5). */
+export const FEE_AMOUNT_SOURCES: readonly FeeAmountSource[] = [
+  'live',
+  'refused_declaration',
+];
+
+/**
+ * POST orders/:id/treatment-fee/record-bank-transfer (multipart). The
+ * installment record fields plus where the amounts come from.
+ */
+export class TreatmentFeeRecordDto extends RecordBankTransferDto {
+  @ApiPropertyOptional({
+    enum: FEE_AMOUNT_SOURCES,
+    default: 'live',
+    description:
+      'live (default): the charge as the settings stand, or the declaration awaiting the admin as it was declared. refused_declaration: the figures of the refused declaration (409 TRANSFER_ALREADY_PROCESSED when the fee no longer stands refused); expectedCash is then ignored.',
+  })
+  @IsOptional()
+  @IsIn(FEE_AMOUNT_SOURCES)
+  amountSource?: FeeAmountSource;
 }
 
 /** POST orders/:id/treatment-fee/confirm. */
@@ -421,4 +508,201 @@ export class OrderTreatmentFeeTransferDto {
       'Retenue threshold in force when the fee was charged (snapshot; null = before the threshold existed).',
   })
   treatmentFeeWithholdingThreshold!: number | null;
+}
+
+// ── GET orders/:id/treatment-fee/due (C2) ────────────────────────────
+
+/** Where an order's charge stands on the fee rails (C2). */
+export const ORDER_CHARGE_VIEW_STATUSES = [
+  'none',
+  'waived',
+  'paid',
+  'awaiting',
+  'quoted',
+  'needs_amount',
+  'refused',
+  'payable',
+] as const;
+export type OrderChargeViewStatus = (typeof ORDER_CHARGE_VIEW_STATUSES)[number];
+
+/** One taxed component of the charge. */
+export class OrderChargeLineDto {
+  @ApiProperty({ enum: ['treatment_fee', 'cbct', 'supplemental'] })
+  code!: ChargeLineCode;
+
+  @ApiProperty({ example: 300 })
+  ht!: number;
+
+  @ApiProperty({ example: 57 })
+  tva!: number;
+
+  @ApiProperty({ example: 357 })
+  ttc!: number;
+}
+
+/** The two cash figures of a live charge (payable / refused). */
+export class OrderChargeCashDto {
+  @ApiProperty({ example: 417.5, description: 'due + droit de timbre.' })
+  withoutWithholding!: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 413.335,
+    description:
+      'due + droit de timbre - retenue; null when the retenue is not allowed.',
+  })
+  withWithholding!: number | null;
+
+  @ApiProperty({ example: 1, description: 'The company retenue rate (%).' })
+  withholdingRate!: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 4.165,
+    description: 'The retenue on the due; null when not allowed.',
+  })
+  withholdingAmount!: number | null;
+
+  @ApiProperty({
+    description:
+      'The retenue may apply: switched on, rate above 0, due at or above the threshold.',
+  })
+  withholdingAllowed!: boolean;
+
+  @ApiProperty({ type: Number, nullable: true, example: 1000 })
+  withholdingThreshold!: number | null;
+}
+
+/** The stored settlement or declaration (paid / awaiting). */
+export class OrderChargeStoredDto {
+  @ApiProperty({ example: 413.335, description: 'The cash stored.' })
+  cash!: number;
+
+  @ApiProperty({ example: 4.165 })
+  withholding!: number;
+
+  @ApiProperty({ example: 1 })
+  stamp!: number;
+
+  @ApiProperty({
+    example: 416.5,
+    description: 'cash + retenue - stamp: the charge settled.',
+  })
+  settled!: number;
+
+  @ApiProperty()
+  applyWithholding!: boolean;
+
+  @ApiProperty({ enum: PaymentMethod, nullable: true })
+  method!: PaymentMethod | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  paidAt!: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true })
+  declaredAt!: Date | null;
+}
+
+/** The refused declaration (refused only). */
+export class OrderChargeDeclaredDto {
+  @ApiProperty({ example: 413.335 })
+  cash!: number;
+
+  @ApiProperty({ example: 1 })
+  stamp!: number;
+
+  @ApiProperty({ example: 4.165 })
+  withholding!: number;
+
+  @ApiProperty({ example: 416.5 })
+  settled!: number;
+
+  @ApiProperty({
+    enum: ['ht', 'ttc'],
+    description: "'ht' when it was priced with a TVA snapshot, else 'ttc'.",
+  })
+  basis!: 'ht' | 'ttc';
+
+  @ApiProperty({ type: Date, nullable: true })
+  declaredAt!: Date | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  rejectionReason!: string | null;
+}
+
+/**
+ * GET orders/:id/treatment-fee/due: what the order owes on the fee rails
+ * (C2). The single source of « what to pay »: the client sends back as
+ * `expectedCash` exactly cash.withWithholding (retenue ticked) or
+ * cash.withoutWithholding, or stored.cash on a kept path.
+ */
+export class OrderChargeViewDto {
+  @ApiProperty()
+  orderId!: string;
+
+  @ApiProperty({ enum: OrderType })
+  orderType!: OrderType;
+
+  @ApiProperty({ enum: ['treatment_fee', 'supplemental_charge'] })
+  kind!: OrderChargeKind;
+
+  @ApiProperty({
+    enum: ORDER_CHARGE_VIEW_STATUSES,
+    description:
+      'First match: waived, paid, awaiting, none, quoted, needs_amount, refused, payable.',
+  })
+  status!: OrderChargeViewStatus;
+
+  @ApiProperty({
+    enum: ['ht', 'ttc'],
+    nullable: true,
+    description:
+      "'ht': lines priced HT + TVA; 'ttc': a legacy or gift amount, no split; null when nothing is priced.",
+  })
+  basis!: 'ht' | 'ttc' | null;
+
+  @ApiProperty({ example: 'TND' })
+  currency!: string;
+
+  @ApiProperty({ type: Number, nullable: true, example: 19 })
+  tvaRate!: number | null;
+
+  @ApiProperty({ type: OrderChargeLineDto, isArray: true })
+  lines!: OrderChargeLineDto[];
+
+  @ApiProperty({ type: Number, nullable: true, example: 350 })
+  ht!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: 66.5 })
+  tva!: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 416.5,
+    description:
+      'payable / refused: the live due; paid / awaiting: the stored settled amount; waived: the TTC waived.',
+  })
+  due!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: 1 })
+  stamp!: number | null;
+
+  @ApiProperty({ type: OrderChargeCashDto, nullable: true })
+  cash!: OrderChargeCashDto | null;
+
+  @ApiProperty({ type: OrderChargeStoredDto, nullable: true })
+  stored!: OrderChargeStoredDto | null;
+
+  @ApiProperty({ type: OrderChargeDeclaredDto, nullable: true })
+  declared!: OrderChargeDeclaredDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "A supplemental request: the admin's note on its price.",
+  })
+  chargeNote!: string | null;
 }

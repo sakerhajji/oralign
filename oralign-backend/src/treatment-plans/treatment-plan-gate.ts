@@ -39,9 +39,11 @@ const OPEN: PlanGateDecision = { kind: 'open' };
  *     welcome gift (otherwise the caller checks whether a fee is configured
  *     at all: tenants without one keep the legacy, ungated flow);
  *   • additional aligners: once the request is approved, whatever its
- *     coverage. The fee gate never applies to a child, and a chargeable
- *     refinement is paid through its quotation AFTER the plan, as a case
- *     is (plan → approval → quote → payment → fabrication);
+ *     coverage. The fee gate never applies to a child. A chargeable
+ *     refinement is paid on the fee rails (its HT price, set by an admin,
+ *     TVA added at payment); production waits for that payment: the plan
+ *     approval of a paid one goes straight to fabrication, and a payment
+ *     after the approval moves it there (REMAINDER-SPEC D7);
  *   • replacement, transfer template, warranty: never, they reuse the
  *     case's plan.
  */

@@ -1,7 +1,9 @@
 import { type ArgumentMetadata, ValidationPipe } from '@nestjs/common';
 import {
+  PayTreatmentFeeRequestDto,
   TreatmentFeeFilterDto,
   TreatmentFeeQueueQueryDto,
+  TreatmentFeeRecordDto,
 } from './treatment-fee.dto';
 
 /** The global pipe exactly as main.ts configures it. */
@@ -151,5 +153,61 @@ describe('TreatmentFeeQueueQueryDto (GET /orders/admin/treatment-fees/pending qu
     await expect(parseQueue({ search: 'Sarah' })).rejects.toMatchObject(
       badRequest,
     );
+  });
+});
+
+describe('fee request bodies: expectedCash (D4) and amountSource (D3)', () => {
+  const body = <T extends object>(metatype: new () => T) => {
+    const metadata: ArgumentMetadata = { type: 'body', metatype };
+    return (raw: Record<string, unknown>) =>
+      pipe.transform(raw, metadata) as Promise<T>;
+  };
+  const pay = body(PayTreatmentFeeRequestDto);
+  const record = body(TreatmentFeeRecordDto);
+
+  it('pay: expectedCash a 3-decimal number, absent = no check', async () => {
+    await expect(
+      pay({ method: 'cash', expectedCash: 417.5 }),
+    ).resolves.toMatchObject({ expectedCash: 417.5 });
+    expect((await pay({ method: 'cash' })).expectedCash).toBeUndefined();
+    await expect(
+      pay({ method: 'cash', expectedCash: -1 }),
+    ).rejects.toMatchObject(badRequest);
+    await expect(
+      pay({ method: 'cash', expectedCash: 1.0005 }),
+    ).rejects.toMatchObject(badRequest);
+  });
+
+  it('record (multipart): expectedCash read from a string, amountSource live or refused_declaration', async () => {
+    await expect(
+      record({ expectedCash: '417.500', amountSource: 'refused_declaration' }),
+    ).resolves.toMatchObject({
+      expectedCash: 417.5,
+      amountSource: 'refused_declaration',
+    });
+    await expect(record({ amountSource: 'live' })).resolves.toMatchObject({
+      amountSource: 'live',
+    });
+    expect((await record({})).amountSource).toBeUndefined();
+    await expect(record({ amountSource: 'quote' })).rejects.toMatchObject(
+      badRequest,
+    );
+  });
+
+  it('record (RecordBankTransferDto, shared with the installment routes): absent, null or blank expectedCash is no check', async () => {
+    for (const raw of [undefined, null, '', '  ']) {
+      expect(
+        (await record({ expectedCash: raw })).expectedCash,
+      ).toBeUndefined();
+    }
+    expect((await record({ expectedCash: '0' })).expectedCash).toBe(0);
+  });
+
+  it('record: refuses a negative, more than 3 decimals, or not a number', async () => {
+    for (const raw of [-1, '-0.5', 1.0005, '1.0005', 'abc', true, 'NaN']) {
+      await expect(record({ expectedCash: raw })).rejects.toMatchObject(
+        badRequest,
+      );
+    }
   });
 });

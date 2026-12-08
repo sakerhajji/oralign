@@ -11,6 +11,7 @@ import {
   TRANSFER_STATE_TONE,
   installmentTransferOf,
   installmentTransferState,
+  isAwaitingFee,
   isTransferInFlight,
   isTransferPayable,
   refusalReasonOf,
@@ -82,6 +83,30 @@ describe('treatmentFeeTransferState', () => {
       'to_verify',
     );
     assert.equal(treatmentFeeTransferState({ treatmentFeePaymentStatus: 'rejected' }), 'refused');
+  });
+});
+
+describe('isAwaitingFee', () => {
+  it('is true while a fee declaration waits on the lab, opened or not', () => {
+    assert.equal(isAwaitingFee({ treatmentFeePaymentStatus: 'awaiting_confirmation' }), true);
+    assert.equal(
+      isAwaitingFee({
+        treatmentFeePaymentStatus: 'awaiting_confirmation',
+        treatmentFeeReviewOpenedAt: OPENED,
+      }),
+      true,
+    );
+  });
+
+  it('is false once paid, refused, withdrawn or never declared', () => {
+    assert.equal(
+      isAwaitingFee({ treatmentFeePaidAt: OPENED, treatmentFeePaymentStatus: 'awaiting_confirmation' }),
+      false,
+    );
+    for (const status of ['success', 'rejected', 'cancelled', 'pending', null, undefined]) {
+      assert.equal(isAwaitingFee({ treatmentFeePaymentStatus: status }), false, String(status));
+    }
+    assert.equal(isAwaitingFee({}), false);
   });
 });
 

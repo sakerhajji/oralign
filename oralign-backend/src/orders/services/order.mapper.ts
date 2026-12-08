@@ -1,7 +1,12 @@
 import {
   OrderFile,
+  OrderStatus,
+  OrderType,
   PaymentRecordStatus,
   Prisma,
+  QuotationStatus,
+  SupplementalCoverageStatus,
+  SupplementalReviewStatus,
   TreatmentPlanStatus,
   UserRole,
 } from '@prisma/client';
@@ -12,14 +17,20 @@ import {
   type DoctorSummaryRow,
 } from '../../common/doctor/doctor-identity';
 import { canReadReceipt } from '../../payments/services/transfer-rules';
+import { hasChargeSnapshot } from '../../payments/services/order-charge';
 import {
   type OrderDoctorDto,
   OrderFileResponseDto,
   OrderResponseDto,
+  type OrderSupplementalChargeDto,
   OrderWelcomeGiftDto,
 } from '../dto/order.dto';
 import type { OrderTreatmentFeeTransferDto } from '../dto/treatment-fee.dto';
-import { currentFeeRefusal } from './treatment-fee-transfer';
+import {
+  chargeStatusOf,
+  hasLiveQuote,
+} from '../supplemental/supplemental-charge.rules';
+import { currentFeeRefusal, feeFacts } from './treatment-fee-transfer';
 import { MediaVariantInfo } from '../../media/media.types';
 
 /**
@@ -80,6 +91,20 @@ export const orderInclude = Prisma.validator<Prisma.DentalOrderInclude>()({
       },
     },
   },
+  // The charge facts of a supplemental child (C3 supplementalCharge, the
+  // fee-rails guard, GET treatment-fee/due): the request's review and
+  // price, the child's quote, the parent's code (fee bells, fee rows).
+  // supplementalChildInclude widens the first and the last.
+  supplementalRequest: {
+    select: {
+      reviewStatus: true,
+      coverageStatus: true,
+      chargeHt: true,
+      chargeNote: true,
+    },
+  },
+  quotation: { select: { status: true, deletedAt: true } },
+  parentOrder: { select: { orderCode: true } },
 });
 
 export type OrderWithRelations = Prisma.DentalOrderGetPayload<{
@@ -229,6 +254,7 @@ export function mapOrderToDto(
       ? (order.treatmentFeeProofPath ?? undefined)
       : undefined,
     ...mapTreatmentFeeTransfer(order),
+    ...mapChargeBasis(order),
     welcomeGift: mapWelcomeGift(order),
     // Notification fields used by the orders list to render badges
     // ("Awaiting your review", "Approved", "Replanning requested", …).
@@ -267,6 +293,131 @@ export function mapTreatmentFeeTransfer(order: {
       order.treatmentFeeWithholdingThreshold !== undefined
         ? Number(order.treatmentFeeWithholdingThreshold)
         : null,
+  };
+}
+
+/** A Decimal column as a 3-decimal JSON number; null / absent stay null. */
+const decimalOrNull = (value: Prisma.Decimal | null | undefined) =>
+  value === null || value === undefined
+    ? null
+    : Number(new Prisma.Decimal(value).toDecimalPlaces(3).toFixed(3));
+
+/** The order facts feeBasisOf reads. */
+export interface FeeBasisFacts {
+  treatmentFeeAmount: Prisma.Decimal | null;
+  treatmentFeeTvaRate?: Prisma.Decimal | null;
+  treatmentFeeHt?: Prisma.Decimal | null;
+}
+
+/**
+ * How the stored fee amounts read (D14): null when nothing was paid or
+ * declared; 'ht' when the TVA snapshot is set (priced HT, TVA added);
+ * 'ttc' otherwise (a legacy fee priced while prices included TVA).
+ */
+export function feeBasisOf(order: FeeBasisFacts): 'ht' | 'ttc' | null {
+  if (
+    order.treatmentFeeAmount === null ||
+    order.treatmentFeeAmount === undefined
+  )
+    return null;
+  return hasChargeSnapshot(order) ? 'ht' : 'ttc';
+}
+
+/** The order facts cbctBasisOf reads. */
+export interface CbctBasisFacts extends FeeBasisFacts {
+  cbctFeeAmount: Prisma.Decimal | null;
+  welcomeGiftAppliedAt: Date | null;
+  welcomeGiftCbctFee: Prisma.Decimal | null;
+  treatmentFeePaidAt: Date | null;
+  treatmentFeePaymentStatus: PaymentRecordStatus | null;
+}
+
+/**
+ * How `cbctFeeAmount` reads (D14). A gift order: the waiver froze the TTC
+ * of the CBCT, so a waiver above the stored amount means the stored amount
+ * is HT ('ht'), an equal one that it is TTC ('ttc'). Paid or awaiting: HT
+ * when the snapshot is set, TTC on a legacy settlement. Otherwise the
+ * stored snapshot is the HT price the payment will add TVA to.
+ */
+export function cbctBasisOf(order: CbctBasisFacts): 'ht' | 'ttc' {
+  if (order.welcomeGiftAppliedAt) {
+    const gift = new Prisma.Decimal(order.welcomeGiftCbctFee ?? 0);
+    const stored = new Prisma.Decimal(order.cbctFeeAmount ?? 0);
+    return gift.gt(stored) ? 'ht' : 'ttc';
+  }
+  const fee = feeFacts({
+    treatmentFeePaidAt: order.treatmentFeePaidAt,
+    treatmentFeePaymentStatus: order.treatmentFeePaymentStatus,
+    treatmentFeeRejectedAt: null,
+  });
+  if (fee.paid || fee.awaiting) {
+    return hasChargeSnapshot(order) ? 'ht' : 'ttc';
+  }
+  return 'ht';
+}
+
+/** The order facts supplementalChargeOf reads (relations may be absent). */
+export interface SupplementalChargeFacts {
+  orderType: OrderType;
+  status: OrderStatus;
+  treatmentFeePaidAt: Date | null;
+  treatmentFeePaymentStatus: PaymentRecordStatus | null;
+  treatmentFeeRejectedAt?: Date | null;
+  supplementalRequest?: {
+    reviewStatus: SupplementalReviewStatus;
+    coverageStatus: SupplementalCoverageStatus;
+    chargeHt: Prisma.Decimal | null;
+  } | null;
+  quotation?: { status: QuotationStatus; deletedAt: Date | null } | null;
+}
+
+/**
+ * The charge of a supplemental child (C3): its status and HT price. null
+ * on an initial case, on a child that carries no charge (not approved as
+ * chargeable) and on an abandoned unpaid child (chargeStatusOf). A
+ * fixture or reader without the relations reads as "no request".
+ */
+export function supplementalChargeOf(
+  order: SupplementalChargeFacts,
+): OrderSupplementalChargeDto | null {
+  if (order.orderType === OrderType.initial) return null;
+  const request = order.supplementalRequest ?? null;
+  const status = chargeStatusOf(
+    order,
+    feeFacts({
+      treatmentFeePaidAt: order.treatmentFeePaidAt,
+      treatmentFeePaymentStatus: order.treatmentFeePaymentStatus,
+      treatmentFeeRejectedAt: order.treatmentFeeRejectedAt ?? null,
+    }),
+    request,
+    hasLiveQuote(order.quotation ?? null),
+  );
+  if (!status) return null;
+  return { status, ht: decimalOrNull(request?.chargeHt) };
+}
+
+/** The C3 fields of an order: the TVA snapshot and how its amounts read. */
+export function mapChargeBasis(
+  order: CbctBasisFacts &
+    SupplementalChargeFacts & {
+      treatmentFeeCbctHt?: Prisma.Decimal | null;
+    },
+): Pick<
+  OrderResponseDto,
+  | 'treatmentFeeTvaRate'
+  | 'treatmentFeeHt'
+  | 'treatmentFeeCbctHt'
+  | 'feeBasis'
+  | 'cbctBasis'
+  | 'supplementalCharge'
+> {
+  return {
+    treatmentFeeTvaRate: decimalOrNull(order.treatmentFeeTvaRate),
+    treatmentFeeHt: decimalOrNull(order.treatmentFeeHt),
+    treatmentFeeCbctHt: decimalOrNull(order.treatmentFeeCbctHt),
+    feeBasis: feeBasisOf(order),
+    cbctBasis: cbctBasisOf(order),
+    supplementalCharge: supplementalChargeOf(order),
   };
 }
 

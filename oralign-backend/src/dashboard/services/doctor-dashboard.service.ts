@@ -3,12 +3,23 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import {
   OrderStatus,
+  OrderType,
   PaymentRecordStatus,
   Prisma,
   QuotationPaymentStatus,
   QuotationStatus,
+  SupplementalCoverageStatus,
+  SupplementalReviewStatus,
 } from '@prisma/client';
+import { addTax, type NumLike } from '../../common/billing/tax-split';
 import { INITIAL_ORDERS_ONLY } from '../../orders/order-kind';
+import { feeFacts } from '../../orders/services/treatment-fee-transfer';
+import {
+  chargeStatusOf,
+  hasLiveQuote,
+  isAbandonedStatus,
+} from '../../orders/supplemental/supplemental-charge.rules';
+import { treatmentFeeSettled } from '../../payments/services/payment-rules';
 import { PACK_DISPLAY_ORDER } from '../../packs/pack-order';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -45,6 +56,205 @@ const toNumber = (
   if (typeof value === 'number') return value;
   return Number(value.toString());
 };
+
+/** The quote columns a row of the money popups shows. */
+const MONEY_QUOTE_SELECT = {
+  id: true,
+  totalPrice: true,
+  paidAmount: true,
+  currency: true,
+  paymentStatus: true,
+  updatedAt: true,
+  packName: true,
+  order: {
+    select: {
+      id: true,
+      orderCode: true,
+      orderType: true,
+      patient: { select: { id: true, fullName: true } },
+    },
+  },
+} satisfies Prisma.QuotationSelect;
+
+/** The child columns the supplemental-charge totals read. */
+export const CHILD_CHARGE_SELECT = {
+  orderType: true,
+  status: true,
+  treatmentFeePaidAt: true,
+  treatmentFeePaymentStatus: true,
+  treatmentFeeRejectedAt: true,
+  treatmentFeeAmount: true,
+  treatmentFeeWithholdingAmount: true,
+  treatmentFeeStampAmount: true,
+  supplementalRequest: {
+    select: { reviewStatus: true, coverageStatus: true, chargeHt: true },
+  },
+  quotation: { select: { status: true, deletedAt: true } },
+} satisfies Prisma.DentalOrderSelect;
+
+export type ChildChargeRow = Prisma.DentalOrderGetPayload<{
+  select: typeof CHILD_CHARGE_SELECT;
+}>;
+
+/** CHILD_CHARGE_SELECT plus what a row of the money popups shows. */
+export const CHILD_CHARGE_ROW_SELECT = {
+  ...CHILD_CHARGE_SELECT,
+  id: true,
+  orderCode: true,
+  updatedAt: true,
+  patient: { select: { fullName: true } },
+} satisfies Prisma.DentalOrderSelect;
+
+export type ChildChargeListRow = Prisma.DentalOrderGetPayload<{
+  select: typeof CHILD_CHARGE_ROW_SELECT;
+}>;
+
+/**
+ * One child that moves a money card: the TTC it still owes
+ * (`outstanding`) or what its payment settled (`collected`).
+ */
+export interface ChildChargeEntry<R extends ChildChargeRow = ChildChargeRow> {
+  row: R;
+  side: 'outstanding' | 'collected';
+  amount: Prisma.Decimal;
+}
+
+/**
+ * What the doctor's paid supplemental requests add to the money cards
+ * (REMAINDER-SPEC D.2 task 9) AND to the popups behind them: the one rule
+ * both read, so a card and its popup cannot drift. Abandoned children
+ * (canceled, cancelled, rejected) never count, and a child still billed
+ * through its quote is already in the quote figures:
+ *   outstanding  the TTC (HT price + TVA at the live rate) of a charge set
+ *                and still to pay (payable, or a refused transfer); stamp
+ *                and retenue are the payment's, not the debt's;
+ *   collected    what a paid charge settled (cash + retenue - stamp).
+ * Any other child (no price yet, a transfer awaiting the admin) adds
+ * nothing.
+ */
+export function childChargeEntries<R extends ChildChargeRow>(
+  rows: readonly R[],
+  tvaRate: NumLike,
+): ChildChargeEntry<R>[] {
+  const entries: ChildChargeEntry<R>[] = [];
+  for (const row of rows) {
+    if (isAbandonedStatus(row.status)) continue;
+    const status = chargeStatusOf(
+      row,
+      feeFacts(row),
+      row.supplementalRequest,
+      hasLiveQuote(row.quotation),
+    );
+    if (status === 'paid') {
+      entries.push({
+        row,
+        side: 'collected',
+        amount: treatmentFeeSettled(row),
+      });
+    } else if (status === 'payable' || status === 'refused') {
+      entries.push({
+        row,
+        side: 'outstanding',
+        amount: addTax(row.supplementalRequest?.chargeHt, tvaRate).ttc,
+      });
+    }
+  }
+  return entries;
+}
+
+/** The two sums of childChargeEntries, as JSON numbers. */
+export function sumChildCharges(entries: readonly ChildChargeEntry[]): {
+  outstanding: number;
+  collected: number;
+} {
+  let outstanding = new Prisma.Decimal(0);
+  let collected = new Prisma.Decimal(0);
+  for (const entry of entries) {
+    if (entry.side === 'collected') {
+      collected = collected.plus(entry.amount);
+    } else {
+      outstanding = outstanding.plus(entry.amount);
+    }
+  }
+  return {
+    outstanding: outstanding.toNumber(),
+    collected: collected.toNumber(),
+  };
+}
+
+/** What the children add to the money cards (childChargeEntries, summed). */
+export function childChargeTotals(
+  rows: readonly ChildChargeRow[],
+  tvaRate: NumLike,
+): { outstanding: number; collected: number } {
+  return sumChildCharges(childChargeEntries(rows, tvaRate));
+}
+
+/** Where the money of a popup row comes from. */
+export type DoctorMoneyRowSource = 'quote' | 'supplemental_charge';
+
+/** A row of the "Outstanding balance" and "Paid orders" popups. */
+export interface DoctorMoneyRow {
+  orderId: string;
+  orderCode: string;
+  /** initial, or the kind of a supplemental child. */
+  orderType: OrderType;
+  /**
+   * quote: the order's approved quote; supplemental_charge: a child's
+   * charge, paid on the fee rails (no quote, so no quote tab).
+   */
+  source: DoctorMoneyRowSource;
+  patientName: string | null;
+  packName: string | null;
+  totalPrice: number;
+  paidAmount: number;
+  remaining: number;
+  currency: string;
+  paymentStatus: QuotationPaymentStatus;
+  updatedAt: string;
+}
+
+/** The most rows a popup returns; its total still sums every row. */
+const POPUP_ROW_CAP = 100;
+
+/** Newest first, capped at POPUP_ROW_CAP. */
+function newestRows(rows: DoctorMoneyRow[]): DoctorMoneyRow[] {
+  return [...rows]
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+    .slice(0, POPUP_ROW_CAP);
+}
+
+/**
+ * The popup row of a child's charge (an entry of childChargeEntries): a
+ * due charge owes its whole TTC, a paid one shows what it settled, dated
+ * by its settlement.
+ */
+export function chargeMoneyRow(
+  entry: ChildChargeEntry<ChildChargeListRow>,
+): DoctorMoneyRow {
+  const { row } = entry;
+  const amount = entry.amount.toNumber();
+  const paid = entry.side === 'collected';
+  return {
+    orderId: row.id,
+    orderCode: row.orderCode,
+    orderType: row.orderType,
+    source: 'supplemental_charge',
+    patientName: row.patient?.fullName ?? null,
+    packName: null,
+    totalPrice: amount,
+    paidAmount: paid ? amount : 0,
+    remaining: paid ? 0 : amount,
+    currency: 'TND',
+    paymentStatus: paid
+      ? QuotationPaymentStatus.paid
+      : QuotationPaymentStatus.pending,
+    updatedAt: (paid && row.treatmentFeePaidAt
+      ? row.treatmentFeePaidAt
+      : row.updatedAt
+    ).toISOString(),
+  };
+}
 
 /**
  * Doctor dashboard service — every KPI scoped to a single doctor.
@@ -322,13 +532,20 @@ export class DoctorDashboardService {
       }),
     ]);
 
-    const totalRevenue = toNumber(paidAgg._sum.totalPrice);
+    // Paid supplemental requests (fee rails, no quote): their settled
+    // charges are revenue collected, their set and unpaid charges debt.
+    const charges = await this.childCharges(doctorId);
+    const totalRevenue = toNumber(paidAgg._sum.totalPrice) + charges.collected;
     const paidAmount =
-      toNumber(paidAgg._sum.paidAmount) + toNumber(unpaidAgg._sum.paidAmount);
-    const unpaidDebt = Math.max(
-      0,
-      toNumber(unpaidAgg._sum.totalPrice) - toNumber(unpaidAgg._sum.paidAmount),
-    );
+      toNumber(paidAgg._sum.paidAmount) +
+      toNumber(unpaidAgg._sum.paidAmount) +
+      charges.collected;
+    const unpaidDebt =
+      Math.max(
+        0,
+        toNumber(unpaidAgg._sum.totalPrice) -
+          toNumber(unpaidAgg._sum.paidAmount),
+      ) + charges.outstanding;
 
     // Current pack: the latest paid quotation with a packId attached
     // is the doctor's "current" pack snapshot. No DoctorSubscription
@@ -494,11 +711,53 @@ export class DoctorDashboardService {
   }
 
   /**
+   * The doctor's approved chargeable requests (live, any kind) and the
+   * company rate they are priced at. The one source of the money cards
+   * (childCharges) and of their popups, read through childChargeEntries.
+   */
+  private async loadChildCharges(
+    doctorId: string,
+  ): Promise<{ rows: ChildChargeListRow[]; tvaRate: NumLike }> {
+    const [rows, settings] = await Promise.all([
+      this.prisma.dentalOrder.findMany({
+        where: {
+          doctorId,
+          deletedAt: null,
+          orderType: { not: OrderType.initial },
+          supplementalRequest: {
+            reviewStatus: SupplementalReviewStatus.approved,
+            coverageStatus: SupplementalCoverageStatus.chargeable,
+          },
+        },
+        select: CHILD_CHARGE_ROW_SELECT,
+      }),
+      this.prisma.companyBillingSettings.findFirst({
+        where: { isActive: true },
+        orderBy: { updatedAt: 'desc' },
+        select: { defaultTvaRate: true },
+      }),
+    ]);
+    // No settings row: the schema default rate (19 %).
+    return { rows, tvaRate: settings?.defaultTvaRate ?? 19 };
+  }
+
+  /** What the children add to the money cards: childChargeTotals. */
+  private async childCharges(
+    doctorId: string,
+  ): Promise<{ outstanding: number; collected: number }> {
+    const { rows, tvaRate } = await this.loadChildCharges(doctorId);
+    return childChargeTotals(rows, tvaRate);
+  }
+
+  /**
    * Per-order breakdown that backs the doctor's "Outstanding balance"
    * KPI popup. Returns every quotation the doctor owns where the
    * payment status is `pending` or `partially_paid`, with the
    * remaining amount pre-computed so the UI can render the list
-   * without re-doing the math client-side.
+   * without re-doing the math client-side, plus every supplemental
+   * charge still to pay (childChargeEntries, `outstanding`): the same
+   * two sources as the card's `unpaidDebt`, so the card and the popup
+   * show the same total.
    *
    * Why a dedicated endpoint instead of reusing the orders list:
    *   • Different sort key — the popup wants newest outstanding
@@ -511,7 +770,51 @@ export class DoctorDashboardService {
    *     than UX); we cap the result server-side at 100 rows.
    */
   async listOutstandingOrders(doctorId: string) {
-    const rows = await this.prisma.quotation.findMany({
+    const [rows, children] = await Promise.all([
+      this.outstandingQuotes(doctorId),
+      this.loadChildCharges(doctorId),
+    ]);
+
+    let quotesOutstanding = 0;
+    const quoteRows = rows.map((q): DoctorMoneyRow => {
+      const total = Number(q.totalPrice ?? 0);
+      const paid = Number(q.paidAmount ?? 0);
+      const remaining = Math.max(0, total - paid);
+      quotesOutstanding += remaining;
+      return {
+        orderId: q.order.id,
+        orderCode: q.order.orderCode,
+        orderType: q.order.orderType,
+        source: 'quote',
+        patientName: q.order.patient?.fullName ?? null,
+        packName: q.packName ?? null,
+        totalPrice: total,
+        paidAmount: paid,
+        remaining,
+        currency: q.currency ?? 'TND',
+        paymentStatus: q.paymentStatus,
+        updatedAt: q.updatedAt.toISOString(),
+      };
+    });
+    const charges = childChargeEntries(children.rows, children.tvaRate).filter(
+      (entry) => entry.side === 'outstanding',
+    );
+    const data = newestRows([...quoteRows, ...charges.map(chargeMoneyRow)]);
+
+    return {
+      // Pre-summed over EVERY row (the list is capped, the sum is not),
+      // so the dialog header matches the card even past 100 rows.
+      totalOutstanding:
+        quotesOutstanding + sumChildCharges(charges).outstanding,
+      count: data.length,
+      currency: data[0]?.currency ?? 'TND',
+      data,
+    };
+  }
+
+  /** The approved, priced quotes of the doctor not fully paid yet. */
+  private outstandingQuotes(doctorId: string) {
+    return this.prisma.quotation.findMany({
       where: {
         deletedAt: null,
         // Same QUALIFYING_QUOTE rule the KPI uses:
@@ -530,55 +833,10 @@ export class DoctorDashboardService {
           ],
         },
       },
+      // Not capped here: the total sums every row, newestRows caps the list.
       orderBy: [{ updatedAt: 'desc' }],
-      take: 100,
-      select: {
-        id: true,
-        totalPrice: true,
-        paidAmount: true,
-        currency: true,
-        paymentStatus: true,
-        updatedAt: true,
-        packName: true,
-        order: {
-          select: {
-            id: true,
-            orderCode: true,
-            patient: { select: { id: true, fullName: true } },
-          },
-        },
-      },
+      select: MONEY_QUOTE_SELECT,
     });
-
-    let totalOutstanding = 0;
-    const data = rows.map((q) => {
-      const total = Number(q.totalPrice ?? 0);
-      const paid = Number(q.paidAmount ?? 0);
-      const remaining = Math.max(0, total - paid);
-      totalOutstanding += remaining;
-      return {
-        orderId: q.order.id,
-        orderCode: q.order.orderCode,
-        patientName: q.order.patient?.fullName ?? null,
-        packName: q.packName ?? null,
-        totalPrice: total,
-        paidAmount: paid,
-        remaining,
-        currency: q.currency ?? 'TND',
-        paymentStatus: q.paymentStatus,
-        updatedAt: q.updatedAt.toISOString(),
-      };
-    });
-
-    return {
-      // Pre-summed total so the dialog header shows the right number
-      // even if the doctor has more than 100 outstanding orders (we
-      // cap the list but the sum is from the same query).
-      totalOutstanding,
-      count: data.length,
-      currency: data[0]?.currency ?? 'TND',
-      data,
-    };
   }
 
   /**
@@ -588,51 +846,28 @@ export class DoctorDashboardService {
    * rule + sort key so both dialogs feel like two sides of the same
    * coin.
    *
-   * Returns up to 100 most recently updated paid orders. The
-   * `totalCollected` headline sums all matching rows (not capped) so
-   * the dialog's headline figure is always accurate even when the
-   * list is truncated.
+   * Returns up to 100 most recently updated paid orders, the paid
+   * supplemental charges (childChargeEntries, `collected`) included,
+   * as the card's revenue counts them. The `totalCollected` headline
+   * sums all matching rows (not capped) so the dialog's headline
+   * figure is always accurate even when the list is truncated.
    */
   async listPaidOrders(doctorId: string) {
-    const rows = await this.prisma.quotation.findMany({
-      where: {
-        deletedAt: null,
-        // Same qualifying-quote rule used everywhere else on the
-        // dashboard — only priced + approved quotes that are fully
-        // paid count here.
-        packId: { not: null },
-        status: QuotationStatus.approved,
-        paymentStatus: QuotationPaymentStatus.paid,
-        order: { doctorId, deletedAt: null },
-      },
-      orderBy: [{ updatedAt: 'desc' }],
-      take: 100,
-      select: {
-        id: true,
-        totalPrice: true,
-        paidAmount: true,
-        currency: true,
-        paymentStatus: true,
-        updatedAt: true,
-        packName: true,
-        order: {
-          select: {
-            id: true,
-            orderCode: true,
-            patient: { select: { id: true, fullName: true } },
-          },
-        },
-      },
-    });
+    const [rows, children] = await Promise.all([
+      this.paidQuotes(doctorId),
+      this.loadChildCharges(doctorId),
+    ]);
 
-    let totalCollected = 0;
-    const data = rows.map((q) => {
+    let quotesCollected = 0;
+    const quoteRows = rows.map((q): DoctorMoneyRow => {
       const total = Number(q.totalPrice ?? 0);
       const paid = Number(q.paidAmount ?? 0);
-      totalCollected += paid;
+      quotesCollected += paid;
       return {
         orderId: q.order.id,
         orderCode: q.order.orderCode,
+        orderType: q.order.orderType,
+        source: 'quote',
         patientName: q.order.patient?.fullName ?? null,
         packName: q.packName ?? null,
         totalPrice: total,
@@ -646,13 +881,36 @@ export class DoctorDashboardService {
         updatedAt: q.updatedAt.toISOString(),
       };
     });
+    const charges = childChargeEntries(children.rows, children.tvaRate).filter(
+      (entry) => entry.side === 'collected',
+    );
+    const data = newestRows([...quoteRows, ...charges.map(chargeMoneyRow)]);
 
     return {
-      totalCollected,
+      totalCollected: quotesCollected + sumChildCharges(charges).collected,
       count: data.length,
       currency: data[0]?.currency ?? 'TND',
       data,
     };
+  }
+
+  /** The approved, priced quotes of the doctor fully paid. */
+  private paidQuotes(doctorId: string) {
+    return this.prisma.quotation.findMany({
+      where: {
+        deletedAt: null,
+        // Same qualifying-quote rule used everywhere else on the
+        // dashboard — only priced + approved quotes that are fully
+        // paid count here.
+        packId: { not: null },
+        status: QuotationStatus.approved,
+        paymentStatus: QuotationPaymentStatus.paid,
+        order: { doctorId, deletedAt: null },
+      },
+      // Not capped here: the total sums every row, newestRows caps the list.
+      orderBy: [{ updatedAt: 'desc' }],
+      select: MONEY_QUOTE_SELECT,
+    });
   }
 
   /**

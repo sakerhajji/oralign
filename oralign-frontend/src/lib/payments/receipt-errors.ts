@@ -21,6 +21,8 @@ export type ReceiptErrorKind =
   | 'not_withdrawable'
   | 'already_processed'
   | 'withholding'
+  | 'charge_changed'
+  | 'charge_unavailable'
   | 'nothing_due'
   | 'date_future'
   | 'date_too_early'
@@ -79,11 +81,19 @@ const BY_CODE: Readonly<Record<string, () => ReceiptErrorView>> = {
   TRANSFER_IDEMPOTENCY_KEY_INVALID: () => view('server', { retryable: true, newKey: true }),
   TRANSFER_IDEMPOTENCY_KEY_REUSED: () => view('server', { retryable: true, newKey: true }),
   // The retenue choice no longer holds (switched off, below the
-  // threshold, an open card attempt with the other choice, a new charge).
+  // threshold, an open card attempt with the other choice).
   WITHHOLDING_DISABLED: () => view('withholding', { refetch: true }),
   WITHHOLDING_BELOW_THRESHOLD: () => view('withholding', { refetch: true }),
   WITHHOLDING_CHOICE_CONFLICT: () => view('withholding', { refetch: true }),
-  PAYMENT_CHARGE_CHANGED: () => view('withholding', { refetch: true }),
+  // The cash sent as `expectedCash` is not what the server would store
+  // (a fee, a rate or the stamp changed since the screen showed it):
+  // nothing was written, the reloaded figures are the ones to pay.
+  PAYMENT_CHARGE_CHANGED: () => view('charge_changed', { refetch: true }),
+  // A supplemental charge that cannot be paid now: no amount set yet, a
+  // live quote, or the request abandoned. The reload shows which.
+  SUPPLEMENTAL_CHARGE_NOT_SET: () => view('charge_unavailable', { refetch: true }),
+  SUPPLEMENTAL_CHARGE_QUOTE_EXISTS: () => view('charge_unavailable', { refetch: true }),
+  SUPPLEMENTAL_CHARGE_NOT_ALLOWED: () => view('charge_unavailable', { refetch: true }),
   WELCOME_GIFT_NOTHING_DUE: () => view('nothing_due', { refetch: true }),
   // An admin recording a transfer (record-bank-transfer): a date after
   // today (Africa/Tunis) or before the order / quote existed, or no

@@ -165,6 +165,7 @@ export class PaymentsController {
         bankReference: { type: 'string' },
         applyWithholding: { type: 'string', enum: ['true', 'false'] },
         overrideNote: { type: 'string' },
+        expectedCash: { type: 'string', example: '413.335' },
         proofFile: { type: 'string', format: 'binary' },
       },
     },
@@ -186,6 +187,7 @@ export class PaymentsController {
       applyWithholding: dto.applyWithholding,
       overrideNote: dto.overrideNote,
       idempotencyKey,
+      expectedCash: dto.expectedCash,
     });
     return presentPayment(payment, caller);
   }
@@ -463,6 +465,7 @@ export class PaymentsController {
         transferDate: { type: 'string', format: 'date' },
         applyWithholding: { type: 'string', enum: ['true', 'false'] },
         overrideNote: { type: 'string' },
+        expectedCash: { type: 'string', example: '413.335' },
         proofFile: { type: 'string', format: 'binary' },
       },
     },
@@ -486,6 +489,7 @@ export class PaymentsController {
         applyWithholding: dto.applyWithholding,
         overrideNote: dto.overrideNote,
         idempotencyKey,
+        expectedCash: dto.expectedCash,
       }),
       caller,
     );
@@ -508,6 +512,7 @@ export class PaymentsController {
         notes: dto.notes,
         method: dto.method,
         applyWithholding: dto.applyWithholding,
+        expectedCash: dto.expectedCash,
         caller,
       }),
       caller,

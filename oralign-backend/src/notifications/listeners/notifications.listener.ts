@@ -3,6 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import {
   BatchUnlockSource,
   NotificationType,
+  OrderType,
   PaymentMethod,
   UserRole,
 } from '@prisma/client';
@@ -29,7 +30,13 @@ import {
   UserRegisteredEvent,
   SupplementalOrderEvent,
   SupplementalOrderReviewedEvent,
+  SupplementalChargeSetEvent,
+  QuotationRepricedEvent,
 } from '../events/notification-events';
+import {
+  chargeKindLabel,
+  chargeLineLabel,
+} from '../../orders/supplemental/supplemental-charge.rules';
 import { installmentSubjectKey } from '../notification-subject';
 import {
   actCancelledNotice,
@@ -106,6 +113,83 @@ const SUPPLEMENTAL_REQUEST_LABELS: Record<
   transfer_template: { en: 'transfer template', fr: 'gouttière de transfert' },
   warranty: { en: 'warranty claim', fr: 'demande de garantie' },
 };
+
+/** A rate as the bells write it: « 19 », « 7,5 » (fr) / « 7.5 » (en). */
+function rateText(rate: number, lang: 'fr' | 'en'): string {
+  const text = String(Number(rate.toFixed(3)));
+  return lang === 'fr' ? text.replace('.', ',') : text;
+}
+
+/** « 19 % », with the no-break space that keeps the sign on the number. */
+function percentText(rate: number, lang: 'fr' | 'en'): string {
+  return `${rateText(rate, lang)}\u00a0%`;
+}
+
+/**
+ * The charge a fee event is about, for the bells: null on an initial case's
+ * treatment fee (and on legacy emitters, which send no orderType); on a
+ * paid supplemental child, its kind (« Remplacement d'aligneurs ») and the
+ * kind with its code (« Remplacement d'aligneurs — CASE-001-REP-01 »).
+ */
+function childCharge(payload: {
+  orderType?: OrderType;
+  orderCode?: string | null;
+}): {
+  kind: { en: string; fr: string };
+  line: { en: string; fr: string };
+} | null {
+  const type = payload.orderType;
+  if (!type || type === OrderType.initial) return null;
+  const kind = {
+    en: chargeKindLabel(type, 'en'),
+    fr: chargeKindLabel(type, 'fr'),
+  };
+  const line = payload.orderCode
+    ? {
+        en: chargeLineLabel(type, payload.orderCode, 'en'),
+        fr: chargeLineLabel(type, payload.orderCode, 'fr'),
+      }
+    : kind;
+  return { kind, line };
+}
+
+/** « (patient X) » after a charge's name, empty without a patient. */
+function patientTag(payload: { patientName?: string | null }): string {
+  return payload.patientName ? ` (patient ${payload.patientName})` : '';
+}
+
+/** The child fields a fee bell's metadata carries (absent on an initial). */
+function childChargeMetadata(
+  payload: TreatmentFeeEvent,
+): Record<string, string | null> {
+  return payload.orderType && payload.orderType !== OrderType.initial
+    ? {
+        orderType: payload.orderType,
+        parentOrderId: payload.parentOrderId ?? null,
+        parentOrderCode: payload.parentOrderCode ?? null,
+      }
+    : {};
+}
+
+/**
+ * The price of a request approved as chargeable, appended to the doctor's
+ * bell (SPEC §2e): « · Montant : 142.800 TND TTC (120.000 HT + TVA 19 %),
+ * à régler pour lancer la fabrication. ». Empty for any other decision and
+ * on legacy emitters.
+ */
+function reviewedAmount(payload: SupplementalOrderReviewedEvent): {
+  en: string;
+  fr: string;
+} {
+  if (!payload.chargeTtc || !payload.chargeHt) return { en: '', fr: '' };
+  const currency = payload.currency ? ` ${payload.currency}` : '';
+  const ttc = `${payload.chargeTtc}${currency}`;
+  const rate = payload.tvaRate ?? 0;
+  return {
+    en: ` · Amount: ${ttc} incl. VAT (${payload.chargeHt} excl. VAT + ${percentText(rate, 'en')} VAT), to be paid before production starts.`,
+    fr: ` · Montant : ${ttc} TTC (${payload.chargeHt} HT + TVA ${percentText(rate, 'fr')}), à régler pour lancer la fabrication.`,
+  };
+}
 
 /**
  * Human-readable language label for the bell — the document language
@@ -349,6 +433,7 @@ export class NotificationsListener {
       const approved = payload.decision === 'approved';
       const tail = doctorByline(payload);
       const reason = payload.reason ? ` · ${payload.reason}` : '';
+      const amount = reviewedAmount(payload);
       await this.notifications.create({
         recipientId: payload.doctorId,
         type: NotificationType.order_status_changed,
@@ -362,8 +447,8 @@ export class NotificationsListener {
               fr: `Demande complémentaire refusée : ${kind.fr}`,
             },
         message: {
-          en: `${tail}${reason}`,
-          fr: `${tail}${reason}`,
+          en: `${tail}${reason}${amount.en}`,
+          fr: `${tail}${reason}${amount.fr}`,
         },
         link: `/dashboard/orders/${payload.orderId}`,
         metadata: {
@@ -373,6 +458,103 @@ export class NotificationsListener {
           decision: payload.decision,
           coverageStatus: payload.coverageStatus,
           reason: payload.reason,
+          ...(payload.chargeTtc
+            ? {
+                chargeHt: payload.chargeHt ?? null,
+                chargeTtc: payload.chargeTtc,
+                tvaRate: payload.tvaRate ?? null,
+                currency: payload.currency ?? null,
+              }
+            : {}),
+        },
+      });
+    });
+  }
+
+  /**
+   * An admin set or changed the price of a chargeable request: the doctor
+   * reads the TTC he has to pay (the stamp is added at payment).
+   */
+  @OnEvent(NotificationEvents.SupplementalChargeSet, { async: true })
+  async onSupplementalChargeSet(
+    payload: SupplementalChargeSetEvent,
+  ): Promise<void> {
+    await this.safe('supplementalOrder.chargeSet', async () => {
+      const kind = {
+        en: chargeKindLabel(payload.requestType, 'en'),
+        fr: chargeKindLabel(payload.requestType, 'fr'),
+      };
+      const who = [payload.patientName, payload.orderCode].filter(Boolean);
+      const lead = who.length > 0 ? `${who.join(' · ')} · ` : '';
+      const ttc = `${payload.chargeTtc} ${payload.currency}`;
+      await this.notifications.create({
+        recipientId: payload.doctorId,
+        type: NotificationType.supplemental_charge_set,
+        title: {
+          en: `Amount set: ${kind.en}`,
+          fr: `Montant fixé : ${kind.fr}`,
+        },
+        message: {
+          en: `${lead}${ttc} incl. VAT to pay.`,
+          fr: `${lead}${ttc} TTC à régler.`,
+        },
+        link: `/dashboard/orders/${payload.orderId}`,
+        metadata: {
+          orderId: payload.orderId,
+          orderCode: payload.orderCode,
+          parentOrderId: payload.parentOrderId,
+          requestType: payload.requestType,
+          patientName: payload.patientName ?? null,
+          chargeHt: payload.chargeHt,
+          chargeTtc: payload.chargeTtc,
+          tvaRate: payload.tvaRate,
+          currency: payload.currency,
+          previousChargeHt: payload.previousChargeHt,
+        },
+      });
+    });
+  }
+
+  // ─── Quotes re-priced at the switch to HT ───────────────────────────
+
+  /**
+   * A sent or approved quote was re-priced HT + TVA (the switch day SQL or
+   * its follow-up sweep): the doctor reads the new total. No e-mail.
+   */
+  @OnEvent(NotificationEvents.QuotationRepriced, { async: true })
+  async onQuotationRepriced(payload: QuotationRepricedEvent): Promise<void> {
+    await this.safe('quotation.repriced', async () => {
+      const code = payload.orderCode ? ` (${payload.orderCode})` : '';
+      const prev = `${payload.previousTotal} ${payload.currency}`;
+      const next = `${payload.newTotal} ${payload.currency}`;
+      const subjectFr = payload.patientName
+        ? `Le devis de ${payload.patientName}${code}`
+        : `Le devis${code}`;
+      const subjectEn = payload.patientName
+        ? `The quote for ${payload.patientName}${code}`
+        : `The quote${code}`;
+      await this.notifications.create({
+        recipientId: payload.doctorId,
+        type: NotificationType.quotation_repriced,
+        title: {
+          en: 'Quote updated: prices excl. VAT + VAT',
+          fr: 'Devis mis à jour : prix HT + TVA',
+        },
+        message: {
+          en: `${subjectEn} goes from ${prev} to ${next} incl. VAT: prices are now excl. VAT and ${percentText(payload.tvaRate, 'en')} VAT is added.`,
+          fr: `${subjectFr} passe de ${prev} à ${next} TTC : les tarifs sont désormais HT et la TVA (${percentText(payload.tvaRate, 'fr')}) s'y ajoute.`,
+        },
+        link: `/dashboard/orders/${payload.orderId}`,
+        metadata: {
+          quotationId: payload.quotationId,
+          quotationNumber: payload.quotationNumber,
+          orderId: payload.orderId,
+          orderCode: payload.orderCode,
+          patientName: payload.patientName,
+          previousTotal: payload.previousTotal,
+          newTotal: payload.newTotal,
+          currency: payload.currency,
+          tvaRate: payload.tvaRate,
         },
       });
     });
@@ -1063,22 +1245,34 @@ export class NotificationsListener {
       // The declaration's identity is its declaredAt: a re-upload is a new
       // subject (the old one is resolved by TreatmentFeeSuperseded).
       const subjectKey = treatmentFeeEventSubject(payload);
+      const charge = childCharge(payload);
+      const money = `${payload.amount} ${payload.currency}`;
       await this.notifications.broadcastToAdmins({
         subjectKey,
         type: NotificationType.treatment_fee_declared,
-        title: {
-          en: 'Treatment-fee bank transfer awaiting confirmation',
-          fr: 'Virement des honoraires de traitement en attente de confirmation',
-        },
-        message: byline.en
+        title: charge
           ? {
-              en: `${byline.en} — ${payload.amount} ${payload.currency} treatment-fee receipt uploaded. Verify and confirm.`,
-              fr: `${byline.fr} — reçu des honoraires de traitement de ${payload.amount} ${payload.currency} téléversé. Vérifiez et confirmez.`,
+              en: `Bank transfer awaiting confirmation: ${charge.kind.en}`,
+              fr: `Virement en attente de confirmation : ${charge.kind.fr}`,
             }
           : {
-              en: `${payload.amount} ${payload.currency} treatment-fee receipt uploaded by the doctor — please verify the proof.`,
-              fr: `Reçu des honoraires de traitement de ${payload.amount} ${payload.currency} téléversé par le praticien — veuillez vérifier le justificatif.`,
+              en: 'Treatment-fee bank transfer awaiting confirmation',
+              fr: 'Virement des honoraires de traitement en attente de confirmation',
             },
+        message: charge
+          ? {
+              en: `${byline.en ? `${byline.en} — ` : ''}${money} receipt uploaded for ${charge.line.en}. Verify and confirm.`,
+              fr: `${byline.fr ? `${byline.fr} — ` : ''}reçu de ${money} téléversé pour ${charge.line.fr}. Vérifiez et confirmez.`,
+            }
+          : byline.en
+            ? {
+                en: `${byline.en} — ${payload.amount} ${payload.currency} treatment-fee receipt uploaded. Verify and confirm.`,
+                fr: `${byline.fr} — reçu des honoraires de traitement de ${payload.amount} ${payload.currency} téléversé. Vérifiez et confirmez.`,
+              }
+            : {
+                en: `${payload.amount} ${payload.currency} treatment-fee receipt uploaded by the doctor — please verify the proof.`,
+                fr: `Reçu des honoraires de traitement de ${payload.amount} ${payload.currency} téléversé par le praticien — veuillez vérifier le justificatif.`,
+              },
         link: pendingDeskLink(subjectKey),
         metadata: {
           orderId: payload.orderId,
@@ -1089,6 +1283,7 @@ export class NotificationsListener {
           amount: payload.amount,
           currency: payload.currency,
           method: payload.method,
+          ...childChargeMetadata(payload),
         },
       });
     });
@@ -1122,21 +1317,33 @@ export class NotificationsListener {
             : payload.method === 'cheque'
               ? 'par chèque'
               : 'par virement bancaire';
+      const charge = childCharge(payload);
+      const money = `${payload.amount} ${payload.currency}`;
       await this.notifications.broadcastToAdmins({
         type: NotificationType.treatment_fee_paid,
-        title: {
-          en: 'Treatment fee paid',
-          fr: 'Honoraires de traitement payés',
-        },
-        message: byline.en
+        title: charge
           ? {
-              en: `${byline.en} — ${payload.amount} ${payload.currency} treatment fee paid by ${methodLabelEn}.`,
-              fr: `${byline.fr} — honoraires de traitement de ${payload.amount} ${payload.currency} payés ${methodLabelFr}.`,
+              en: `Supplemental charge paid: ${charge.kind.en}`,
+              fr: `Supplément payé : ${charge.kind.fr}`,
             }
           : {
-              en: `${payload.amount} ${payload.currency} treatment fee paid by ${methodLabelEn}.`,
-              fr: `Honoraires de traitement de ${payload.amount} ${payload.currency} payés ${methodLabelFr}.`,
+              en: 'Treatment fee paid',
+              fr: 'Honoraires de traitement payés',
             },
+        message: charge
+          ? {
+              en: `${byline.en ? `${byline.en} — ` : ''}${charge.line.en}: ${money} paid by ${methodLabelEn}.`,
+              fr: `${byline.fr ? `${byline.fr} — ` : ''}${charge.line.fr} : ${money} payés ${methodLabelFr}.`,
+            }
+          : byline.en
+            ? {
+                en: `${byline.en} — ${payload.amount} ${payload.currency} treatment fee paid by ${methodLabelEn}.`,
+                fr: `${byline.fr} — honoraires de traitement de ${payload.amount} ${payload.currency} payés ${methodLabelFr}.`,
+              }
+            : {
+                en: `${payload.amount} ${payload.currency} treatment fee paid by ${methodLabelEn}.`,
+                fr: `Honoraires de traitement de ${payload.amount} ${payload.currency} payés ${methodLabelFr}.`,
+              },
         link: `/dashboard/orders/${payload.orderId}`,
         metadata: {
           orderId: payload.orderId,
@@ -1147,6 +1354,7 @@ export class NotificationsListener {
           amount: payload.amount,
           currency: payload.currency,
           method: payload.method,
+          ...childChargeMetadata(payload),
         },
       });
     });
@@ -1165,17 +1373,29 @@ export class NotificationsListener {
         ? ` pour le patient ${payload.patientName}`
         : '';
       const code = payload.orderCode ? ` (${payload.orderCode})` : '';
+      const charge = childCharge(payload);
+      const money = `${payload.amount} ${payload.currency}`;
       await this.notifications.create({
         recipientId: payload.doctorId,
         type: NotificationType.treatment_fee_confirmed,
-        title: {
-          en: 'Treatment fee confirmed',
-          fr: 'Honoraires de traitement confirmés',
-        },
-        message: {
-          en: `Your ${payload.amount} ${payload.currency} treatment fee${subjectEn}${code} has been confirmed — the treatment plan can now be prepared.`,
-          fr: `Vos honoraires de traitement de ${payload.amount} ${payload.currency}${subjectFr}${code} ont été confirmés — le plan de traitement peut maintenant être préparé.`,
-        },
+        title: charge
+          ? {
+              en: `Payment confirmed: ${charge.kind.en}`,
+              fr: `Paiement confirmé : ${charge.kind.fr}`,
+            }
+          : {
+              en: 'Treatment fee confirmed',
+              fr: 'Honoraires de traitement confirmés',
+            },
+        message: charge
+          ? {
+              en: `Your ${money} payment for ${charge.line.en}${patientTag(payload)} has been confirmed.`,
+              fr: `Votre paiement de ${money} pour ${charge.line.fr}${patientTag(payload)} a été confirmé.`,
+            }
+          : {
+              en: `Your ${payload.amount} ${payload.currency} treatment fee${subjectEn}${code} has been confirmed — the treatment plan can now be prepared.`,
+              fr: `Vos honoraires de traitement de ${payload.amount} ${payload.currency}${subjectFr}${code} ont été confirmés — le plan de traitement peut maintenant être préparé.`,
+            },
         link: `/dashboard/orders/${payload.orderId}`,
         metadata: {
           orderId: payload.orderId,
@@ -1184,6 +1404,7 @@ export class NotificationsListener {
           amount: payload.amount,
           currency: payload.currency,
           method: payload.method,
+          ...childChargeMetadata(payload),
         },
       });
     });
@@ -1206,17 +1427,29 @@ export class NotificationsListener {
         : '';
       const code = payload.orderCode ? ` (${payload.orderCode})` : '';
       const motif = motifSuffix(payload.rejectionReason);
+      const charge = childCharge(payload);
+      const money = `${payload.amount} ${payload.currency}`;
       await this.notifications.create({
         recipientId: payload.doctorId,
         type: NotificationType.treatment_fee_rejected,
-        title: {
-          en: 'Treatment-fee transfer rejected',
-          fr: 'Virement des honoraires refusé',
-        },
-        message: {
-          en: `Your ${payload.amount} ${payload.currency} treatment-fee receipt${subjectEn}${code} was rejected. Please send a new receipt.${motif.en}`,
-          fr: `Votre reçu des honoraires de traitement de ${payload.amount} ${payload.currency}${subjectFr}${code} a été refusé. Veuillez envoyer un nouveau reçu.${motif.fr}`,
-        },
+        title: charge
+          ? {
+              en: `Bank transfer rejected: ${charge.kind.en}`,
+              fr: `Virement refusé : ${charge.kind.fr}`,
+            }
+          : {
+              en: 'Treatment-fee transfer rejected',
+              fr: 'Virement des honoraires refusé',
+            },
+        message: charge
+          ? {
+              en: `Your ${money} receipt for ${charge.line.en}${patientTag(payload)} was rejected. Please send a new receipt.${motif.en}`,
+              fr: `Votre reçu de ${money} pour ${charge.line.fr}${patientTag(payload)} a été refusé. Veuillez envoyer un nouveau reçu.${motif.fr}`,
+            }
+          : {
+              en: `Your ${payload.amount} ${payload.currency} treatment-fee receipt${subjectEn}${code} was rejected. Please send a new receipt.${motif.en}`,
+              fr: `Votre reçu des honoraires de traitement de ${payload.amount} ${payload.currency}${subjectFr}${code} a été refusé. Veuillez envoyer un nouveau reçu.${motif.fr}`,
+            },
         link: `/dashboard/orders/${payload.orderId}`,
         metadata: {
           orderId: payload.orderId,
@@ -1226,6 +1459,7 @@ export class NotificationsListener {
           currency: payload.currency,
           method: payload.method,
           rejectionReason: payload.rejectionReason,
+          ...childChargeMetadata(payload),
         },
       });
     });

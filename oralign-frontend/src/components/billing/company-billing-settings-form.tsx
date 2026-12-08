@@ -90,6 +90,7 @@ type AmountKey =
   | 'refinementTwoArchesFee'
   | 'refinementSingleArchFee'
   | 'replacementAlignerFee'
+  | 'transferTemplateFee'
   | 'retainersFee';
 
 /**
@@ -183,6 +184,9 @@ function draftFromSettings(settings: CompanyBillingSettings | null): Draft {
       refinementTwoArchesFee: String(s?.refinementTwoArchesFee ?? 0),
       refinementSingleArchFee: String(s?.refinementSingleArchFee ?? 0),
       replacementAlignerFee: String(s?.replacementAlignerFee ?? 0),
+      // Transfer template (gouttière de transfert), per tray, HT: an older
+      // API without the column reads as 0 (not configured).
+      transferTemplateFee: String(s?.transferTemplateFee ?? 0),
       retainersFee: String(s?.retainersFee ?? 0),
       loyaltyEnabled: s?.loyaltyEnabled ?? true,
       defaultCurrency: s?.defaultCurrency ?? 'TND',
@@ -211,6 +215,7 @@ const AMOUNT_KEYS: readonly AmountKey[] = [
   'refinementTwoArchesFee',
   'refinementSingleArchFee',
   'replacementAlignerFee',
+  'transferTemplateFee',
   'retainersFee',
 ];
 
@@ -489,6 +494,7 @@ function BillingSettingsEditor({
       refinementTwoArchesFee: n.refinementTwoArchesFee,
       refinementSingleArchFee: n.refinementSingleArchFee,
       replacementAlignerFee: n.replacementAlignerFee,
+      transferTemplateFee: n.transferTemplateFee,
       retainersFee: n.retainersFee,
       loyaltyEnabled: form.loyaltyEnabled,
       // welcomeGiftEnabled is NOT sent: the gift card saves it on its own,
@@ -522,15 +528,15 @@ function BillingSettingsEditor({
     <div className="@container/main flex w-full flex-1 flex-col gap-4 p-4 lg:p-6">
       {header}
 
-      {/* Full width. One column on a phone, in the order the admin needs
-          it: gift, « TVA et tarifs », then company, legal, numbering,
-          the rules, translations, bank (order-*: the two stacks below are
-          display: contents there). From 64 rem of main width, two columns:
-          the money and the rules on the left, the company documents on the
-          right. The save bar stays the wrapper's last child. */}
+      {/* Full width. One column on a phone in the DOM order (gift, TVA et
+          tarifs, Société, Légales, Devis, Retenue, Inactivité, Rappels,
+          Mentions, Banque); from 64 rem of main width the same order is
+          split into two contiguous stacks, so reading and focus order never
+          differ from what is seen (no display: contents, no order-*). The
+          save bar stays the wrapper's last child. */}
       <div
         className={cn(
-          'flex flex-col gap-4 @5xl/main:grid @5xl/main:grid-cols-2 @5xl/main:items-start @5xl/main:gap-6',
+          'grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-2 @5xl/main:gap-6',
           // The sticky save bar (last child) covers the bottom of the
           // viewport: reserve its height (up to ~123 px on a phone with a
           // safe area) when Tab scrolls a control into view ([tabindex]: the
@@ -540,17 +546,15 @@ function BillingSettingsEditor({
             '[&>:not(:last-child)_:is(a,button,input,summary,textarea,[tabindex])]:scroll-mb-32',
         )}
       >
-        {/* ─── Left: gift, TVA et tarifs, the rules ───────────────────────── */}
-        <div className="contents @5xl/main:flex @5xl/main:min-w-0 @5xl/main:flex-col @5xl/main:gap-6">
-          <div className="order-1">
-            <WelcomeGiftSettingsCard settings={settings} />
-          </div>
+        {/* ─── Left: gift, TVA et tarifs, company, legal ──────────────────── */}
+        <div className="flex min-w-0 flex-col gap-4 @5xl/main:gap-6">
+          <WelcomeGiftSettingsCard settings={settings} />
 
           {/* ─── TVA et tarifs ──────────────────────────────────────────────── */}
           {/* Prices are HT (owner decision 2026-12-03): the TVA rate is added
               to every price at payment, per component, then the stamp. Second
               on a phone, right under the gift. */}
-          <Card className="order-2">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold">{t('taxBasis.settings.cardTitle')}</CardTitle>
               <p className="text-sm text-muted-foreground">{t('taxBasis.settings.cardBody')}</p>
@@ -671,6 +675,17 @@ function BillingSettingsEditor({
                     error={numberError('replacementAlignerFee')}
                   />
                   <Field
+                    name="transferTemplateFee"
+                    label={t('taxBasis.settings.transferTemplateLabel', { currency })}
+                    value={form.transferTemplateFee}
+                    inputMode="decimal"
+                    onValueChange={setText}
+                    placeholder="0"
+                    numeric
+                    helper={ttcHint('transferTemplateFee')}
+                    error={numberError('transferTemplateFee')}
+                  />
+                  <Field
                     name="retainersFee"
                     label={t('taxBasis.settings.retainersLabel', { currency })}
                     value={form.retainersFee}
@@ -701,51 +716,8 @@ function BillingSettingsEditor({
             </CardContent>
           </Card>
 
-          {/* ─── Rules: retenue à la source (spec §4), inactivity (spec §5) ──── */}
-          {/* Saved with the form; a change of any of them is confirmed first
-              (BillingRulesConfirmDialog) and journaled by the server. */}
-          <div className="order-6">
-            <WithholdingSettingsCard
-              savedEnabled={settings?.withholdingEnabled === true}
-              enabled={form.withholdingEnabled}
-              onEnabledChange={(checked) => setToggle('withholdingEnabled', checked)}
-              rate={form.withholdingRate}
-              threshold={form.withholdingThreshold}
-              onValueChange={setText}
-              rateError={numberError('withholdingRate')}
-              thresholdError={numberError('withholdingThreshold')}
-              parsedRate={numbers.values.withholdingRate ?? null}
-              parsedThreshold={numbers.values.withholdingThreshold ?? null}
-              stampDuty={numbers.values.stampDuty ?? null}
-              currency={currency}
-              lastChange={lastWithholdingChange}
-            />
-          </div>
-
-          <div className="order-7">
-            <InactivityRuleCard
-              savedEnabled={settings?.inactivityRuleEnabled === true}
-              enabled={form.inactivityRuleEnabled}
-              onEnabledChange={(checked) => setToggle('inactivityRuleEnabled', checked)}
-              months={form.inactivityMonths}
-              onMonthsChange={setText}
-              monthsError={numberError('inactivityMonths')}
-            />
-          </div>
-
-          <div className="order-8">
-            <DraftReminderCard
-              savedEnabled={settings?.draftReminderEnabled !== false}
-              enabled={form.draftReminderEnabled}
-              onEnabledChange={(checked) => setToggle('draftReminderEnabled', checked)}
-            />
-          </div>
-        </div>
-
-        {/* ─── Right: company, legal, numbering, translations, bank ────────── */}
-        <div className="contents @5xl/main:flex @5xl/main:min-w-0 @5xl/main:flex-col @5xl/main:gap-6">
           {/* ─── Logo + company info ────────────────────────────────────────── */}
-          <Card className="order-3">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold">
                 {t('accountBillingSettings.companyTitle')}
@@ -892,7 +864,7 @@ function BillingSettingsEditor({
               are read via the public /company-billing-settings/legal-info
               endpoint, so keeping them here means nothing is hardcoded in the
               frontend — the admin controls the merchant's legal identity. */}
-          <Card className="order-4">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold">
                 {t('accountBillingSettings.legalInfoTitle')}
@@ -947,10 +919,13 @@ function BillingSettingsEditor({
               />
             </CardContent>
           </Card>
+        </div>
 
+        {/* ─── Right: numbering, rules, translations, bank ──────────────────── */}
+        <div className="flex min-w-0 flex-col gap-4 @5xl/main:gap-6">
           {/* ─── Quote numbering ───────────────────────────────────────────── */}
           {/* The TVA, the stamp and every tariff moved to « TVA et tarifs ». */}
-          <Card className="order-5">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold">{t('accountBillingSettings.quoteDefaultsTitle')}</CardTitle>
               <p className="text-sm text-muted-foreground">
@@ -987,8 +962,42 @@ function BillingSettingsEditor({
             </CardContent>
           </Card>
 
+          {/* ─── Rules: retenue à la source (spec §4), inactivity (spec §5) ──── */}
+          {/* Saved with the form; a change of any of them is confirmed first
+              (BillingRulesConfirmDialog) and journaled by the server. */}
+          <WithholdingSettingsCard
+            savedEnabled={settings?.withholdingEnabled === true}
+            enabled={form.withholdingEnabled}
+            onEnabledChange={(checked) => setToggle('withholdingEnabled', checked)}
+            rate={form.withholdingRate}
+            threshold={form.withholdingThreshold}
+            onValueChange={setText}
+            rateError={numberError('withholdingRate')}
+            thresholdError={numberError('withholdingThreshold')}
+            parsedRate={numbers.values.withholdingRate ?? null}
+            parsedThreshold={numbers.values.withholdingThreshold ?? null}
+            stampDuty={numbers.values.stampDuty ?? null}
+            currency={currency}
+            lastChange={lastWithholdingChange}
+          />
+
+          <InactivityRuleCard
+            savedEnabled={settings?.inactivityRuleEnabled === true}
+            enabled={form.inactivityRuleEnabled}
+            onEnabledChange={(checked) => setToggle('inactivityRuleEnabled', checked)}
+            months={form.inactivityMonths}
+            onMonthsChange={setText}
+            monthsError={numberError('inactivityMonths')}
+          />
+
+          <DraftReminderCard
+            savedEnabled={settings?.draftReminderEnabled !== false}
+            enabled={form.draftReminderEnabled}
+            onEnabledChange={(checked) => setToggle('draftReminderEnabled', checked)}
+          />
+
           {/* ─── Translations ────────────────────────────────────────────────── */}
-          <Card className="order-9">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold">{t('accountBillingSettings.translationsTitle')}</CardTitle>
               <p className="text-sm text-muted-foreground">
@@ -1065,7 +1074,7 @@ function BillingSettingsEditor({
           </Card>
 
           {/* ─── Bank details ────────────────────────────────────────────────── */}
-          <Card className="order-10">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold">
                 {t('accountBillingSettings.bankDetailsTitle')}
@@ -1114,7 +1123,7 @@ function BillingSettingsEditor({
         {/* ─── Save ────────────────────────────────────────────────────────── */}
         <div
           className={cn(
-            'order-last col-span-full flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end',
+            'col-span-full flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end',
             (hasEdits || !numbers.valid) &&
               'sticky bottom-0 z-10 -mx-4 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:-mx-6 lg:px-6',
           )}

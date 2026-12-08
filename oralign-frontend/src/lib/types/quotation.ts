@@ -92,6 +92,11 @@ export interface CompanyBillingSettings {
   refinementSingleArchFee: number;
   replacementAlignerFee: number;
   retainersFee: number;
+  /**
+   * Transfer template, HT, per tray and per arch (grille 2026; TVA added
+   * at payment). 0 = not configured: its supplemental pick is hidden.
+   */
+  transferTemplateFee: number;
   // Master switch of the quarterly loyalty program.
   loyaltyEnabled: boolean;
   // Welcome gift switch (treatment fee + CBCT waived once per
@@ -154,6 +159,8 @@ export interface UpsertCompanyBillingSettingsDto {
   refinementSingleArchFee?: number;
   replacementAlignerFee?: number;
   retainersFee?: number;
+  /** Transfer template, HT, per tray and per arch, ≥ 0 (3 decimals). */
+  transferTemplateFee?: number;
   /** Master switch of the quarterly loyalty program. */
   loyaltyEnabled?: boolean;
   /**

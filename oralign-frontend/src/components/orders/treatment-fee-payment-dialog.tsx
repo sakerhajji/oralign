@@ -23,14 +23,18 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { OptionPill } from '@/components/orders/wizard';
 import {
   formatRate,
   isWithholdingChoiceConflict,
   PriceIncludesTaxNote,
   useQuoteTaxRates,
   WithholdingChoice,
+  type DueLine,
 } from '@/components/payments/withholding';
-import { previewExclusiveComponents, previewPaymentCharge } from '@/lib/billing/tax-split';
+import type { PaymentChargePreview } from '@/lib/billing/tax-split';
+import { orderKindLabelKey } from '@/lib/orders/order-navigation';
+import { feeDialogFigures, type FeeDialogFiguresInput } from '@/lib/payments/fee-dialog-figures';
 import { cn } from '@/lib/utils';
 import { formatPrice } from '@/lib/utils/currency';
 import { useT } from '@/lib/i18n/lang-context';
@@ -48,6 +52,7 @@ import {
   receiptErrorOf,
   useBillingPublicDefaults,
   useCreateTreatmentFeeCardSession,
+  useOrderChargeDue,
   usePayTreatmentFee,
   useRecordTreatmentFeeTransfer,
   useUploadTreatmentFeeProof,
@@ -55,17 +60,21 @@ import {
 import { newIdempotencyKey } from '@/lib/payments/idempotency';
 import type { ReceiptErrorView } from '@/lib/payments/receipt-errors';
 import {
+  isAwaitingFee,
   isTransferInFlight,
   refusalReasonOf,
   treatmentFeeTransferState,
 } from '@/lib/payments/transfer-state';
 import { formatBusinessDay } from '@/lib/utils/business-day';
-import type { DentalOrder } from '@/lib/types';
+import type { DentalOrder, FeeRecordAmountSource, OrderChargeLine } from '@/lib/types';
 
 export type MethodKey = 'card' | 'bank_transfer' | 'record_transfer' | 'cash' | 'cheque';
 
 /** 44 px on a narrow screen, 48 px under a finger, compact with a mouse. */
 const TAP = 'h-11 sm:h-9 pointer-coarse:h-12';
+
+/** No-break space: « TND » stays with its amount (fromCharCode: no typed escape). */
+const NBSP = String.fromCharCode(0xa0);
 
 /**
  * Why the dialog opens: a first payment; a new receipt for a transfer
@@ -122,6 +131,9 @@ const METHODS: MethodConfig[] = [
 const addMoney = (a: number, b: number, minus = 0) =>
   (Math.round(a * 1000) + Math.round(b * 1000) - Math.round(minus * 1000)) / 1000;
 
+/** The record-source choice's two options, in order. */
+const RECORD_SOURCES: readonly FeeRecordAmountSource[] = ['refused_declaration', 'live'];
+
 /**
  * Treatment-fee payment dialog.
  *
@@ -164,16 +176,11 @@ export function TreatmentFeePaymentDialog({
   initialMethod?: MethodKey;
 }) {
   const { t, lang } = useT();
-  // Doctor-safe defaults endpoint. The previous version called
-  // `useCompanyBilling()` which hits `/admin/company-billing-settings`
-  // and returned 403 for dentists, so the modal silently showed 0
-  // TND. The dedicated `/company-billing-settings/public-defaults`
-  // route returns only the two fields we need (fee + currency) and
-  // is callable by dentist + admin.
-  const { data: defaults, isLoading: defaultsLoading } =
-    useBillingPublicDefaults();
-  // The retenue rule in force (spec §4): rate 0 while it is switched off,
-  // and the stamp; the threshold is applied by WithholdingChoice.
+  // Doctor-safe defaults endpoint (/company-billing-settings/public-defaults):
+  // the currency and the bank details. The amounts come from the due below.
+  const { data: defaults } = useBillingPublicDefaults();
+  // The retenue rule in force (spec §4): rate 0 while it is switched off;
+  // the threshold is applied by WithholdingChoice.
   const rates = useQuoteTaxRates(null);
   const pay = usePayTreatmentFee();
   // Card refusals are worded for whoever starts it.
@@ -186,47 +193,70 @@ export function TreatmentFeePaymentDialog({
   const recordForm = useRecordTransferDraft({ subject: 'fee', notBefore: order.createdAt });
   const recordFee = useRecordTreatmentFeeTransfer();
 
-  // Settings-driven amount + currency so the doctor sees what the
-  // admin set under /account/billing-settings, not a stale hard-coded
-  // value. Prices are HT (owner decision 2026-12-03): the fee and the
-  // CBCT supplement snapshotted on the ORDER (server-side, at request
-  // time) each get their TVA at the company rate, then are summed — the
-  // server's due, to the millime (per component, half-up). Every payment,
-  // declaration or record (a new receipt over a waiting transfer or after
-  // a refusal included) is charged that live due by the server; only a
-  // PAID fee shows its recorded figures. That figure is the CASH (fee due
-  // + droit de timbre - retenue à la source), so the amount due adds the
-  // retenue back and takes the stamp off.
-  const baseFee = defaults?.defaultTreatmentFee ?? 0;
-  const cbctFee = order.cbctFeeAmount ?? 0;
-  const tvaRate = Number(defaults?.defaultTvaRate ?? 0) || 0;
-  // Defensive: fees waived by the welcome gift leave nothing
-  // due — the dialog falls into its existing "no amount" state (the
-  // backend refuses any payment on such an order anyway).
+  // A supplemental request (a child order) pays its charge on the same
+  // rails: same dialog, worded by its kind (« Remplacement d'aligneurs »).
+  // Defensive on the type: the wizard may pass a bare `{ id }` order.
+  const kindKey = order.orderType ? orderKindLabelKey(order) : null;
+  const isChild = kindKey !== null;
+  const kindLabel = kindKey ? t(kindKey) : '';
+
+  // What the order charges, from the server alone (GET …/treatment-fee/due,
+  // REMAINDER-SPEC D15): the live HT lines, the stamp and both cash figures
+  // (with / without the retenue), or what was declared or refused. Prices
+  // are HT (owner decision 2026-12-03) and a child's charge is per case, so
+  // the dialog never sums a figure of its own. A paid fee (or one waived
+  // by the welcome gift: the server refuses any payment) shows the order's
+  // recorded columns: no fetch.
   const waivedByGift = !!order.welcomeGift;
-  const recorded = !!order.treatmentFeePaidAt && order.treatmentFeeAmount != null;
-  const due = previewExclusiveComponents(
-    cbctFee > 0 ? [baseFee, cbctFee] : [baseFee],
-    tvaRate,
-  );
-  const amount = waivedByGift
-    ? 0
-    : recorded
-      ? addMoney(
-          Number(order.treatmentFeeAmount),
-          Number(order.treatmentFeeWithholdingAmount ?? 0),
-          Number(order.treatmentFeeStampAmount ?? 0),
-        )
-      : due.ttc;
+  const paid = !!order.treatmentFeePaidAt;
+  const dueEnabled = open && !paid && !waivedByGift;
+  const dueQuery = useOrderChargeDue(order, dueEnabled);
+  const due = dueEnabled ? dueQuery.data : undefined;
+  const isResolvingAmount = dueEnabled && dueQuery.isPending;
+  const dueFailed = dueEnabled && !due && dueQuery.isError;
   const currency =
-    order.cbctFeeCurrency ?? defaults?.defaultCurrency ?? 'TND';
+    due?.currency ?? order.cbctFeeCurrency ?? defaults?.defaultCurrency ?? 'TND';
   const bankDetails = defaults?.bankDetails ?? null;
   const { beneficiary, beneficiaryAddress } = transferBeneficiary(defaults);
-  const isResolvingAmount = !waivedByGift && defaultsLoading && !recorded;
-  const hasAmountDue = amount > 0;
   const hasBankTransfer = hasUsableBankTransferDetails(bankDetails);
 
   const replacing = mode === 'replace';
+  // A declaration waiting on the lab: only the paths whose amounts the
+  // server keeps (an admin's record or transfer without receipt, a new
+  // receipt) apply; cash, cheque and card are refused as in progress.
+  const awaiting = isAwaitingFee(order) || due?.status === 'awaiting';
+  const refused = treatmentFeeTransferState(order) === 'refused' || due?.status === 'refused';
+
+  const [selected, setSelected] = useState<MethodKey | null>(
+    replacing ? 'bank_transfer' : (initialMethod ?? null),
+  );
+  // The retenue tick; null = untouched, read from the order then (below).
+  const [withholdingTick, setWithholdingTick] = useState<boolean | null>(null);
+  // An admin's record over a refused declaration: which amount came in.
+  const [recordSource, setRecordSource] = useState<FeeRecordAmountSource | null>(null);
+
+  // Retenue pre-tick (frontend-reconcile 3.6-d): a refused declaration that
+  // carried one is ticked again only when today's rule still allows it
+  // (the server says so in `cash.withholdingAllowed`). Recorded and kept
+  // figures carry their own choice (feeDialogFigures).
+  const refusedWithholding =
+    Number(order.treatmentFeeWithholdingAmount ?? 0) > 0 || (due?.declared?.withholding ?? 0) > 0;
+  const applyWithholding =
+    withholdingTick ?? (refused && refusedWithholding && !!due?.cash?.withholdingAllowed);
+
+  const figuresInput: Omit<FeeDialogFiguresInput, 'method'> = {
+    order,
+    due,
+    mode,
+    applyWithholding,
+    recordSource,
+  };
+  // Whether anything is payable, and the methods, read before any method
+  // is picked (a declaration awaiting shows what it declared).
+  const baseFigures = feeDialogFigures({ ...figuresInput, method: null });
+  const hasAmountDue =
+    baseFigures.source !== 'stored' && (baseFigures.due ?? 0) > 0 && baseFigures.cash !== null;
+
   // Filter methods by role and payment availability. Replacing a receipt
   // keeps the transfer: no other method while it waits on the lab.
   const methods = useMemo(
@@ -235,13 +265,13 @@ export function TreatmentFeePaymentDialog({
         ? METHODS.filter((m) => !m.adminOnly || isAdmin)
             .filter((m) => m.key !== 'bank_transfer' || hasBankTransfer)
             .filter((m) => !replacing || m.key === 'bank_transfer')
+            .filter(
+              (m) => !awaiting || m.key === 'bank_transfer' || m.key === 'record_transfer',
+            )
         : [],
-    [hasAmountDue, hasBankTransfer, isAdmin, isResolvingAmount, replacing],
+    [awaiting, hasAmountDue, hasBankTransfer, isAdmin, isResolvingAmount, replacing],
   );
 
-  const [selected, setSelected] = useState<MethodKey | null>(
-    replacing ? 'bank_transfer' : (initialMethod ?? null),
-  );
   // The receipt, prepared (compressed / converted) by the picker.
   const [receipt, setReceipt] = useState<PreparedReceipt | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -253,23 +283,6 @@ export function TreatmentFeePaymentDialog({
   const refusalReason =
     mode === 'resubmit' ? refusalReasonOf(order.treatmentFeeRejectionReason) : null;
 
-  // Retenue à la source: offered when the rule is switched on with a rate
-  // above 0 and the fee reaches the threshold (WithholdingChoice unticks
-  // it otherwise). A practitioner who already declared with it finds it
-  // ticked again. Display only — the server computes the retenue from
-  // the choice.
-  const withholdingRate = rates.withholdingRate;
-  const [applyWithholding, setApplyWithholding] = useState(
-    () => Number(order.treatmentFeeWithholdingAmount ?? 0) > 0,
-  );
-  const wantsWithholding = applyWithholding && withholdingRate > 0;
-  // The fee's facture carries its own droit de timbre, added on top; the
-  // retenue is taken on the fee TTC (stamp excluded). A new payment
-  // snapshots the current stamp, as the server does.
-  const stampDuty = rates.stampDuty;
-  const charge = previewPaymentCharge(amount, stampDuty, withholdingRate, wantsWithholding);
-  // What actually changes hands: the fee + the stamp - the retenue.
-  const toPay = charge.cash;
   // Only the retenue-choice conflict gets the inline explanation; any
   // other refusal (a transfer awaiting confirmation…) is the toast's.
   const attemptConflict =
@@ -280,6 +293,92 @@ export function TreatmentFeePaymentDialog({
     ? METHODS.find((m) => m.key === selectedMethod)
     : null;
 
+  // The figures shown for the method picked, and the cash sent back as
+  // `expectedCash` (a charge that moved meanwhile answers 409
+  // PAYMENT_CHARGE_CHANGED: the hooks reload the order and its due).
+  //   stored    paid: the recorded figures
+  //   kept      a declaration awaiting the lab (new receipt, admin record):
+  //             its declared amounts, the retenue read-only
+  //   declared  an admin's record over a refused declaration, its figures chosen
+  //   live      the due now, the retenue as ticked (if the server allows it)
+  const figures = feeDialogFigures({ ...figuresInput, method: selectedMethod });
+  const fixedFigures = figures.source !== 'live';
+  // The retenue: the rate of the figures shown (live: the server's, else
+  // the rule's; kept: the order's recorded rate; declared: unknown).
+  const withholdingRate =
+    figures.source === 'live'
+      ? (due?.cash?.withholdingRate ?? rates.withholdingRate)
+      : figures.source === 'declared'
+        ? null
+        : (order.treatmentFeeWithholdingRate ?? null);
+  // The fee's facture carries its own droit de timbre, added on top; the
+  // retenue is taken on the due TTC (stamp excluded).
+  const charge: PaymentChargePreview = {
+    due: figures.due ?? 0,
+    stamp: figures.stamp ?? 0,
+    total: addMoney(figures.due ?? 0, figures.stamp ?? 0),
+    rate: (figures.withholding ?? 0) > 0 ? Number(withholdingRate ?? 0) : 0,
+    withholding: figures.withholding ?? 0,
+    cash: figures.cash ?? 0,
+  };
+  // What actually changes hands: the due + the stamp - the retenue.
+  const toPay = figures.cash ?? 0;
+  const amountKnown = figures.cash !== null;
+  // The record over a refused declaration waits for the admin's choice.
+  const sourceMissing = figures.needsSourceChoice && recordSource === null;
+  // The two amounts the record-source choice offers.
+  const sourceAmounts = figures.needsSourceChoice
+    ? {
+        refused_declaration: due?.declared?.cash ?? null,
+        live: feeDialogFigures({ ...figuresInput, method: selectedMethod, recordSource: 'live' })
+          .cash,
+      }
+    : null;
+  // After a refusal: what the refused transfer declared, when it differs
+  // from what is paid now (history only).
+  const refusedCash =
+    due?.declared?.cash ?? (refused ? (order.treatmentFeeAmount ?? null) : null);
+  const refusedCashLine =
+    mode === 'resubmit' &&
+    refusedCash !== null &&
+    amountKnown &&
+    Math.round(Number(refusedCash) * 1000) !== Math.round(toPay * 1000)
+      ? t('feeUi.payDialog.refusedDeclared', { amount: formatPrice(Number(refusedCash), currency) })
+      : null;
+
+  // The breakdown: the HT lines the server sent (fee, CBCT, or the child's
+  // charge), their TVA and the total TTC; without lines (a legacy TTC
+  // figure, or while unknown) one due line.
+  const tvaRate =
+    figures.source === 'live'
+      ? (due?.tvaRate ?? null)
+      : figures.source === 'declared' || figures.basis !== 'ht'
+        ? null
+        : (order.treatmentFeeTvaRate ?? due?.tvaRate ?? null);
+  const lineLabel = (line: OrderChargeLine) =>
+    line.code === 'cbct'
+      ? t('taxBasis.fee.lineCbct')
+      : line.code === 'supplemental'
+        ? t('taxBasis.fee.lineSupplemental', {
+            kind: kindLabel || t(`supplemental.type.${due?.orderType ?? ''}`),
+          })
+        : t('taxBasis.fee.lineBase');
+  const dueLines: DueLine[] | undefined =
+    figures.lines.length > 0
+      ? [
+          ...figures.lines.map((line) => ({ label: lineLabel(line), amount: line.ht })),
+          {
+            label: t('taxBasis.tvaLine', { rate: formatRate(tvaRate ?? 0, lang) }),
+            amount: figures.lines.reduce((sum, line) => addMoney(sum, line.tva), 0),
+          },
+          {
+            label: t('taxBasis.totalTtc'),
+            amount:
+              figures.due ?? figures.lines.reduce((sum, line) => addMoney(sum, line.ttc), 0),
+          },
+        ]
+      : undefined;
+
   const busy =
     pay.isPending || cardSession.isPending || uploadProof.isPending || recordFee.isPending;
 
@@ -288,7 +387,8 @@ export function TreatmentFeePaymentDialog({
     if (
       !selectedMethod ||
       selectedMethod === 'bank_transfer' ||
-      selectedMethod === 'record_transfer'
+      selectedMethod === 'record_transfer' ||
+      !amountKnown
     ) {
       return;
     }
@@ -302,7 +402,8 @@ export function TreatmentFeePaymentDialog({
           orderId: order.id,
           idempotencyKey,
           language: lang === 'en' ? 'en' : 'fr',
-          applyWithholding: wantsWithholding,
+          // The card's amount is checked at checkout, not here.
+          applyWithholding: figures.applyWithholding,
         },
         {
           onSuccess: (session) => {
@@ -315,13 +416,14 @@ export function TreatmentFeePaymentDialog({
       );
       return;
     }
-    // Cash or cheque, recorded by an admin with the practitioner's choice.
+    // Cash or cheque, recorded by an admin with the practitioner's choice,
+    // and the cash shown (409 PAYMENT_CHARGE_CHANGED when it moved).
     pay.mutate(
       {
         id: order.id,
         method: selectedMethod,
-        amount: toPay,
-        applyWithholding: wantsWithholding,
+        expectedCash: figures.expectedCash,
+        applyWithholding: figures.applyWithholding,
       },
       {
         onSuccess: () => {
@@ -339,6 +441,7 @@ export function TreatmentFeePaymentDialog({
       setTriedWithoutReceipt(true);
       return;
     }
+    if (!amountKnown) return;
     idempotencyKeyRef.current ??= newIdempotencyKey();
     setUploadError(null);
     setUploadProgress(null);
@@ -346,8 +449,9 @@ export function TreatmentFeePaymentDialog({
       {
         id: order.id,
         proof: receipt.file,
-        amount: toPay,
-        applyWithholding: wantsWithholding,
+        // The cash shown (live), or the declared one a replacement keeps.
+        expectedCash: figures.expectedCash,
+        applyWithholding: figures.applyWithholding,
         idempotencyKey: idempotencyKeyRef.current,
         onUploadProgress: setUploadProgress,
         intent: replacing ? 'replace' : 'declare',
@@ -369,13 +473,21 @@ export function TreatmentFeePaymentDialog({
   };
 
   // « Saisir un virement » → ONE call: the fee is paid at once, dated; a
-  // doctor's declaration still awaiting is superseded.
+  // doctor's declaration still awaiting is superseded (its amounts kept).
+  // Over a refused declaration whose amount differs, the admin says which
+  // amount came in first.
   const handleRecordTransfer = () => {
-    if (busy) return;
+    if (busy || !amountKnown || sourceMissing) return;
     const request = recordForm.begin();
     if (!request) return;
     recordFee.mutate(
-      { id: order.id, applyWithholding: wantsWithholding, ...request },
+      {
+        id: order.id,
+        applyWithholding: figures.applyWithholding,
+        expectedCash: figures.expectedCash,
+        amountSource: figures.amountSource,
+        ...request,
+      },
       {
         onSuccess: () => {
           recordForm.succeed();
@@ -400,6 +512,7 @@ export function TreatmentFeePaymentDialog({
   const closeDialog = () => {
     if (busy) return;
     setSelected(replacing ? 'bank_transfer' : (initialMethod ?? null));
+    setRecordSource(null);
     changeReceipt(null);
     onOpenChange(false);
   };
@@ -411,15 +524,16 @@ export function TreatmentFeePaymentDialog({
     ? formatBusinessDay(order.treatmentFeeDeclaredAt, lang)
     : null;
   // The context notes, rendered twice (rail on desktop, after the flow on a
-  // phone) with one copy displayed at any width.
+  // phone) with one copy displayed at any width. A child's charge speaks
+  // of its production, never of the treatment plan.
   const feeNotes = {
-    intro: t('feeUi.payDialog.feeIntro'),
+    intro: t(isChild ? 'feeUi.payDialog.feeIntroSupplemental' : 'feeUi.payDialog.feeIntro'),
     // Card data is what the reassurance is about.
     secure:
       !selectedMethod || selectedMethod === 'card' ? t('feeUi.payDialog.secureNote') : null,
     footnote: isBankTransferSelected
       ? t('feeUi.payDialog.footnoteBank')
-      : t('feeUi.payDialog.footnoteDefault'),
+      : t(isChild ? 'feeUi.payDialog.footnoteSupplemental' : 'feeUi.payDialog.footnoteDefault'),
     // Every payment produces an invoice, e-mailed to the practitioner.
     invoiceNote: isAdmin ? null : t('feeUi.payDialog.invoiceNote'),
   };
@@ -449,11 +563,17 @@ export function TreatmentFeePaymentDialog({
         {/* ─── Header ─────────────────────────────────────────── */}
         <DialogHeader className="shrink-0 gap-1 border-b py-4 pr-12 pl-5 text-left sm:pl-6">
           <DialogTitle className="text-base leading-snug font-semibold sm:text-lg">
-            {replacing ? t('transfers.dialog.replaceTitle') : t('feeUi.payDialog.title')}
+            {replacing
+              ? t('transfers.dialog.replaceTitle')
+              : isChild
+                ? t('feeUi.payDialog.titleSupplemental', { kind: kindLabel })
+                : t('feeUi.payDialog.title')}
           </DialogTitle>
           {/* The order code is the fact the payer checks: wrapped, never cut. */}
           <DialogDescription className="text-sm break-words text-muted-foreground">
-            {t('feeUi.payDialog.orderCode', { code: order.orderCode })}
+            {isChild
+              ? t('feeUi.payDialog.descriptionSupplemental', { code: order.orderCode })
+              : t('feeUi.payDialog.orderCode', { code: order.orderCode })}
           </DialogDescription>
         </DialogHeader>
 
@@ -473,48 +593,42 @@ export function TreatmentFeePaymentDialog({
             <p className="text-sm text-muted-foreground">
               {t('feeUi.payDialog.amountToPay')}
             </p>
-            <p className="mt-1 text-3xl font-semibold tabular-nums text-foreground">
-              {formatPrice(toPay, currency)}
+            <p className="mt-1 text-3xl font-semibold whitespace-nowrap tabular-nums text-foreground">
+              {amountKnown ? formatPrice(toPay, currency) : '—'}
             </p>
             {hasAmountDue && (
+              // The basis of the figures shown: HT lines + TVA on the live
+              // path, the recorded TTC on a legacy figure.
               <PriceIncludesTaxNote
                 tvaRate={tvaRate}
-                stamp={stampDuty}
+                stamp={figures.stamp}
                 currency={currency}
+                basis={figures.basis}
                 className="mt-1"
               />
             )}
-            {/* The breakdown: the fee HT (and its CBCT supplement HT on its
-                own line when the order carries one), their TVA, the total
-                TTC, then the droit de timbre, the retenue when ticked, and
-                what to pay / wire / collect. A paid fee shows its recorded
-                due alone. The retenue checkbox shows when the company rate
-                is above 0. */}
-            {hasAmountDue && !isResolvingAmount && (
+            {/* The breakdown: the HT lines the server sent (the fee and its
+                CBCT supplement, or the request's charge), their TVA, the
+                total TTC, then the droit de timbre, the retenue, and what to
+                pay / wire / collect. Kept or declared figures are read-only
+                (no retenue choice). The retenue checkbox shows when the
+                company rate is above 0. */}
+            {hasAmountDue && !isResolvingAmount && amountKnown && (
               <WithholdingChoice
                 className="mt-3"
                 charge={charge}
                 kind="fee"
-                dueLines={
-                  !waivedByGift && !recorded
-                    ? [
-                        { label: t('taxBasis.fee.lineBase'), amount: baseFee },
-                        ...(cbctFee > 0
-                          ? [{ label: t('taxBasis.fee.lineCbct'), amount: cbctFee }]
-                          : []),
-                        {
-                          label: t('taxBasis.tvaLine', { rate: formatRate(tvaRate, lang) }),
-                          amount: due.tva,
-                        },
-                        { label: t('taxBasis.totalTtc'), amount: due.ttc },
-                      ]
-                    : undefined
+                dueLabel={
+                  isChild ? t('feeUi.payDialog.dueSupplemental', { kind: kindLabel }) : undefined
                 }
+                dueLines={dueLines}
                 rate={withholdingRate}
+                fixed={fixedFigures}
                 currency={currency}
-                checked={applyWithholding}
+                checked={fixedFigures ? figures.applyWithholding : applyWithholding}
                 onCheckedChange={(next) => {
-                  setApplyWithholding(next);
+                  if (fixedFigures) return;
+                  setWithholdingTick(next);
                   // A refused card session was about the other choice.
                   if (cardSession.isError) cardSession.reset();
                 }}
@@ -531,6 +645,12 @@ export function TreatmentFeePaymentDialog({
                 }
               />
             )}
+            {/* A declaration awaiting the lab keeps what was declared. */}
+            {hasAmountDue && figures.source === 'kept' ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t('feeUi.payDialog.keptDeclared')}
+              </p>
+            ) : null}
             {/* Desktop: the notes under the amount, in the rail. The phone
                 gets the same copy after the methods (below the flow), so the
                 payer reaches the methods right after the amount. */}
@@ -559,10 +679,20 @@ export function TreatmentFeePaymentDialog({
                 >
                   <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <span>
-                    <span className="block font-medium">{t('transfers.refused.previous')}</span>
+                    <span className="block font-semibold">{t('transfers.refused.previous')}</span>
                     {t('transfers.refused.reason', {
-                      reason: refusalReason ?? t('transfers.refused.noReason'),
+                      reason:
+                        refusalReason ??
+                        refusalReasonOf(due?.declared?.rejectionReason) ??
+                        t('transfers.refused.noReason'),
                     })}
+                    {/* What the refused transfer declared, when today's
+                        amount differs (history only). */}
+                    {refusedCashLine ? (
+                      <span className="mt-1 block text-xs tabular-nums opacity-80">
+                        {refusedCashLine}
+                      </span>
+                    ) : null}
                   </span>
                 </div>
               ) : null}
@@ -590,6 +720,9 @@ export function TreatmentFeePaymentDialog({
                 <PaymentUnavailableNotice
                   hasAmountDue={hasAmountDue}
                   isLoading={isResolvingAmount}
+                  failed={dueFailed}
+                  onRetry={() => void dueQuery.refetch()}
+                  retrying={dueQuery.isFetching}
                 />
               ) : (
                 <div className="space-y-2">
@@ -700,6 +833,44 @@ export function TreatmentFeePaymentDialog({
                       <span>{t('transfers.record.supersedes')}</span>
                     </p>
                   ) : null}
+                  {/* Over a refused declaration whose amount differs from
+                      today's: which amount came in. Nothing preselected;
+                      the record waits for the choice. */}
+                  {figures.needsSourceChoice && sourceAmounts ? (
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-semibold">
+                        {t('feeUi.payDialog.recordSource.label')}
+                      </legend>
+                      <div
+                        role="radiogroup"
+                        aria-label={t('feeUi.payDialog.recordSource.label')}
+                        className="grid gap-2"
+                      >
+                        {RECORD_SOURCES.map((source) => {
+                          const amount = sourceAmounts[source];
+                          return (
+                            <OptionPill
+                              key={source}
+                              active={recordSource === source}
+                              disabled={busy || amount === null}
+                              label={t(
+                                source === 'live'
+                                  ? 'feeUi.payDialog.recordSource.live'
+                                  : 'feeUi.payDialog.recordSource.declared',
+                                {
+                                  amount:
+                                    amount === null
+                                      ? '—'
+                                      : formatPrice(amount, currency).replace(/ /g, NBSP),
+                                },
+                              )}
+                              onClick={() => setRecordSource(source)}
+                            />
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  ) : null}
                   <form
                     noValidate
                     onSubmit={(event) => {
@@ -745,7 +916,7 @@ export function TreatmentFeePaymentDialog({
           {isRecordSelected ? (
             <Button
               type="button"
-              disabled={busy || !rates.ready}
+              disabled={busy || !rates.ready || !amountKnown || sourceMissing}
               aria-busy={recordFee.isPending || undefined}
               onClick={handleRecordTransfer}
               // TAP's heights as minimums: the label (and the spinner
@@ -764,7 +935,7 @@ export function TreatmentFeePaymentDialog({
           ) : isBankTransferSelected ? (
             <Button
               type="button"
-              disabled={busy}
+              disabled={busy || !amountKnown}
               onClick={handleBankTransferUpload}
               className={TAP}
             >
@@ -778,7 +949,7 @@ export function TreatmentFeePaymentDialog({
           ) : selectedMethod ? (
             <Button
               type="button"
-              disabled={busy}
+              disabled={busy || !amountKnown}
               onClick={handleInstantPay}
               className={cn(TAP, 'tabular-nums')}
             >
@@ -804,11 +975,53 @@ export function TreatmentFeePaymentDialog({
 function PaymentUnavailableNotice({
   hasAmountDue,
   isLoading,
+  failed = false,
+  onRetry,
+  retrying = false,
 }: {
   hasAmountDue: boolean;
   isLoading: boolean;
+  /** The amount due could not be loaded: say so, with a retry. */
+  failed?: boolean;
+  onRetry?: () => void;
+  retrying?: boolean;
 }) {
   const { t } = useT();
+  if (failed && !isLoading) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900/50 dark:bg-amber-950/30"
+      >
+        <div className="flex items-start gap-3">
+          <AlertTriangle
+            aria-hidden="true"
+            className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+          />
+          <div className="min-w-0 space-y-1 text-amber-900 dark:text-amber-200">
+            <p className="font-semibold">{t('feeUi.payDialog.dueLoadErrorTitle')}</p>
+            <p className="text-amber-900/90 dark:text-amber-200/90">
+              {t('feeUi.payDialog.dueLoadErrorDesc')}
+            </p>
+          </div>
+        </div>
+        {onRetry ? (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={retrying}
+              onClick={onRetry}
+              className={cn(TAP, 'w-full bg-white sm:w-auto dark:bg-transparent')}
+            >
+              {retrying && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
+              {t('feeUi.payDialog.dueLoadRetry')}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   // Tinted only when the payer must act (no method to pay with); loading
   // and "nothing to pay" are plain lines.
   return (

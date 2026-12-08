@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import {
   CompanyBillingSettings,
   InvoiceStatus,
+  OrderType,
   Payment,
   PaymentMethod,
   PaymentRecordStatus,
@@ -13,10 +14,8 @@ import puppeteer, { Browser } from 'puppeteer-core';
 import { CompanyBillingSettingsService } from '../../quotations/services/company-billing-settings.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotFoundException } from '../../common/exceptions/app.exception';
-import {
-  cbctTtcOfFee,
-  readHtPricingSince,
-} from '../../payments/services/payment-rules';
+import { feeInvoiceSplit } from '../../payments/services/order-charge';
+import { chargeLineLabel } from '../../orders/supplemental/supplemental-charge.rules';
 import {
   resolveTvaRate,
   splitInclusive,
@@ -147,6 +146,11 @@ export interface InvoiceRenderPayload {
    * Installment / pack receipts never carry it.
    */
   cbctFeeAmount?: number | null;
+  /**
+   * Treatment-fee payloads: the main line's label when it is not the
+   * treatment fee (a supplemental child's charge, « {kind} — {code} »).
+   */
+  feeLineLabel?: string | null;
   /**
    * Prefix for the id-derived fallback number when no sequential number
    * has been allocated yet — `INV` for an installment receipt, `TF` for
@@ -791,6 +795,7 @@ export class InvoicePdfService implements OnModuleDestroy {
       select: {
         id: true,
         orderCode: true,
+        orderType: true,
         createdAt: true,
         treatmentFeeAmount: true,
         treatmentFeeWithholdingAmount: true,
@@ -799,8 +804,10 @@ export class InvoicePdfService implements OnModuleDestroy {
         treatmentFeePaymentMethod: true,
         treatmentFeePaymentStatus: true,
         treatmentFeePaidAt: true,
-        treatmentFeeDeclaredAt: true,
         treatmentFeeInvoiceNumber: true,
+        treatmentFeeTvaRate: true,
+        treatmentFeeHt: true,
+        treatmentFeeCbctHt: true,
         cbctFeeAmount: true,
         cbctFeeCurrency: true,
         doctor: {
@@ -841,7 +848,12 @@ export class InvoicePdfService implements OnModuleDestroy {
 
     const settings = await this.settingsService.requireActive();
     const finalLanguage: InvoiceLanguage = language ?? 'fr';
-    const tvaRate = resolveTvaRate(null, settings.defaultTvaRate);
+    // The fee's TVA snapshot (rate, CBCT HT taxed forward), or on a legacy
+    // fee the live rate and the stored TTC supplement (feeInvoiceSplit).
+    const { tvaRate, cbctTtc } = feeInvoiceSplit(
+      order,
+      settings.defaultTvaRate,
+    );
 
     const payment: InvoicePaymentView = {
       id: order.id,
@@ -869,8 +881,8 @@ export class InvoicePdfService implements OnModuleDestroy {
         // time (follows defaultCurrency); fall back to TND for orders
         // without one — same value the fee has always been billed in.
         currency: order.cbctFeeCurrency ?? 'TND',
-        // The settled fee is TTC (HT + TVA since 2026-12-04): the company
-        // rate, split backwards.
+        // The settled fee is TTC: split backwards at the snapshot's rate
+        // (the live rate on a legacy fee).
         tvaRate,
         totalTtc: this.toNumber(order.treatmentFeeAmount),
         packName: null,
@@ -886,20 +898,16 @@ export class InvoicePdfService implements OnModuleDestroy {
       settings,
       language: finalLanguage,
       numberFallbackPrefix: 'TF',
-      // The CBCT share of the settled fee, TTC (its HT snapshot plus TVA
-      // on a fee priced since 2026-12-04), Decimal → Number at the payload
-      // boundary; null when the order never carried a CBCT fee.
+      // The CBCT share of the settled fee, TTC, Decimal → Number at the
+      // payload boundary; null when the order never carried a CBCT fee.
       cbctFeeAmount:
-        order.cbctFeeAmount !== null
-          ? this.toNumber(
-              cbctTtcOfFee(
-                order.cbctFeeAmount,
-                tvaRate,
-                order.treatmentFeeDeclaredAt ?? order.treatmentFeePaidAt,
-                await readHtPricingSince(this.prisma),
-              ),
-            )
+        order.cbctFeeAmount !== null || order.treatmentFeeCbctHt !== null
+          ? this.toNumber(cbctTtc)
           : null,
+      feeLineLabel:
+        order.orderType === OrderType.initial
+          ? null
+          : chargeLineLabel(order.orderType, order.orderCode, finalLanguage),
     };
   }
 
@@ -1533,7 +1541,7 @@ export class InvoicePdfService implements OnModuleDestroy {
       const professionalFee = Math.max(0, amount - cbctFee);
       return [
         {
-          description: labels.treatmentFee,
+          description: payload.feeLineLabel || labels.treatmentFee,
           quantity: 1,
           unitPrice: professionalFee,
           amount: professionalFee,
@@ -1551,7 +1559,9 @@ export class InvoicePdfService implements OnModuleDestroy {
       ? `${labels.packLabel}: ${quotation.packName}`
       : labels.treatmentFee;
 
-    const description = installment ? packLabel : labels.treatmentFee;
+    const description = installment
+      ? packLabel
+      : payload.feeLineLabel || labels.treatmentFee;
     const note = installment
       ? labels.installmentLine(
           installment.installmentNumber,

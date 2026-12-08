@@ -18,12 +18,14 @@ export function CompanyBillingSettingsSkeleton({ header }: { header?: ReactNode 
         </header>
       )}
 
-      {/* The form's layout: one column on a phone (gift, TVA et tarifs,
-          company, legal), two stacks from 64 rem of main width. */}
-      <div className="flex flex-col gap-4 @5xl/main:grid @5xl/main:grid-cols-2 @5xl/main:items-start @5xl/main:gap-6">
-        <div className="contents @5xl/main:flex @5xl/main:min-w-0 @5xl/main:flex-col @5xl/main:gap-6">
+      {/* The form's layout: one column on a phone in the form's DOM order,
+          from 64 rem of main width two contiguous stacks (A: gift, TVA et
+          tarifs, company, legal; B: numbering, retenue, inactivity,
+          reminders), so the loaded page lands on the same two columns. */}
+      <div className="grid grid-cols-1 items-start gap-4 @5xl/main:grid-cols-2 @5xl/main:gap-6">
+        <div className="flex min-w-0 flex-col gap-4 @5xl/main:gap-6">
           {/* Oralign gift card */}
-          <Card className="order-1">
+          <Card>
             <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex min-w-0 flex-1 gap-3">
                 <Skeleton className="size-9 shrink-0 rounded-lg" />
@@ -37,8 +39,9 @@ export function CompanyBillingSettingsSkeleton({ header }: { header?: ReactNode 
             </CardContent>
           </Card>
 
-          {/* TVA et tarifs card */}
-          <Card className="order-2">
+          {/* TVA et tarifs card: rate and stamp, the CBCT switch, the 7
+              tariffs, the loyalty switch */}
+          <Card>
             <CardHeader>
               <Skeleton className="h-5 w-32" />
               <Skeleton className="h-3 w-full max-w-lg" />
@@ -48,18 +51,22 @@ export function CompanyBillingSettingsSkeleton({ header }: { header?: ReactNode 
                 <FieldSkeleton />
                 <FieldSkeleton />
               </div>
-              <div className="grid gap-4 border-t pt-4 @md:grid-cols-2">
-                {Array.from({ length: 6 }, (_, i) => (
-                  <FieldSkeleton key={i} />
-                ))}
+              <div className="space-y-4 border-t pt-4">
+                <Skeleton className="h-11 w-full" />
+                <div className="grid gap-4 @md:grid-cols-2">
+                  {Array.from({ length: 7 }, (_, i) => (
+                    <FieldSkeleton key={i} />
+                  ))}
+                </div>
+              </div>
+              <div className="border-t pt-4">
+                <Skeleton className="h-11 w-full" />
               </div>
             </CardContent>
           </Card>
-        </div>
 
-        <div className="contents @5xl/main:flex @5xl/main:min-w-0 @5xl/main:flex-col @5xl/main:gap-6">
           {/* Company card */}
-          <Card className="order-3">
+          <Card>
             <CardHeader>
               <Skeleton className="h-5 w-32" />
             </CardHeader>
@@ -80,7 +87,7 @@ export function CompanyBillingSettingsSkeleton({ header }: { header?: ReactNode 
           </Card>
 
           {/* Legal identity card */}
-          <Card className="order-4">
+          <Card>
             <CardHeader>
               <Skeleton className="h-5 w-44" />
               <Skeleton className="h-3 w-full max-w-lg" />
@@ -91,6 +98,50 @@ export function CompanyBillingSettingsSkeleton({ header }: { header?: ReactNode 
               ))}
             </CardContent>
           </Card>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4 @5xl/main:gap-6">
+          {/* Quote numbering card */}
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-3 w-full max-w-md" />
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              {Array.from({ length: 3 }, (_, i) => (
+                <FieldSkeleton key={i} />
+              ))}
+            </CardContent>
+          </Card>
+
+          {/* Retenue à la source card */}
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-5 w-48" />
+              <Skeleton className="h-3 w-full max-w-lg" />
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-11 w-full" />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FieldSkeleton />
+                <FieldSkeleton />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Inactivity rule and draft reminders cards */}
+          {Array.from({ length: 2 }, (_, i) => (
+            <Card key={i}>
+              <CardHeader>
+                <Skeleton className="h-5 w-44" />
+                <Skeleton className="h-3 w-full max-w-md" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="h-11 w-full" />
+              </CardContent>
+            </Card>
+          ))}
         </div>
       </div>
     </div>

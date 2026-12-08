@@ -70,24 +70,28 @@ const supplemental = (
 });
 
 describe('QuotationService.create — supplemental requests', () => {
-  it('quotes an approved chargeable replacement, no treatment plan needed', async () => {
-    const { service, prisma } = makeService(
-      supplemental(
-        OrderType.replacement,
-        SupplementalCoverageStatus.chargeable,
-      ),
-    );
+  it.each([
+    OrderType.replacement,
+    OrderType.transfer_template,
+    OrderType.additional_aligners,
+  ])(
+    'refuses an approved chargeable %s: it is priced and paid on the fee rails (400, nothing created)',
+    async (orderType) => {
+      const { service, prisma } = makeService(
+        supplemental(orderType, SupplementalCoverageStatus.chargeable),
+      );
 
-    await expect(service.create('o-1', {}, admin)).resolves.toMatchObject({
-      id: 'q-1',
-      orderId: 'o-1',
-      status: QuotationStatus.draft,
-    });
-    expect(prisma.dentalOrder.findUnique).toHaveBeenCalledWith({
-      where: { id: 'o-1' },
-      select: QUOTABLE_ORDER_SELECT,
-    });
-  });
+      await expect(service.create('o-1', {}, admin)).rejects.toMatchObject({
+        statusCode: 400,
+        errorCode: QUOTATION_ELIGIBILITY_ERROR.SUPPLEMENTAL_NOT_QUOTABLE,
+      });
+      expect(prisma.dentalOrder.findUnique).toHaveBeenCalledWith({
+        where: { id: 'o-1' },
+        select: QUOTABLE_ORDER_SELECT,
+      });
+      expect(prisma.quotation.create).not.toHaveBeenCalled();
+    },
+  );
 
   it('refuses an included refinement: it is free (400, nothing created)', async () => {
     const { service, prisma } = makeService(
@@ -110,8 +114,11 @@ describe('QuotationService.create — supplemental requests', () => {
       supplementalRequest: null,
     });
 
-    await service.create('o-1', {}, admin);
-
+    await expect(service.create('o-1', {}, admin)).resolves.toMatchObject({
+      id: 'q-1',
+      orderId: 'o-1',
+      status: QuotationStatus.draft,
+    });
     expect(prisma.quotation.create).toHaveBeenCalledTimes(1);
   });
 });

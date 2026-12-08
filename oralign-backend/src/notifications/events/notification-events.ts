@@ -55,6 +55,13 @@ export const NotificationEvents = {
   SupplementalOrderSubmitted: 'supplementalOrder.submitted',
   /** An admin approved or rejected a supplemental request — the doctor hears. */
   SupplementalOrderReviewed: 'supplementalOrder.reviewed',
+  /**
+   * An admin set or changed the HT price of an approved chargeable request
+   * (PUT orders/supplemental-requests/:id/charge), after the commit. Doctor:
+   * in-app supplemental_charge_set (no e-mail). Payload:
+   * SupplementalChargeSetEvent.
+   */
+  SupplementalChargeSet: 'supplementalOrder.chargeSet',
   TreatmentPlanReady: 'treatmentPlan.ready',
   TreatmentPlanUpdated: 'treatmentPlan.updated',
   /** Doctor approved the treatment plan — fans out to the admin team. */
@@ -73,6 +80,13 @@ export const NotificationEvents = {
    *  notification listener is the ONLY subscriber to business events. */
   QuotationApproved: 'quotation.approved',
   QuotationRejected: 'quotation.rejected',
+  /**
+   * The switch to HT prices re-priced a sent or approved quote (its total
+   * changed): the switch-day SQL rows, belled once by the follow-up, and
+   * the follow-up sweep's own re-pricings. Doctor: in-app
+   * quotation_repriced (no e-mail). Payload: QuotationRepricedEvent.
+   */
+  QuotationRepriced: 'quotation.repriced',
   PaymentReceived: 'payment.received',
   PaymentDeclared: 'payment.declared',
   PaymentConfirmed: 'payment.confirmed',
@@ -233,6 +247,30 @@ export interface SupplementalOrderReviewedEvent extends SupplementalOrderEvent {
   coverageStatus: SupplementalCoverageStatus;
   /** The admin's reason (always set on a rejection). */
   reason: string | null;
+  /**
+   * Approved as chargeable: the price set (HT), its TTC at the live rate,
+   * that rate and the currency, Decimal-as-string for the amounts. Absent
+   * or null otherwise (and on legacy emitters).
+   */
+  chargeHt?: string | null;
+  chargeTtc?: string | null;
+  tvaRate?: number | null;
+  currency?: string | null;
+}
+
+/**
+ * SupplementalChargeSet: an admin set or changed the price of an approved
+ * chargeable request. Amounts are Decimal-as-string; the TTC is at the
+ * live rate (the doctor pays it with the stamp added, retenue aside).
+ */
+export interface SupplementalChargeSetEvent extends SupplementalOrderEvent {
+  patientName?: string | null;
+  chargeHt: string;
+  chargeTtc: string;
+  tvaRate: number;
+  currency: string;
+  /** The price before this change; null when it was not set. */
+  previousChargeHt: string | null;
 }
 
 export interface TreatmentPlanEvent {
@@ -271,6 +309,24 @@ export interface QuotationDecisionEvent extends QuotationEvent {
   decision: 'approved' | 'rejected';
   /** Doctor-supplied rejection reason (rejected only). */
   reason?: string | null;
+}
+
+/**
+ * QuotationRepriced: a quote moved from its TTC-priced total to HT + TVA
+ * at the switch. Totals are TTC, Decimal-as-string.
+ */
+export interface QuotationRepricedEvent {
+  quotationId: string;
+  quotationNumber: string | null;
+  orderId: string;
+  orderCode: string | null;
+  doctorId: string;
+  patientName: string | null;
+  previousTotal: string;
+  newTotal: string;
+  currency: string;
+  /** The TVA rate added on top (%). */
+  tvaRate: number;
 }
 
 export interface PaymentEvent {
@@ -348,6 +404,15 @@ export interface TreatmentFeeEvent {
    * Null / absent for card and cash fees, which are never queued.
    */
   declaredAt?: string | null;
+  /**
+   * The order's kind: initial (the treatment fee) or a supplemental child
+   * (its charge, paid on the same rails). Absent on legacy emitters, read
+   * as initial.
+   */
+  orderType?: OrderType;
+  /** A child's initial case (id and code); null / absent on an initial. */
+  parentOrderId?: string | null;
+  parentOrderCode?: string | null;
 }
 
 /** TreatmentFeeRejected: the refused declaration and the admin's reason. */

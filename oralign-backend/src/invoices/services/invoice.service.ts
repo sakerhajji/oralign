@@ -39,6 +39,7 @@ import {
   type DoctorBillingRow,
 } from '../../common/doctor/doctor-billing-snapshot';
 import { assertWithholdingAllowed } from '../../payments/services/payment-rules';
+import { snapshotRate } from '../../payments/services/order-charge';
 
 /**
  * TND carries 3 decimals — the same rounding QuotationService uses, so a
@@ -46,6 +47,12 @@ import { assertWithholdingAllowed } from '../../payments/services/payment-rules'
  */
 const round = (n: number): number =>
   Math.round((Number.isFinite(n) ? n : 0) * 1000) / 1000;
+
+/** A typed number, or `fallback` when absent or not finite. */
+const finiteOr = (n: number | null | undefined, fallback: number): number => {
+  const v = Number(n ?? fallback);
+  return Number.isFinite(v) ? v : fallback;
+};
 
 /**
  * What an invoice bills, stamp excluded: its Total TTC minus the droit de
@@ -195,37 +202,52 @@ export class InvoiceService {
     discountAmount: number,
     stampDuty: number,
   ): InvoiceTotals {
-    const safeInvoiceRate = Math.max(0, Math.min(100, invoiceTvaRate));
+    // Decimal end to end, rounded half-up to the millime: binary floats
+    // round 0,35 x 19 % = 0,0665 down to 0,066 (Decimal: 0,067).
+    const rateOf = (rate: number | null | undefined): Prisma.Decimal =>
+      dec(Math.max(0, Math.min(100, finiteOr(rate, 0))));
+    const invoiceRate = rateOf(invoiceTvaRate);
 
     const lineHt = lines.map((l) =>
-      round(Math.max(0, l.quantity ?? 1) * Math.max(0, l.unitPrice ?? 0)),
+      round3(
+        dec(Math.max(0, finiteOr(l.quantity, 1))).mul(
+          dec(Math.max(0, finiteOr(l.unitPrice, 0))),
+        ),
+      ),
     );
-    const grossHt = round(lineHt.reduce((sum, v) => sum + v, 0));
+    const grossHt = lineHt.reduce((sum, v) => sum.plus(v), dec(0));
 
     // Clamp: a remise larger than the invoice zeroes it, never inverts it.
-    const discount = Math.min(Math.max(0, discountAmount), grossHt);
-    const subTotalHt = round(grossHt - discount);
+    const asked = round3(Math.max(0, finiteOr(discountAmount, 0)));
+    const discount = asked.gt(grossHt) ? grossHt : asked;
+    const subTotalHt = grossHt.minus(discount);
 
     // Proportional spread so per-line VAT follows the discount. When the
     // invoice is fully discounted (grossHt === 0) every line weighs 0.
-    const ratio = grossHt > 0 ? subTotalHt / grossHt : 0;
+    // The TVA is summed unrounded, then rounded once.
+    const tvaAmount = round3(
+      grossHt.gt(0)
+        ? lines.reduce((sum, line, i) => {
+            const rate =
+              line.tvaRate === null || line.tvaRate === undefined
+                ? invoiceRate
+                : rateOf(line.tvaRate);
+            return sum.plus(
+              lineHt[i].mul(subTotalHt).div(grossHt).mul(rate).div(100),
+            );
+          }, dec(0))
+        : 0,
+    );
 
-    let tvaAmount = 0;
-    lines.forEach((line, i) => {
-      const rate = Math.max(0, Math.min(100, line.tvaRate ?? safeInvoiceRate));
-      tvaAmount += (lineHt[i] * ratio * rate) / 100;
-    });
-    tvaAmount = round(tvaAmount);
-
-    const stamp = round(Math.max(0, stampDuty));
-    const totalTtc = round(subTotalHt + tvaAmount + stamp);
+    const stamp = round3(Math.max(0, finiteOr(stampDuty, 0)));
+    const totalTtc = subTotalHt.plus(tvaAmount).plus(stamp);
 
     return {
-      subTotalHt,
-      tvaAmount,
-      totalTtc,
-      discountApplied: round(discount),
-      lineHt,
+      subTotalHt: toAmount(subTotalHt),
+      tvaAmount: toAmount(tvaAmount),
+      totalTtc: toAmount(totalTtc),
+      discountApplied: toAmount(discount),
+      lineHt: lineHt.map((v) => toAmount(v)),
     };
   }
 
@@ -461,10 +483,14 @@ export class InvoiceService {
             treatmentFeeAmount: true,
             treatmentFeeWithholdingAmount: true,
             treatmentFeeStampAmount: true,
+            treatmentFeeTvaRate: true,
             quotation: {
               select: {
                 id: true,
                 totalTtc: true,
+                subTotalHt: true,
+                tvaRate: true,
+                pricesIncludeTax: true,
                 packName: true,
                 status: true,
                 deletedAt: true,
@@ -483,7 +509,9 @@ export class InvoiceService {
               },
               select: {
                 totalTtc: true,
+                subTotalHt: true,
                 stampDuty: true,
+                status: true,
                 treatmentFeeOrderId: true,
               },
             },
@@ -533,11 +561,19 @@ export class InvoiceService {
                       .minus(dec(o.treatmentFeeStampAmount)),
                   ),
                 ),
+          // The TVA rate of the fee's snapshot (null: a legacy fee, or
+          // nothing paid yet), so a fee facture is drafted at that rate.
+          treatmentFeeTvaRate: snapshotRate(o.treatmentFeeTvaRate),
           quotation:
             o.quotation && !o.quotation.deletedAt
               ? {
                   id: o.quotation.id,
                   totalTtc: o.quotation.totalTtc,
+                  // HT basis of the quote (pricesIncludeTax false: priced
+                  // HT; null: a legacy quote, inferred by the client).
+                  subTotalHt: o.quotation.subTotalHt,
+                  tvaRate: o.quotation.tvaRate,
+                  pricesIncludeTax: o.quotation.pricesIncludeTax ?? null,
                   packName: o.quotation.packName,
                   status: o.quotation.status,
                 }
@@ -550,6 +586,16 @@ export class InvoiceService {
             o.invoices
               .filter((inv) => inv.treatmentFeeOrderId === null)
               .reduce((sum, inv) => sum.plus(billedWithoutStamp(inv)), dec(0)),
+          ),
+          // The same factures' HT, to compare with the quote's subTotalHt.
+          quoteInvoicedHt: toAmount(
+            o.invoices
+              .filter(
+                (inv) =>
+                  inv.treatmentFeeOrderId === null &&
+                  inv.status !== InvoiceStatus.cancelled,
+              )
+              .reduce((sum, inv) => sum.plus(dec(inv.subTotalHt)), dec(0)),
           ),
           feeInvoicedTotal: toAmount(
             o.invoices
@@ -602,11 +648,7 @@ export class InvoiceService {
     // Secondary + unique final key: rows sharing the same date must have
     // a total order, or offset pagination can show one row twice and
     // drop another at page boundaries.
-    return [
-      { [field]: dir } as Prisma.InvoiceOrderByWithRelationInput,
-      { createdAt: 'desc' },
-      { id: 'desc' },
-    ];
+    return [{ [field]: dir }, { createdAt: 'desc' }, { id: 'desc' }];
   }
 
   // ─── Writes ─────────────────────────────────────────────────────────
@@ -921,7 +963,7 @@ export class InvoiceService {
       clientTaxId: dto.clientTaxId ?? before.clientTaxId,
       issueDate: dto.issueDate ? new Date(dto.issueDate) : before.issueDate,
       dueDate: dto.dueDate ? new Date(dto.dueDate) : before.dueDate,
-      language: dto.language ?? (before.language as 'fr' | 'en'),
+      language: dto.language ?? before.language,
       tvaRate,
       discountAmount: money.discountApplied,
       discountPercent,
@@ -1229,7 +1271,7 @@ export class InvoiceService {
       legalTextTranslations: settings.legalTextTranslations ?? null,
       footerTextTranslations: settings.footerTextTranslations ?? null,
       bankDetails: settings.bankDetails ?? null,
-    } as Prisma.InputJsonValue;
+    };
   }
 
   /** Diff of what actually moved. Nothing moved => no entry. */

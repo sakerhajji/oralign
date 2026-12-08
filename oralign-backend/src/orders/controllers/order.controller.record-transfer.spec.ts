@@ -191,4 +191,46 @@ describe('OrderController treatment-fee record-bank-transfer over HTTP', () => {
     expect(errorCodeOf(res)).toBe(TRANSFER_ERROR.RECEIPT_TOO_LARGE);
     expect(recordTreatmentFeeTransfer).not.toHaveBeenCalled();
   });
+
+  it('passes expectedCash and amountSource (D3, D4) to the service', async () => {
+    const res = await request(server())
+      .post(url)
+      .field('overrideNote', 'Relevé vu')
+      .field('expectedCash', '417.5')
+      .field('amountSource', 'refused_declaration');
+    expect(res.status).toBe(200);
+    const [, , args] = recordTreatmentFeeTransfer.mock.calls[0] as [
+      string,
+      unknown,
+      Record<string, unknown>,
+    ];
+    expect(args).toMatchObject({
+      expectedCash: 417.5,
+      amountSource: 'refused_declaration',
+    });
+  });
+
+  it('omitted, both stay undefined (live amounts, no cash check)', async () => {
+    const res = await request(server())
+      .post(url)
+      .field('overrideNote', 'Relevé vu');
+    expect(res.status).toBe(200);
+    const [, , args] = recordTreatmentFeeTransfer.mock.calls[0] as [
+      string,
+      unknown,
+      Record<string, unknown>,
+    ];
+    expect(args.expectedCash).toBeUndefined();
+    expect(args.amountSource).toBeUndefined();
+  });
+
+  it.each([
+    ['amountSource', 'declared'],
+    ['expectedCash', '1.0001'],
+    ['expectedCash', '-5'],
+  ])('refuses %s %p (400) before the service', async (field, value) => {
+    const res = await request(server()).post(url).field(field, value);
+    expect(res.status).toBe(400);
+    expect(recordTreatmentFeeTransfer).not.toHaveBeenCalled();
+  });
 });

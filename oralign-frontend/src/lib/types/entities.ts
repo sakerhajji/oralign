@@ -356,6 +356,34 @@ export interface DentalOrder {
   treatmentFeeRejectionReason?: string | null;
   /** Retenue threshold in force when the fee was charged (snapshot). */
   treatmentFeeWithholdingThreshold?: number | null;
+  /**
+   * TVA snapshot of the fee (initial order) or of the supplemental charge
+   * (child), written by every settlement or declaration priced HT. All
+   * three null = legacy: the stored amounts (and cbctFeeAmount) are TTC.
+   * Never recompute a split from them: GET …/treatment-fee/due gives the
+   * lines (useOrderChargeDue).
+   */
+  treatmentFeeTvaRate?: number | null;
+  /** Fee HT (0 when only the CBCT is charged), or the supplemental charge HT. */
+  treatmentFeeHt?: number | null;
+  /** CBCT supplement HT of the snapshot; null when no CBCT. */
+  treatmentFeeCbctHt?: number | null;
+  /**
+   * The basis of the stored fee: null when no fee amount is stored; 'ht'
+   * when the snapshot is set; 'ttc' for a legacy figure.
+   */
+  feeBasis?: ChargeBasis | null;
+  /**
+   * The basis of `cbctFeeAmount`: 'ttc' for a gift that waived a TTC
+   * figure or a fee settled while prices were TTC; 'ht' otherwise.
+   */
+  cbctBasis?: ChargeBasis;
+  /**
+   * A paid supplemental request's charge, on a child order that is
+   * approved + chargeable (null on initial orders, other children and an
+   * abandoned unpaid child). `ht` is the admin's HT price, null until set.
+   */
+  supplementalCharge?: OrderSupplementalCharge | null;
   // CBCT supplement snapshot — set server-side when the doctor requests
   // CBCT on a draft order and the paid supplement is enabled; frozen
   // after submission so config changes never reprice existing orders.
@@ -381,6 +409,160 @@ export interface DentalOrder {
   treatmentPlansCount?: number;
   /** Set when the order is in the trash (soft-deleted). */
   deletedAt?: string | null;
+}
+
+// ─── What an order charges (HT pricing, REMAINDER-SPEC §C2-C4) ───────────
+// Money values are JSON numbers with 3 decimals; rates up to 3 decimals.
+
+/** The price basis of a figure: HT (TVA added on top) or legacy TTC. */
+export type ChargeBasis = 'ht' | 'ttc';
+
+/**
+ * Where a paid supplemental request's charge stands (order rows and the
+ * request view): needs_amount = approved chargeable, no price set yet;
+ * quoted = an older child still paid through its quote.
+ */
+export type ChargeStatus = 'needs_amount' | 'quoted' | 'payable' | 'refused' | 'awaiting' | 'paid';
+
+/** DentalOrder.supplementalCharge (C3). */
+export interface OrderSupplementalCharge {
+  status: ChargeStatus;
+  /** The admin's HT price; null until set. */
+  ht: number | null;
+}
+
+/**
+ * The status of GET /orders/:id/treatment-fee/due, first match wins:
+ * waived (gift), paid, awaiting, none (nothing to pay: a child not
+ * approved + chargeable, an abandoned unpaid child, a draft, an initial
+ * order with nothing due), quoted, needs_amount, refused, payable.
+ */
+export type OrderChargeStatus = 'none' | 'waived' | ChargeStatus;
+
+/** The initial order's treatment fee, or a child's supplemental charge. */
+export type OrderChargeKind = 'treatment_fee' | 'supplemental_charge';
+
+/** One HT line of a charge, taxed on its own (the TVA is per component). */
+export type OrderChargeLineCode = 'treatment_fee' | 'cbct' | 'supplemental';
+
+export interface OrderChargeLine {
+  code: OrderChargeLineCode;
+  ht: number;
+  tva: number;
+  ttc: number;
+}
+
+/**
+ * The cash to pay now (payable and refused only): the frontend sends one
+ * of these two figures, never a sum of its own, as `expectedCash`.
+ */
+export interface OrderChargeCash {
+  /** due + stamp. */
+  withoutWithholding: number;
+  /** due + stamp − retenue; null when the retenue is not allowed. */
+  withWithholding: number | null;
+  withholdingRate: number | null;
+  /** null when the retenue is not allowed. */
+  withholdingAmount: number | null;
+  withholdingAllowed: boolean;
+  withholdingThreshold: number | null;
+}
+
+/** What was settled or declared (paid / awaiting). */
+export interface OrderChargeStored {
+  /** The cash collected: settled + stamp − withholding. */
+  cash: number | null;
+  withholding: number | null;
+  stamp: number | null;
+  /** What the payment settles (the due, TTC). */
+  settled: number | null;
+  applyWithholding: boolean;
+  method: 'bank_transfer' | 'card' | 'cash' | 'cheque' | null;
+  paidAt: string | null;
+  declaredAt: string | null;
+}
+
+/** The refused declaration (status refused only), kept for its history. */
+export interface OrderChargeDeclared {
+  cash: number | null;
+  stamp: number | null;
+  withholding: number | null;
+  settled: number | null;
+  basis: ChargeBasis;
+  declaredAt: string | null;
+  rejectionReason: string | null;
+}
+
+/**
+ * GET /orders/:id/treatment-fee/due — THE source of « what to pay » for an
+ * initial order's fee or a child's supplemental charge (owner dentist and
+ * admins; 404 otherwise). Read it with useOrderChargeDue.
+ *
+ *   payable / refused   live figures (lines, ht, tva, due, stamp, cash);
+ *                       refused adds the refused declaration (`declared`)
+ *   paid / awaiting     due = the stored settled figure; ht / tva / lines /
+ *                       tvaRate from the snapshot (null / [] when basis
+ *                       'ttc'); the stored block in `stored`
+ *   waived              due = the stored TTC waiver (ht / tva null)
+ *   none / needs_amount / quoted   every figure null, lines []
+ */
+export interface OrderChargeView {
+  orderId: string;
+  orderType: OrderType;
+  kind: OrderChargeKind;
+  status: OrderChargeStatus;
+  /** null for none / needs_amount / quoted. */
+  basis: ChargeBasis | null;
+  currency: string;
+  /** Live (payable / refused / needs_amount / quoted) or snapshot; null on basis 'ttc' or none. */
+  tvaRate: number | null;
+  /**
+   * Initial order: the fee line (left out when its HT is 0 and a CBCT is
+   * charged) and the CBCT line. Child: one `supplemental` line. [] for
+   * none / needs_amount / quoted / waived and on basis 'ttc'.
+   */
+  lines: OrderChargeLine[];
+  ht: number | null;
+  tva: number | null;
+  /** What the payment settles, TTC (stamp and retenue excluded). */
+  due: number | null;
+  /** Live (payable / refused) or stored (paid / awaiting); null otherwise. */
+  stamp: number | null;
+  /** payable and refused only. */
+  cash: OrderChargeCash | null;
+  /** paid and awaiting only. */
+  stored: OrderChargeStored | null;
+  /** refused only. */
+  declared: OrderChargeDeclared | null;
+  /** The supplemental request's note; null otherwise. */
+  chargeNote: string | null;
+}
+
+/**
+ * The `charge` of a supplemental request view (C4): null unless the
+ * request is approved + chargeable, and on an abandoned unpaid child.
+ *   paid / awaiting     snapshot figures (tvaRate / ht / tva null without a
+ *                       snapshot; ttc = what was settled); stamp, withholding
+ *                       and cash stored
+ *   payable / refused   live figures
+ *   needs_amount / quoted   ht / tva / ttc null, tvaRate live
+ */
+export interface SupplementalChargeView {
+  status: ChargeStatus;
+  ht: number | null;
+  tvaRate: number | null;
+  tva: number | null;
+  ttc: number | null;
+  currency: string;
+  /** Stored (paid / awaiting) or live (payable / refused); null otherwise. */
+  stamp: number | null;
+  /** paid / awaiting only. */
+  withholding: number | null;
+  /** paid / awaiting only. */
+  cash: number | null;
+  paidAt: string | null;
+  /** refused only. */
+  rejectionReason: string | null;
 }
 
 export interface OrderHistoryEntry {

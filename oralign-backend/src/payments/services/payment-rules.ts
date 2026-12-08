@@ -1,6 +1,10 @@
-import { PaymentMethod, PaymentRecordStatus, Prisma } from '@prisma/client';
 import {
-  addTax,
+  OrderType,
+  PaymentMethod,
+  PaymentRecordStatus,
+  Prisma,
+} from '@prisma/client';
+import {
   dec,
   paymentCharge,
   round3,
@@ -16,6 +20,7 @@ import {
   ConflictException,
 } from '../../common/exceptions/app.exception';
 import { WITHHOLDING_ERROR } from '../../common/exceptions/domain-error-codes';
+import { orderChargeDue } from './order-charge';
 
 /**
  * Money rules every payment entry point shares (installments and the
@@ -123,6 +128,19 @@ const thresholdFormat = new Intl.NumberFormat('fr-FR', {
   minimumFractionDigits: 3,
   maximumFractionDigits: 3,
 });
+
+/**
+ * True when the retenue may be applied to a payment of `due` under
+ * `settings`: the boolean twin of assertWithholdingAllowed (switched on,
+ * rate above 0, `due` at or above the threshold). The fee's getDue reads
+ * it to offer, or not, the « with retenue » figure.
+ */
+export function isWithholdingAllowed(
+  due: NumLike,
+  settings: ChargeSettings,
+): boolean {
+  return chargeWithholdingIneligibility(due, settings) === null;
+}
 
 /**
  * Refuse the retenue on a payment it cannot apply to: 400
@@ -323,24 +341,28 @@ export function chargesTheSame(
 }
 
 /**
- * The treatment fee due (TTC): the configured fee and the order's CBCT
- * supplement snapshot are HT (owner decision 2026-12-03), each taxed on
- * its own at `tvaRate` (addTax, half-up to the millime), then summed:
+ * The treatment fee due (TTC) of an INITIAL case: the configured fee and
+ * the order's CBCT supplement snapshot are HT (owner decision 2026-12-03),
+ * each taxed on its own at `tvaRate` (addTax, half-up to the millime),
+ * then summed:
  *   300 + 50 HT @ 19 % -> 357,000 + 59,500 = 416,500 TTC.
  * Decimal end to end so card, cash, cheque and transfer all bill the same
  * millime. The stamp is added on top by the payment's charge, and the
- * retenue is taken on this TTC.
+ * retenue is taken on this TTC. A thin wrapper over order-charge.ts
+ * orderChargeDue (the one pricing rule, children included), kept for the
+ * callers that price an initial fee from its two figures.
  */
 export function treatmentFeeDue(
   defaultTreatmentFee: NumLike,
   cbctFeeAmount: NumLike,
   tvaRate: NumLike,
 ): Prisma.Decimal {
-  return round3(
-    addTax(defaultTreatmentFee, tvaRate).ttc.plus(
-      addTax(cbctFeeAmount, tvaRate).ttc,
-    ),
+  const due = orderChargeDue(
+    { orderType: OrderType.initial, cbctFeeAmount, supplementalRequest: null },
+    { defaultTreatmentFee, defaultTvaRate: tvaRate },
   );
+  // An initial case always prices; the fallback only satisfies the type.
+  return due ? due.due : new Prisma.Decimal(0);
 }
 
 /**
@@ -358,25 +380,6 @@ export async function readHtPricingSince(
     select: { createdAt: true },
   });
   return row?.createdAt ?? null;
-}
-
-/**
- * The CBCT supplement's share (TTC) of a settled treatment fee, for the
- * fee's facture lines. The order's cbctFeeAmount snapshot is HT for a fee
- * priced since the switch to HT (TVA added on top at `tvaRate`, as
- * treatmentFeeDue did), TTC for a fee priced before it (`pricedAt`: the
- * transfer's declaration, else the payment). Splitting the fee and the
- * CBCT back to HT at the same rate then gives the HT figures exactly.
- */
-export function cbctTtcOfFee(
-  cbctFeeAmount: NumLike,
-  tvaRate: NumLike,
-  pricedAt: Date | null,
-  htSince: Date | null,
-): Prisma.Decimal {
-  const cbct = round3(cbctFeeAmount);
-  const legacy = htSince !== null && pricedAt !== null && pricedAt < htSince;
-  return legacy ? cbct : addTax(cbct, tvaRate).ttc;
 }
 
 /**
@@ -536,6 +539,35 @@ export const WITHHOLDING_CHOICE_CONFLICT = 'WITHHOLDING_CHOICE_CONFLICT';
  * WITHHOLDING_CHOICE_CONFLICT: finish that card payment or let it expire.
  */
 export const PAYMENT_CHARGE_CHANGED = 'PAYMENT_CHARGE_CHANGED';
+
+/**
+ * The one message of PAYMENT_CHARGE_CHANGED (the owner's short copy): a
+ * live card attempt that charges another figure, or an `expectedCash` sent
+ * by a transfer, cash or record route that no longer matches the cash the
+ * server is about to store. The client reloads the figures.
+ */
+export const PAYMENT_CHARGE_CHANGED_MESSAGE =
+  'Le montant à payer a changé. Rechargez la page.';
+
+/**
+ * D4: the cash a transfer, cash or record route is about to store must be
+ * the cash the client showed (`expectedCash`, compared to the millime),
+ * else 409 PAYMENT_CHARGE_CHANGED before anything is written. Omitted
+ * (null / undefined) = no check: a client built before the field. Never
+ * on a kept declaration (its amounts are not re-priced) nor on the card
+ * routes (the checkout has its own check).
+ */
+export function assertExpectedCash(
+  expectedCash: number | null | undefined,
+  charge: PaymentCharge,
+): void {
+  if (expectedCash === null || expectedCash === undefined) return;
+  if (round3(expectedCash).equals(round3(charge.cash))) return;
+  throw new ConflictException(
+    PAYMENT_CHARGE_CHANGED_MESSAGE,
+    PAYMENT_CHARGE_CHANGED,
+  );
+}
 
 export const CARD_IN_FLIGHT_MESSAGE =
   "Un paiement par carte est déjà en cours pour ce montant. Terminez-le, ou attendez son expiration (une quinzaine de minutes), avant d'utiliser un autre mode de paiement.";

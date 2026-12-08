@@ -60,6 +60,7 @@ import {
   useUpsertTreatmentPlanIpr,
 } from '@/lib/hooks/use-treatment-plans';
 import { isPlanRequestClosed } from '@/lib/hooks/plan-approval-refusal';
+import { planStatusLabelKey } from '@/lib/orders/plan-status';
 import { orderKeys, useUpdateToothInstructions } from '@/lib/hooks/use-orders';
 import { useAuth } from '@/lib/providers/auth-provider';
 import { dateLocaleOf, PatientLinkPanel } from './treatment-plan-patient-link';
@@ -704,30 +705,20 @@ function PlanHeader({
   );
 }
 
+const STATUS_BADGE_CLASS: Record<TreatmentPlanStatus, string> = {
+  [TreatmentPlanStatus.PENDING]: 'bg-amber-100 text-amber-800 border-amber-200',
+  [TreatmentPlanStatus.READY]: 'bg-blue-100 text-blue-800 border-blue-200',
+  [TreatmentPlanStatus.APPROVED]: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  [TreatmentPlanStatus.REJECTED]: 'bg-red-100 text-red-800 border-red-200',
+};
+
+// The words come from planStatusLabelKey, shared with the plan tabs of
+// the order page, so both places read the same status.
 function StatusBadge({ status }: { status: TreatmentPlanStatus }) {
   const { t } = useT();
-  const variants: Record<TreatmentPlanStatus, [string, string]> = {
-    [TreatmentPlanStatus.PENDING]: [
-      t('treatmentReview.status.pending'),
-      'bg-amber-100 text-amber-800 border-amber-200',
-    ],
-    [TreatmentPlanStatus.READY]: [
-      t('treatmentReview.status.ready'),
-      'bg-blue-100 text-blue-800 border-blue-200',
-    ],
-    [TreatmentPlanStatus.APPROVED]: [
-      t('treatmentReview.status.approved'),
-      'bg-emerald-100 text-emerald-800 border-emerald-200',
-    ],
-    [TreatmentPlanStatus.REJECTED]: [
-      t('treatmentReview.status.rejected'),
-      'bg-red-100 text-red-800 border-red-200',
-    ],
-  };
-  const [label, className] = variants[status];
   return (
-    <Badge variant="outline" className={cn('border', className)}>
-      {label}
+    <Badge variant="outline" className={cn('border', STATUS_BADGE_CLASS[status])}>
+      {t(planStatusLabelKey(status))}
     </Badge>
   );
 }

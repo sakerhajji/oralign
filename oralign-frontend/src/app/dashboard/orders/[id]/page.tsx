@@ -144,6 +144,7 @@ import {
   safeDashboardReturnTo,
 } from '@/lib/orders/order-navigation';
 import { cbctMetadataFigure } from '@/lib/orders/cbct-figure';
+import { planStatusLabelKey } from '@/lib/orders/plan-status';
 import {
   feeReceiptDescription,
   feeWithdrawDescription,
@@ -1525,11 +1526,15 @@ function TreatmentPlansSection({
               size="sm"
               variant={activeId === p.id ? 'default' : 'outline'}
               onClick={() => setSelectedId(p.id)}
-              className={`${PLAN_TAB_TAP} gap-2`}
+              className={`${PLAN_TAB_TAP} max-w-full gap-2`}
             >
-              {p.name}
-              <span className="rounded-full bg-background/30 px-1.5 py-0.5 text-[10px] uppercase">
-                {p.status}
+              {/* A long plan name gives way on a phone, never the status. */}
+              <span className="min-w-0 truncate" title={p.name}>
+                {p.name}
+              </span>
+              {/* The plan header's words (« Prêt pour examen »), not the raw enum. */}
+              <span className="shrink-0 rounded-full bg-background/30 px-1.5 py-0.5 text-[10px]">
+                {t(planStatusLabelKey(p.status))}
               </span>
             </Button>
           ))}

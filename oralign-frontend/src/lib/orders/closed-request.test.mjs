@@ -255,6 +255,10 @@ describe('order page wiring', () => {
       page.indexOf('function OrderDeleteAction'),
     );
     assert.equal(section.match(/size="sm"/g)?.length, 3);
-    assert.equal(section.match(/className=\{`\$\{PLAN_TAB_TAP\} gap-2`\}/g)?.length, 3);
+    // The plan pills also cap at the row width (their name truncates).
+    assert.equal(
+      section.match(/className=\{`\$\{PLAN_TAB_TAP\} (?:max-w-full )?gap-2`\}/g)?.length,
+      3,
+    );
   });
 });

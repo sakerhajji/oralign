@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { AvailablePacks } from '@/components/dashboard/available-packs';
 import { packValidityFact } from '@/components/dashboard/pack-card-facts';
+import { StudyOverviewCard } from '@/components/dashboard/study-overview-card';
 import { useT } from '@/lib/i18n/lang-context';
 import { PermanentDeleteDialog } from '@/components/shared/permanent-delete-dialog';
 import { useAuth } from '@/lib/providers/auth-provider';
@@ -168,11 +169,14 @@ export function PacksPageContent() {
 }
 
 /**
- * Practitioner view: a neutral heading, the new-order shortcut and the
- * read-only catalogue (spec §7 removed the « Choisissez le bon forfait »
- * title and its intro). A dormant doctor (spec §5) gets the button
- * disabled with the reason beside it and a way to reach the team; the
- * server refuses the order anyway (403 ACCOUNT_DORMANT).
+ * Practitioner view: a neutral heading, the new-order shortcut, the study
+ * and its fees (« Étude et forfaits de traitement », so no case starts
+ * without the doctor knowing the study is paid on top of the pack), then
+ * the read-only catalogue with each pack's « Total estimé » (spec §7
+ * removed the « Choisissez le bon forfait » title and its intro). A
+ * dormant doctor (spec §5) gets the button disabled with the reason beside
+ * it and a way to reach the team; the server refuses the order anyway
+ * (403 ACCOUNT_DORMANT).
  */
 function DoctorPacksCatalogue() {
   const { t } = useT();
@@ -216,6 +220,7 @@ function DoctorPacksCatalogue() {
         )}
       </header>
 
+      <StudyOverviewCard />
       <AvailablePacks />
       <DoctorTariffsCard />
     </div>

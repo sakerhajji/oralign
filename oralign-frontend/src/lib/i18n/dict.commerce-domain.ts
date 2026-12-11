@@ -2020,4 +2020,84 @@ export const commerceDomainDict = {
       } as T,
     },
   },
+  // ─── Doctor pack page: the study and the « Total estimé » ──────────
+  // (app/dashboard/packs/packs-content.tsx DoctorPacksCatalogue,
+  // components/dashboard/study-overview-card.tsx and pack-case-estimate.tsx,
+  // lib/packs/pack-estimate.ts).
+  // The study (the honoraires de traitement of the order) is NOT deducted
+  // from the pack price by the code: attachPack prices the quote from the
+  // pack alone. So the copy says it comes on top; never « déduite ».
+  packEstimate: {
+    overview: {
+      title: { en: 'Study and treatment packs', fr: 'Étude et forfaits de traitement' } as T,
+      intro: {
+        en: 'Every treatment starts with a study. You send us your digital impressions and we return a 3D treatment plan drawn up by an orthodontist. The pack is only ordered once the plan is approved.',
+        fr: 'Chaque traitement commence par une étude. Vous nous transmettez vos empreintes numériques, nous vous remettons un plan de traitement 3D établi par un orthodontiste. Le forfait n’est commandé qu’après validation du plan.',
+      } as T,
+      recommended: { en: 'Recommended', fr: 'Recommandé' } as T,
+      cbctLead: { en: 'Attach the cone beam (DICOM).', fr: 'Joignez le cone beam (DICOM).' } as T,
+      cbctBody: {
+        en: 'Registered on the intraoral scan, it brings the roots and the alveolar bone into the setup. Every movement is planned inside the bone envelope, between the cortical plates, which lowers the risk of dehiscence, fenestration and root resorption. A plan true to the patient’s anatomy, safe and predictable.',
+        fr: 'Recalé sur le scan intra-oral, il intègre les racines et l’os alvéolaire au setup. Chaque déplacement est planifié dans l’enveloppe osseuse, entre les corticales, ce qui réduit le risque de déhiscence, de fenestration et de résorption radiculaire. Un plan fidèle à l’anatomie du patient, sûr et prévisible.',
+      } as T,
+      cbctMore: { en: 'Why?', fr: 'Pourquoi ?' } as T,
+      cbctLess: { en: 'Hide', fr: 'Masquer' } as T,
+      studySection: { en: 'The preliminary study', fr: 'L’étude préalable' } as T,
+      studyRow: { en: 'Study and 3D treatment plan', fr: 'Étude et plan de traitement 3D' } as T,
+      studyRowHint: {
+        en: 'Treatment fee, paid on the order',
+        fr: 'Honoraires de traitement, réglés sur la commande',
+      } as T,
+      dicomRow: { en: 'DICOM files supplement', fr: 'Supplément fichiers DICOM' } as T,
+      dicomRowHint: {
+        en: 'Cone beam, planning with the roots',
+        fr: 'Cone beam, planification avec les racines',
+      } as T,
+      /** « + 50,000 TND HT » — {amount} is the whole amount with its basis. */
+      plus: { en: '+ {amount}', fr: '+ {amount}' } as T,
+      // The dark band. Not the « déduite » sentence: the study is paid on
+      // the order and the pack quote is priced without it.
+      band: {
+        en: 'The study is paid on the order, before your 3D treatment plan is prepared. It comes on top of the pack price.',
+        fr: 'L’étude est réglée sur la commande, avant la préparation de votre plan de traitement 3D. Elle s’ajoute au prix du forfait.',
+      } as T,
+      loadError: {
+        en: 'The study fees could not be loaded.',
+        fr: 'Impossible de charger le tarif de l’étude.',
+      } as T,
+      giftFirst: {
+        en: 'Oralign gift: the study of your first case is on us.',
+        fr: 'Cadeau Oralign : l’étude de votre premier cas vous est offerte.',
+      } as T,
+      giftNext: {
+        en: 'Oralign gift: the study of your next case is on us.',
+        fr: 'Cadeau Oralign : l’étude de votre prochain cas vous est offerte.',
+      } as T,
+      giftCbct: {
+        en: 'So is the CBCT supplement, if you request it.',
+        fr: 'Le supplément CBCT aussi, s’il est demandé.',
+      } as T,
+    },
+    card: {
+      title: { en: 'Estimated total per case', fr: 'Total estimé d’un cas' } as T,
+      /** {study} is « 300,000 TND HT ». */
+      caption: {
+        en: 'Pack + study ({study}) · stamp duty not included',
+        fr: 'Forfait + étude ({study}) · hors droit de timbre',
+      } as T,
+      captionNoStudy: {
+        en: 'Pack · stamp duty not included',
+        fr: 'Forfait · hors droit de timbre',
+      } as T,
+      /** The optional row under the totals; its amounts sit on the right. */
+      cbctIf: { en: 'If you attach a CBCT', fr: 'Si vous joignez un CBCT' } as T,
+      detailsShow: { en: 'How it adds up', fr: 'Détail du calcul' } as T,
+      detailsHide: { en: 'Hide the details', fr: 'Masquer le détail' } as T,
+      linePack: { en: 'Pack', fr: 'Forfait' } as T,
+      lineStudy: { en: 'Study and 3D plan', fr: 'Étude et plan 3D' } as T,
+      lineTotal: { en: 'Estimated total', fr: 'Total estimé' } as T,
+      lineCbct: { en: 'CBCT supplement, if attached', fr: 'Supplément CBCT, si joint' } as T,
+      lineTotalCbct: { en: 'Total with a CBCT', fr: 'Total avec CBCT' } as T,
+    },
+  },
 };

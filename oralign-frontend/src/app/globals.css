@@ -538,3 +538,18 @@
     animation: none !important;
   }
 }
+
+/* ─── App sidebar, phone drawer ──────────────────────────────────────────────
+   Below md the sidebar primitive (components/ui/sidebar.tsx) renders as a
+   Sheet with an inline `--sidebar-width: 10rem`: 160 px cut « Paiements en
+   attente », « Historique des paiements », « Media Management »… The drawer
+   opens at the desktop panel's width instead (18rem, see the providers in
+   app/dashboard/layout.tsx and app/account/layout.tsx), and never closer
+   than 3.5rem (56 px) to the right edge, so the scrim keeps a thumb-wide
+   tap-to-close strip on a 320 px phone. Only an !important stylesheet
+   declaration beats an inline one. Its rows (44 px, labels that wrap):
+   components/nav-drawer.ts.
+   ─────────────────────────────────────────────────────────────────────────── */
+[data-slot="sidebar"][data-mobile="true"] {
+  --sidebar-width: min(18rem, calc(100vw - 3.5rem)) !important;
+}

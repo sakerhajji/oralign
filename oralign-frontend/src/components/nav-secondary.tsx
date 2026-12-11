@@ -4,6 +4,8 @@ import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
+import { cn } from "@/lib/utils"
+import { DRAWER_LABEL, DRAWER_ROW } from "@/components/nav-drawer"
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -47,7 +49,11 @@ function NavSecondaryImpl({
                 // affordance NavMain items already had; without it the
                 // footer icons were unlabeled mysteries in icon mode.
                 tooltip={item.title}
-                className="group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:justify-center"
+                // Phone drawer: same 44 px wrapping rows as NavMain.
+                className={cn(
+                  "group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:justify-center",
+                  DRAWER_ROW,
+                )}
               >
                 {/* Use next/link for client-side navigation. Plain
                     <a href> was triggering full-page reloads on every
@@ -62,8 +68,9 @@ function NavSecondaryImpl({
                       is absolutely positioned — out of the flex flow (no
                       phantom gap) — while keeping the link's accessible
                       name (display:none would strip it; the lucide icon
-                      is aria-hidden). */}
-                  <span className="truncate group-data-[collapsible=icon]:sr-only">
+                      is aria-hidden). In the phone drawer it wraps
+                      instead of ending in « … » (DRAWER_LABEL). */}
+                  <span className={cn("truncate group-data-[collapsible=icon]:sr-only", DRAWER_LABEL)}>
                     {item.title}
                   </span>
                 </Link>

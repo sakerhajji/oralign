@@ -3,6 +3,8 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { cn } from "@/lib/utils"
+import { DRAWER_LABEL, DRAWER_ROW } from "@/components/nav-drawer"
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -105,7 +107,12 @@ function NavMainImpl({
                   asChild
                   tooltip={badgeWords ? `${item.title} (${badgeWords})` : item.title}
                   isActive={isItemActive(item.url, item.excludePrefixes)}
-                  className="group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:justify-center"
+                  // Phone drawer: 44 px rows that grow with a wrapped
+                  // label (see nav-drawer.ts); the rail is untouched.
+                  className={cn(
+                    "group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:justify-center",
+                    DRAWER_ROW,
+                  )}
                 >
                   <Link href={item.url}>
                     {item.icon}
@@ -118,18 +125,21 @@ function NavMainImpl({
                         would strip the link's accessible name (the lucide
                         icon is aria-hidden), while sr-only is absolutely
                         positioned — out of the flex flow (no phantom gap),
-                        still read by screen readers. */}
-                    <span className="truncate group-data-[collapsible=icon]:sr-only">
+                        still read by screen readers.
+                        In the phone drawer the label wraps instead of
+                        ending in « … » (DRAWER_LABEL). */}
+                    <span className={cn("truncate group-data-[collapsible=icon]:sr-only", DRAWER_LABEL)}>
                       {item.title}
                     </span>
                     {badgeWords ? <span className="sr-only">, {badgeWords}</span> : null}
                     {/* Inline pill — only visible while the sidebar
                         is expanded. `ml-auto` shoves it to the right
-                        edge of the row. */}
+                        edge of the row; `shrink-0` keeps it whole next
+                        to a long label. */}
                     {hasBadge ? (
                       <span
                         aria-hidden
-                        className="ml-auto grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1.5 text-[10px] font-bold leading-none text-white group-data-[collapsible=icon]:hidden"
+                        className="ml-auto grid min-h-5 min-w-5 shrink-0 place-items-center rounded-full bg-destructive px-1.5 text-[10px] font-bold leading-none text-white group-data-[collapsible=icon]:hidden"
                       >
                         {badgeLabel}
                       </span>

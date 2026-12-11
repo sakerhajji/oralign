@@ -1,6 +1,10 @@
 "use client"
 
+import * as React from "react"
 import Link from "next/link"
+import { cn } from "@/lib/utils"
+import { emailLineBreakParts } from "@/lib/utils/email-line-breaks"
+import { DRAWER_LABEL } from "@/components/nav-drawer"
 import {
   Avatar,
   AvatarFallback,
@@ -34,6 +38,20 @@ function getInitials(name: string): string {
     .join('')
     .slice(0, 2)
     .toUpperCase() || '??'
+}
+
+/**
+ * The address with a <wbr> at each of its break points (after « @ »,
+ * before « . » …): where it is allowed to wrap, it wraps between whole
+ * pieces. Under `truncate` (nowrap) the <wbr> do nothing.
+ */
+function WrappableEmail({ email }: { email: string }) {
+  return emailLineBreakParts(email).map((part, index) => (
+    <React.Fragment key={index}>
+      {index > 0 ? <wbr /> : null}
+      {part}
+    </React.Fragment>
+  ))
 }
 
 export function NavUser({
@@ -82,7 +100,10 @@ export function NavUser({
               // the avatar sat visibly off the nav-icon axis. A 40px
               // (`!h-10 !w-10`) tile lines up dead on the same axis as
               // every rail icon.
-              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:!h-10 group-data-[collapsible=icon]:!w-10 group-data-[collapsible=icon]:!p-0"
+              //
+              // Phone drawer: the chip grows (48 px at least) when the
+              // name or the address wraps, instead of cutting them.
+              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:!h-10 group-data-[collapsible=icon]:!w-10 group-data-[collapsible=icon]:!p-0 in-data-[mobile=true]:h-auto in-data-[mobile=true]:min-h-12"
             >
               {/* Avatar — `rounded-full` always, so it reads as a
                   proper profile chip both expanded and collapsed.
@@ -102,11 +123,12 @@ export function NavUser({
               {/* Name + email — hidden in icon-rail mode so they
                   don't try to wrap inside a 48 px wide button (which
                   is what produced the squashed text behind the avatar
-                  in the previous screenshot). */}
-              <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-                <span className="truncate font-medium">{user.name}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {user.email}
+                  in the previous screenshot). In the phone drawer both
+                  wrap instead of ending in « … » (DRAWER_LABEL). */}
+              <div className="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
+                <span className={cn("truncate font-medium", DRAWER_LABEL)}>{user.name}</span>
+                <span className={cn("truncate text-xs text-muted-foreground", DRAWER_LABEL)}>
+                  <WrappableEmail email={user.email} />
                 </span>
               </div>
               {/* Caret — same treatment as the name block above. */}
@@ -131,10 +153,13 @@ export function NavUser({
                   <AvatarImage src={user.avatar} alt={user.name} />
                   <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
                 </Avatar>
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">{user.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {user.email}
+                {/* The whole name and address, wrapped if need be: the
+                    menu is the one place that names the signed-in
+                    account, so it must not cut it. */}
+                <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+                  <span className="font-medium [overflow-wrap:anywhere]">{user.name}</span>
+                  <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    <WrappableEmail email={user.email} />
                   </span>
                 </div>
               </div>

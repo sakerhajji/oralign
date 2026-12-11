@@ -14,8 +14,9 @@ import { UserRole } from "@/lib/types"
 import { landingPathFor } from "@/lib/hooks/use-onboarding"
 import { useAccountDormantRefresh, useCanOrder } from "@/lib/hooks/use-can-order"
 
-import { getAvatarUrl } from "@/lib/utils"
+import { cn, getAvatarUrl } from "@/lib/utils"
 import { useT } from "@/lib/i18n/lang-context"
+import { DRAWER_CTA, DRAWER_LABEL } from "@/components/nav-drawer"
 import { NavMain } from "@/components/nav-main"
 import { NavSecondary } from "@/components/nav-secondary"
 import { NavUser } from "@/components/nav-user"
@@ -293,7 +294,8 @@ const NEW_ORDER_ROLES: UserRole[] = [
 // still leads somewhere: /dashboard/orders/new shows the explanation page
 // with "Contact Oralign" instead of the wizard, so a tap on a phone (no
 // tooltip there) explains too. Same h-10 geometry as the pill in both
-// rail states, so hover-expand never shifts the nav rows below.
+// rail states, so hover-expand never shifts the nav rows below; 44 px in
+// the phone drawer (DRAWER_CTA), like the pill.
 
 function DormantNewOrderButton() {
   const { t } = useT()
@@ -304,7 +306,10 @@ function DormantNewOrderButton() {
         <Button
           asChild
           variant="outline"
-          className="h-10 w-full justify-start gap-2 border-dashed text-muted-foreground transition-colors group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:h-10 group-data-[collapsible=icon]:w-10 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+          className={cn(
+            "h-10 w-full justify-start gap-2 border-dashed text-muted-foreground transition-colors group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:h-10 group-data-[collapsible=icon]:w-10 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0",
+            DRAWER_CTA,
+          )}
         >
           <Link
             href="/dashboard/orders/new"
@@ -312,7 +317,7 @@ function DormantNewOrderButton() {
             aria-describedby={hintId}
           >
             <LockIcon className="size-4 shrink-0" aria-hidden="true" />
-            <span className="truncate group-data-[collapsible=icon]:hidden">
+            <span className={cn("truncate group-data-[collapsible=icon]:hidden", DRAWER_LABEL)}>
               {t("chrome.nav.newOrder")}
             </span>
             <span id={hintId} className="sr-only">
@@ -622,14 +627,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               // `transition-colors` replaces the button's `transition-all`:
               // the pill↔tile swap happens behind the sidebar's clip and
               // must not animate (see components/ui/sidebar.tsx).
-              className="h-10 w-full justify-start gap-2 bg-foreground text-background shadow-sm transition-colors hover:bg-foreground/90 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:h-10 group-data-[collapsible=icon]:w-10 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+              // Phone drawer: 44 px, label wraps rather than « … ».
+              className={cn(
+                "h-10 w-full justify-start gap-2 bg-foreground text-background shadow-sm transition-colors hover:bg-foreground/90 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:h-10 group-data-[collapsible=icon]:w-10 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0",
+                DRAWER_CTA,
+              )}
             >
               <Link
                 href="/dashboard/orders/new"
                 aria-label={t('chrome.nav.newOrderAria')}
               >
                 <PlusIcon className="size-4 shrink-0" />
-                <span className="truncate group-data-[collapsible=icon]:hidden">
+                <span className={cn("truncate group-data-[collapsible=icon]:hidden", DRAWER_LABEL)}>
                   {t('chrome.nav.newOrder')}
                 </span>
               </Link>

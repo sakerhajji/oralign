@@ -7,6 +7,7 @@ import { getAccessToken, getRefreshToken, clearTokens } from '@/lib/api';
 import { usersService } from '@/lib/api/users.service';
 import { userKeys } from '@/lib/hooks/use-users';
 import { applyStoredLang } from '@/lib/i18n/use-lang';
+import { photoDrafts } from '@/lib/orders/photo-edit-cache';
 import { useRouter } from 'next/navigation';
 
 interface AuthContextType {
@@ -123,6 +124,8 @@ export function AuthProvider({ children, initialUser = null }: AuthProviderProps
   const logout = useCallback(
     (redirect: boolean = true) => {
       clearTokens();
+      // Unsaved clinical photos kept in this browser go with the session.
+      photoDrafts.clearAll();
       setHasSession(false);
       queryClient.removeQueries({ queryKey: userKeys.currentUser() });
       if (redirect) {

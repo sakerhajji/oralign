@@ -6,6 +6,7 @@ import {
   Box,
   CheckCircle2,
   ClipboardPaste,
+  CloudOff,
   Copy,
   Download,
   Eye,
@@ -71,6 +72,15 @@ import {
   type ResumableUploadError,
 } from '@/lib/api/chunked-upload';
 import { useT } from '@/lib/i18n/lang-context';
+import { NO_EDITS, isUnedited, parseEdits, type PhotoEdits } from '@/lib/orders/photo-edit';
+import {
+  ALL_DRAFTS,
+  photoDraftKey,
+  photoDrafts,
+  type PhotoDraft,
+  type PhotoDraftOrigin,
+} from '@/lib/orders/photo-edit-cache';
+import { useAuth } from '@/lib/providers/auth-provider';
 import { OrderFile, OrderFileCategory } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { formatBytes } from '@/lib/utils/bytes';
@@ -422,6 +432,7 @@ export function ClinicalOrderFiles({
   const uploadFiles = useUploadOrderFiles();
   const deleteFile = useDeleteOrderFile();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
 
   // Lifted clipboard state — shared by every ClinicalMediaSlot below.
   // null when nothing has been copied yet.
@@ -441,7 +452,9 @@ export function ClinicalOrderFiles({
 
   const files = filesQuery.data ?? [];
 
-  const uploadSlot = (slot: UploadSlotDefinition, file: File) => {
+  // Resolves true once the file is stored (false on failure, already
+  // toasted): the photo slots clear their browser draft only then.
+  const uploadSlot = (slot: UploadSlotDefinition, file: File): Promise<boolean> => {
     const named = withSlotName(slot.key, file);
     // 3D slots are declared as STL, but a PLY / OBJ keeps its own category;
     // the slot still finds it through the `<slotKey>__` name prefix.
@@ -462,7 +475,7 @@ export function ClinicalOrderFiles({
     // so a flaky clinic connection doesn't restart a 600 MB scan from
     // zero. Small files keep the proven single-request path.
     if (named.size > CHUNKED_UPLOAD_THRESHOLD_BYTES) {
-      void (async () => {
+      return (async () => {
         try {
           await uploadFileChunked(orderId, named, category, {
             onProgress,
@@ -473,28 +486,39 @@ export function ClinicalOrderFiles({
           await queryClient.invalidateQueries({
             queryKey: orderKeys.detail(orderId),
           });
+          return true;
         } catch (error) {
           const err = error as ResumableUploadError & {
             response?: { data?: { message?: string } };
           };
           toast.error(err.response?.data?.message ?? t('media.chunked.failed'));
+          return false;
         } finally {
           settle();
         }
       })();
-      return;
     }
 
-    uploadFiles.mutate(
-      {
+    // mutateAsync, not mutate: its promise settles even if the slot
+    // unmounted meanwhile (the doctor moved to the next step), so the
+    // draft of a saved photo is still cleared. The hook toasts errors.
+    return uploadFiles
+      .mutateAsync({
         id: orderId,
         files: [named],
         category,
         onProgress,
-      },
-      { onSettled: settle },
-    );
+      })
+      .then(
+        () => true,
+        () => false,
+      )
+      .finally(settle);
   };
+
+  // One browser draft per user, order and photo slot (none when viewing).
+  const draftKeyFor = (slot: UploadSlotDefinition) =>
+    readOnly ? null : photoDraftKey(user?.id, orderId, slot.key);
 
   if (section === 'aligner-evidence') {
     const slots = alignerEvidenceSlots(files, alignerNumbers);
@@ -515,6 +539,7 @@ export function ClinicalOrderFiles({
               uploading={activeUpload?.key === slot.key}
               progress={activeUpload?.key === slot.key ? activeUpload.progress : null}
               file={fileForSlot(files, slot, slots)}
+              draftKey={draftKeyFor(slot)}
               onSelect={(file) => uploadSlot(slot, file)}
               clipboard={clipboard}
               onClipboard={setClipboard}
@@ -559,6 +584,7 @@ export function ClinicalOrderFiles({
               uploading={activeUpload?.key === slot.key}
               progress={activeUpload?.key === slot.key ? activeUpload.progress : null}
               file={fileForSlot(files, slot, patientImageSlots)}
+              draftKey={draftKeyFor(slot)}
               onSelect={(file) => uploadSlot(slot, file)}
               clipboard={clipboard}
               onClipboard={setClipboard}
@@ -583,6 +609,7 @@ export function ClinicalOrderFiles({
                   uploading={activeUpload?.key === slot.key}
                   progress={activeUpload?.key === slot.key ? activeUpload.progress : null}
                   file={fileForSlot(files, slot, patientImageSlots)}
+                  draftKey={draftKeyFor(slot)}
                   onSelect={(file) => uploadSlot(slot, file)}
                   clipboard={clipboard}
                   onClipboard={setClipboard}
@@ -628,6 +655,7 @@ export function ClinicalOrderFiles({
               uploading={activeUpload?.key === slot.key}
               progress={activeUpload?.key === slot.key ? activeUpload.progress : null}
               file={fileForSlot(files, slot, radiographySlots)}
+              draftKey={draftKeyFor(slot)}
               onSelect={(file) => uploadSlot(slot, file)}
               clipboard={clipboard}
               onClipboard={setClipboard}
@@ -1229,6 +1257,35 @@ function SlotFilePreview({
   );
 }
 
+/**
+ * The browser draft of a photo slot (photo-edit-cache), kept current:
+ * re-read whenever the store reports a change for this key.
+ */
+function usePhotoDraft(key: string | null | undefined): PhotoDraft | null {
+  // Tagged with its key, so a slot never shows another key's draft.
+  const [loaded, setLoaded] = useState<{ key: string; draft: PhotoDraft | null } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!key) return;
+    let alive = true;
+    const refresh = () => {
+      void photoDrafts.load(key).then((draft) => {
+        if (alive) setLoaded({ key, draft });
+      });
+    };
+    refresh();
+    const unsubscribe = photoDrafts.subscribe((changed) => {
+      if (changed === key || changed === ALL_DRAFTS) refresh();
+    });
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, [key]);
+  return key && loaded?.key === key ? loaded.draft : null;
+}
+
 function ClinicalMediaSlot({
   orderId,
   title,
@@ -1240,6 +1297,7 @@ function ClinicalMediaSlot({
   uploading,
   progress,
   file,
+  draftKey,
   onSelect,
   clipboard,
   onClipboard,
@@ -1263,7 +1321,13 @@ function ClinicalMediaSlot({
   /** Upload progress 0-100 (null when not uploading). */
   progress?: number | null;
   file?: OrderFile;
-  onSelect: (file: File) => void;
+  /**
+   * Where this slot keeps an unsaved photo in the browser (original +
+   * edits, lib/orders/photo-edit-cache). Null / absent: no draft.
+   */
+  draftKey?: string | null;
+  /** Stores the file; resolves false when the upload failed. */
+  onSelect: (file: File) => Promise<boolean> | void;
   /**
    * Shared cross-slot image clipboard. When a sibling slot has copied
    * its image, the entry lives here and every other slot offers a
@@ -1296,14 +1360,44 @@ function ClinicalMediaSlot({
   // Intercept the OS picker — instead of uploading immediately, open the
   // editor so the user can rotate/flip the image first. Non-image files
   // (e.g. PDFs picked for radiography) skip the editor entirely.
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  //
+  // Owner's rule: the edits stay on this device until « Enregistrer la
+  // photo ». Each editor session is a browser draft (the original + its
+  // edits): closing the editor or reloading the page keeps it, the slot
+  // offers to resume it, and only the successful upload clears it.
+  const draft = usePhotoDraft(draftKey);
+  const [editor, setEditor] = useState<{
+    file: File;
+    edits: PhotoEdits;
+    /** Draft session id (null without a draft key). */
+    id: string | null;
+  } | null>(null);
+  // From « Enregistrer » until the upload settles: the draft is still
+  // there, but it is not "unsaved" anymore — no notice meanwhile.
+  const [saving, setSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [reEditing, setReEditing] = useState(false);
+
+  const openEditor = (original: File, origin: PhotoDraftOrigin) => {
+    const id = draftKey ? photoDrafts.start(draftKey, original, origin) : null;
+    setConfirmDiscard(false);
+    setEditor({ file: original, edits: NO_EDITS, id });
+  };
+
+  const resumeDraft = (saved: PhotoDraft) => {
+    setConfirmDiscard(false);
+    setEditor({
+      file: saved.file,
+      edits: parseEdits(saved.edits) ?? NO_EDITS,
+      id: saved.id,
+    });
+  };
 
   const handlePicked = (picked: File) => {
     if (picked.type.startsWith('image/')) {
-      setPendingFile(picked);
+      openEditor(picked, 'picked');
     } else {
-      onSelect(picked);
+      void onSelect(picked);
     }
   };
 
@@ -1318,6 +1412,11 @@ function ClinicalMediaSlot({
       toast.error(t('media.toasts.onlyImagesEditable'));
       return;
     }
+    // Unsaved edits of this slot: go on from them, no new download.
+    if (draft) {
+      resumeDraft(draft);
+      return;
+    }
     setReEditing(true);
     try {
       const blob = await fetchOriginalBlob(orderId, file.id);
@@ -1327,7 +1426,7 @@ function ClinicalMediaSlot({
       const reconstructed = new File([blob], clientFileName(file), {
         type: blob.type || file.mimeType || 'image/jpeg',
       });
-      setPendingFile(reconstructed);
+      openEditor(reconstructed, 'uploaded');
     } catch (err) {
       // Log the underlying error for diagnostics; surface a clean toast.
       console.error('[ClinicalMediaSlot] edit-existing failed:', err);
@@ -1376,7 +1475,7 @@ function ClinicalMediaSlot({
       type: clipboard.file.type,
       lastModified: Date.now(),
     });
-    onSelect(pastedFile);
+    void onSelect(pastedFile);
     toast.success(
       t('media.toasts.pasted', { source: clipboard.sourceTitle, target: title }),
     );
@@ -1439,7 +1538,7 @@ function ClinicalMediaSlot({
                 aria-hidden
               >
                 <UploadCloud className="h-3.5 w-3.5" />
-                Click to upload your photo
+                {t('photoEdit.slotHoverUpload')}
               </span>
             </>
           ) : (
@@ -1476,6 +1575,81 @@ function ClinicalMediaSlot({
           <p className="text-[10px] font-semibold tabular-nums text-primary">
             {t('media.uploadingPct', { pct: String(progress ?? 0) })}
           </p>
+        </div>
+      )}
+
+      {/* Unsaved photo kept on this device (editor closed, page
+          reloaded, or upload failed): resume it or let it go. */}
+      {draft && draftKey && !editor && !saving && !uploading && !readOnly && (
+        <div
+          role="status"
+          className="w-full max-w-[320px] rounded-lg border border-amber-200 bg-amber-50 p-3 text-left text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200 sm:max-w-[260px]"
+        >
+          <div className="flex items-start gap-2">
+            <CloudOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold leading-tight">
+                {draft.origin === 'picked'
+                  ? t('photoEdit.draft.pickedTitle')
+                  : t('photoEdit.draft.editedTitle')}
+              </p>
+              <p className="mt-0.5 text-xs leading-snug text-amber-800 dark:text-amber-300">
+                {t('photoEdit.draft.body')}
+              </p>
+            </div>
+          </div>
+          {confirmDiscard ? (
+            <div className="mt-2.5 space-y-2">
+              <p className="text-xs font-semibold">
+                {t('photoEdit.draft.confirmDiscard')}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-11 font-semibold sm:h-8"
+                  onClick={() => setConfirmDiscard(false)}
+                >
+                  {t('photoEdit.draft.keep')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  className="h-11 font-semibold sm:h-8"
+                  onClick={() => {
+                    setConfirmDiscard(false);
+                    photoDrafts.clear(draftKey);
+                  }}
+                >
+                  {t('photoEdit.draft.confirmDiscardYes')}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                className="h-11 font-semibold sm:h-8"
+                onClick={() => resumeDraft(draft)}
+                disabled={disabled}
+              >
+                {t('photoEdit.draft.resume')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-11 font-semibold sm:h-8"
+                onClick={() => setConfirmDiscard(true)}
+                disabled={disabled}
+              >
+                {t('photoEdit.draft.discard')}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -1554,15 +1728,41 @@ function ClinicalMediaSlot({
         </p>
       )}
 
-      {pendingFile && (
+      {editor && (
         <ImageEditDialog
-          file={pendingFile}
+          file={editor.file}
+          initialEdits={editor.edits}
           title={title}
           referenceImage={referenceImage}
-          onCancel={() => setPendingFile(null)}
+          keepsDraft={!!editor.id}
+          saveLabel={t('photoEdit.save')}
+          onEditsChange={(edits) => {
+            if (draftKey && editor.id) photoDrafts.saveEdits(draftKey, editor.id, edits);
+          }}
+          onCancel={(edits) => {
+            setEditor(null);
+            if (!draftKey || !editor.id) return;
+            // Nothing done: nothing worth keeping (the photo is still on
+            // the device it was picked from). Otherwise the draft stays.
+            if (isUnedited(edits)) {
+              photoDrafts.clear(draftKey, editor.id);
+            } else {
+              toast.info(t('photoEdit.draft.keptToast'));
+            }
+          }}
           onConfirm={(edited) => {
-            setPendingFile(null);
-            onSelect(edited);
+            const session = editor;
+            setEditor(null);
+            setSaving(true);
+            void Promise.resolve(onSelect(edited))
+              .then((stored) => {
+                // Cleared only once the server has the photo; a failed
+                // upload keeps the draft so nothing has to be redone.
+                if (stored !== false && draftKey && session.id) {
+                  photoDrafts.clear(draftKey, session.id);
+                }
+              })
+              .finally(() => setSaving(false));
           }}
         />
       )}

@@ -1219,4 +1219,56 @@ export const supplementalOrdersDomainDict = {
       } as T,
     },
   },
+
+  // Photo editor (components/orders/image-edit-dialog.tsx) and the unsaved
+  // photo kept on the device until the doctor saves it (lib/orders/
+  // photo-edit-cache.ts, shown on the clinical photo slots). The older
+  // editor labels stay in dict.ts under orderForm.files.imageEdit.
+  photoEdit: {
+    slotHoverUpload: { en: 'Click to upload your photo', fr: 'Cliquez pour ajouter votre photo' } as T,
+    keptOnDevice: {
+      en: 'Kept on this device until you save.',
+      fr: 'Gardé sur cet appareil jusqu’à l’enregistrement.',
+    } as T,
+    close: { en: 'Close', fr: 'Fermer' } as T,
+    toolbar: { en: 'Photo tools', fr: 'Outils photo' } as T,
+    rotateLeftShort: { en: 'Left', fr: 'Gauche' } as T,
+    rotateRightShort: { en: 'Right', fr: 'Droite' } as T,
+    applyCropShort: { en: 'Apply', fr: 'Appliquer' } as T,
+    cancelCropShort: { en: 'Cancel', fr: 'Annuler' } as T,
+    restoreOriginal: { en: 'Restore original', fr: 'Rétablir l’original' } as T,
+    save: { en: 'Save photo', fr: 'Enregistrer la photo' } as T,
+    saving: { en: 'Saving…', fr: 'Enregistrement…' } as T,
+    previewAlt: { en: 'Photo being edited', fr: 'Photo en cours de modification' } as T,
+    cropAlt: { en: 'Photo to crop', fr: 'Photo à recadrer' } as T,
+    cropHintShort: {
+      en: 'Drag the corners to frame the photo.',
+      fr: 'Faites glisser les coins pour cadrer la photo.',
+    } as T,
+    errorDecode: {
+      en: 'This photo cannot be edited in the browser. You can still save it as it is.',
+      fr: 'Cette photo ne peut pas être modifiée dans le navigateur. Vous pouvez tout de même l’enregistrer telle quelle.',
+    } as T,
+    errorPreview: {
+      en: 'The preview could not be updated. Try again, or restore the original.',
+      fr: 'L’aperçu n’a pas pu être mis à jour. Réessayez, ou rétablissez l’original.',
+    } as T,
+    draft: {
+      pickedTitle: { en: 'Photo not saved yet', fr: 'Photo pas encore enregistrée' } as T,
+      editedTitle: { en: 'Edits not saved yet', fr: 'Modifications pas encore enregistrées' } as T,
+      body: {
+        en: 'On this device only. Nothing is sent until you save.',
+        fr: 'Sur cet appareil uniquement. Rien n’est envoyé avant l’enregistrement.',
+      } as T,
+      resume: { en: 'Resume', fr: 'Reprendre' } as T,
+      discard: { en: 'Discard', fr: 'Abandonner' } as T,
+      confirmDiscard: { en: 'Discard this photo?', fr: 'Abandonner cette photo ?' } as T,
+      confirmDiscardYes: { en: 'Yes, discard', fr: 'Oui, abandonner' } as T,
+      keep: { en: 'Keep', fr: 'Garder' } as T,
+      keptToast: {
+        en: 'Edits kept on this device. Save them when you are ready.',
+        fr: 'Modifications gardées sur cet appareil. Enregistrez-les quand vous voulez.',
+      } as T,
+    },
+  },
 } as const;

@@ -31,6 +31,7 @@ import { isAdmin, type Caller } from '../../common/access/caller';
 import { lookupActorName } from '../../common/access/actor-snapshot';
 import { PLAN_GATE_SELECT, planCreationGate } from '../treatment-plan-gate';
 import { missingPlanTotals } from '../plan-totals';
+import { IPR_ROW_ORDER } from '../ipr/ipr-steps.rules';
 import { PRODUCTION_ERROR } from '../../production/production.contract';
 import { PLAN_DOCUMENT_PUBLIC_SELECT } from '../dto/treatment-plan-document.dto';
 import { releasePlanFile } from '../documents/plan-file-store';
@@ -373,6 +374,7 @@ export class TreatmentPlanService {
             fromTooth: true,
             toTooth: true,
             value: true,
+            step: true,
             note: true,
           },
         },
@@ -509,6 +511,7 @@ export class TreatmentPlanService {
               fromTooth: entry.fromTooth,
               toTooth: entry.toTooth,
               value: entry.value,
+              step: entry.step,
               note: entry.note,
               createdById: caller.userId,
             })),
@@ -1153,12 +1156,11 @@ export class TreatmentPlanService {
             createdAt: true,
           },
         }),
-        // IPR / stripping is owned by THIS plan (not the order). The
-        // table is intentionally scoped to treatmentPlanId so each plan
-        // version carries its own IPR map and a re-plan starts blank.
+        // IPR is owned by THIS plan (not the order): each plan version
+        // carries its own IPR map, one row per contact and aligner step.
         this.prisma.treatmentPlanIpr.findMany({
           where: { treatmentPlanId: id },
-          orderBy: [{ fromTooth: 'asc' }, { toTooth: 'asc' }],
+          orderBy: IPR_ROW_ORDER,
         }),
         // Analysis PDFs (CBCT, cephalometric) of THIS version: metadata
         // only, the bytes come from GET /treatment-plans/:id/documents/:kind.

@@ -8,6 +8,16 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { OrderFileCategory, ToothInstructionType, TreatmentPlanStatus, type TreatmentPlan, type TreatmentPlanIpr } from '@prisma/client';
+import {
+  displayIprValue,
+  formatIprMm,
+  groupIprByStep,
+  iprArchTotals,
+  iprHundredths,
+  summarizeIprContacts,
+  type IprContactSummary,
+} from '../../treatment-plans/ipr/ipr-steps.summary';
+import { IPR_ROW_ORDER } from '../../treatment-plans/ipr/ipr-steps.rules';
 import { renderStlPreviewPng } from './stl-preview';
 import { splitUploadSlot } from './upload-slot';
 import * as fs from 'fs';
@@ -93,8 +103,14 @@ const SHEET_L10N = {
     iprTitle: 'IPR & étapes',
     iprHint: 'valeurs en mm',
     iprContact: 'Contact IPR',
-    iprReduction: 'Réduction en mm',
+    iprReduction: 'Total du contact, en mm',
     iprStep: 'Étape (aligneur n°)',
+    iprByStep: 'IPR par étape',
+    iprStepCol: 'Étape',
+    iprUpperCol: 'Maxillaire',
+    iprLowerCol: 'Mandibule',
+    iprNoStep: 'Étape non précisée',
+    iprTotalRow: 'Total',
     footerGenerated: 'fiche générée le',
   },
   en: {
@@ -158,8 +174,14 @@ const SHEET_L10N = {
     iprTitle: 'IPR & steps',
     iprHint: 'values in mm',
     iprContact: 'IPR contact',
-    iprReduction: 'Reduction in mm',
+    iprReduction: 'Contact total, in mm',
     iprStep: 'Step (aligner #)',
+    iprByStep: 'IPR by step',
+    iprStepCol: 'Step',
+    iprUpperCol: 'Upper',
+    iprLowerCol: 'Lower',
+    iprNoStep: 'Step not specified',
+    iprTotalRow: 'Total',
     footerGenerated: 'sheet generated on',
   },
 } as const;
@@ -520,7 +542,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       },
       orderBy: [{ approvedAt: 'desc' }, { version: 'desc' }],
       include: {
-        iprEntries: { orderBy: [{ fromTooth: 'asc' }] },
+        iprEntries: { orderBy: IPR_ROW_ORDER },
       },
     });
     // Photo files re-read from the DB rather than the DTO: the variant
@@ -814,6 +836,15 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       .plan-ipr { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 9.5px; }
       .plan-ipr th { background: #111; color: #fff; padding: 4px 8px; text-align: left; font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase; }
       .plan-ipr td { border-bottom: 1px solid #ddd; padding: 4px 8px; }
+      .plan-ipr-steps { margin-top: 8px; }
+      .plan-ipr-steps .plan-odo-title { margin-bottom: 0; }
+      .plan-ipr-steps .plan-ipr { margin-top: 4px; font-size: 8.5px; }
+      .plan-ipr-steps .plan-ipr td { vertical-align: top; }
+      .plan-ipr-step { font-weight: 700; white-space: nowrap; width: 16%; }
+      .plan-ipr-item { display: inline-block; margin-right: 10px; white-space: nowrap; }
+      .plan-ipr-note { color: #777; }
+      .plan-ipr-none { color: #aaa; }
+      .plan-ipr tfoot td { font-weight: 700; border-top: 1px solid #111; border-bottom: 0; }
       .plan-table-block { break-inside: avoid; page-break-inside: avoid; margin-top: 10px; }
       .plan-table-title { font-weight: 700; font-size: 10px; margin-bottom: 4px; }
       /* Full width, natural height: these are wide spreadsheet captures. */
@@ -1150,9 +1181,11 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
   /**
    * Both arches as one SVG, with each IPR contact drawn AT its
    * interproximal position: a marker line between the two crowns, the
-   * millimetre value beside it, and the STEP (the stage the planner
-   * recorded in `note`) as a pill. One figure carries what the previous
-   * table split across rows — and it reads like the app's own editor.
+   * contact's TOTAL in mm beside it, and its aligner steps as discs on
+   * the line. Under it, the « IPR by step » table the clinic follows at
+   * the chair (each step, the contacts and amounts of each arch) with the
+   * arch totals. A row written before steps existed keeps its free note
+   * in the disc and is listed as « step not specified ».
    *
    * Built as a single SVG rather than flex cells so the between-teeth
    * markers are positioned exactly, print-stable, and immune to line
@@ -1174,19 +1207,30 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     const ROW_LOWER_Y = 96;
     const height = 168;
 
-    // Contact key — order-insensitive: the planner may have stored
-    // (11,21) or (21,11); both mean the same interproximal gap.
-    const byPair = new Map<string, TreatmentPlanIpr>();
-    for (const e of entries) {
-      byPair.set(
-        [Math.min(e.fromTooth, e.toTooth), Math.max(e.fromTooth, e.toTooth)].join('-'),
-        e,
-      );
+    // One summary per contact (entries by step, total), keyed by its
+    // teeth in chart order — whichever way round they were stored.
+    const byPair = new Map<string, IprContactSummary>();
+    for (const contact of summarizeIprContacts(entries)) {
+      byPair.set(`${contact.left}|${contact.right}`, contact);
     }
-    const pairAt = (row: number[], i: number): TreatmentPlanIpr | undefined => {
-      const a = row[i];
-      const b = row[i + 1];
-      return byPair.get([Math.min(a, b), Math.max(a, b)].join('-'));
+    const pairAt = (row: number[], i: number): IprContactSummary | undefined =>
+      byPair.get(`${row[i]}|${row[i + 1]}`);
+    // The total when every amount is a number; a legacy row holding text
+    // is printed as typed.
+    const contactValue = (contact: IprContactSummary): string =>
+      contact.entries.every((e) => iprHundredths(e.value) !== null)
+        ? formatIprMm(contact.totalHundredths, lang)
+        : contact.entries.map((e) => e.value.trim()).join(' + ');
+    // Disc labels: the steps (the second disc reads "+n" past two — the
+    // table lists them all), else a legacy row's note, as before steps.
+    const discLabels = (contact: IprContactSummary): string[] => {
+      const steps = contact.entries
+        .filter((e) => e.step !== null)
+        .map((e) => String(e.step));
+      if (steps.length > 2) return [steps[0], `+${steps.length - 1}`];
+      if (steps.length > 0) return steps;
+      const note = contact.entries.find((e) => e.note?.trim())?.note?.trim();
+      return note ? [note.length > 3 ? note.slice(0, 3) : note] : [];
     };
 
     // Deliberately the stylised vector crowns here, NOT the sprite: the
@@ -1213,30 +1257,29 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       });
       // IPR markers between adjacent crowns.
       for (let i = 0; i < row.length - 1; i += 1) {
-        const entry = pairAt(row, i);
-        if (!entry) continue;
+        const contact = pairAt(row, i);
+        if (!contact) continue;
         const xMid = PAD_X + (i + 1) * CELL;
         const yTop = y + 2;
         const yBottom = y + 34;
-        // Value on the occlusal side (between the arches); the STEP badge
-        // as a disc ON the contact line at mid-crown height — the one spot
-        // that can never collide with the FDI numbers or the mm values.
+        // Total on the occlusal side (between the arches); the step discs
+        // ON the contact line within the crown height — the one spot that
+        // can never collide with the FDI numbers or the totals.
         const valueY = upper ? yBottom + 12 : yTop - 5;
-        const stepY = y + 18;
         parts.push(
           `<line x1="${xMid}" y1="${yTop}" x2="${xMid}" y2="${yBottom}" class="ipr-line" />`,
-          `<text x="${xMid}" y="${valueY}" class="ipr-value">${esc(entry.value)}</text>`,
+          `<text x="${xMid}" y="${valueY}" class="ipr-value">${esc(contactValue(contact))}</text>`,
         );
-        const step = entry.note?.trim();
-        if (step) {
-          const label = step.length > 3 ? step.slice(0, 3) : step;
+        const labels = discLabels(contact);
+        const discYs = labels.length === 2 ? [y + 10, y + 25] : [y + 18];
+        labels.forEach((label, k) => {
           parts.push(
-            `<g transform="translate(${xMid},${stepY})">
+            `<g transform="translate(${xMid},${discYs[k]})">
               <circle r="6.5" class="ipr-step-bg" />
               <text x="0" y="2.3" class="ipr-step">${esc(label)}</text>
             </g>`,
           );
-        }
+        });
       }
     };
 
@@ -1253,7 +1296,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     // travels to a lab must not assume the reader knows the app.
     const legend = `<div class="plan-odo-legend">
       <span class="plan-odo-key"><svg viewBox="0 0 14 14" width="11" height="11"><line x1="7" y1="1" x2="7" y2="13" class="ipr-line" /></svg> ${esc(L.iprContact)}</span>
-      <span class="plan-odo-key"><span class="plan-odo-mm">0.20</span> ${esc(L.iprReduction)}</span>
+      <span class="plan-odo-key"><span class="plan-odo-mm">${esc(formatIprMm(40, lang))}</span> ${esc(L.iprReduction)}</span>
       <span class="plan-odo-key"><svg viewBox="0 0 16 16" width="12" height="12"><circle cx="8" cy="8" r="6.5" class="ipr-step-bg" /><text x="8" y="10.5" class="ipr-step">3</text></svg> ${esc(L.iprStep)}</span>
     </div>`;
 
@@ -1261,6 +1304,60 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       <div class="plan-odo-title">${esc(L.iprTitle)} <span class="plan-odo-hint">${esc(L.iprHint)}</span></div>
       <svg viewBox="0 0 ${width} ${height}" class="plan-odo-svg" role="img">${parts.join('')}</svg>
       ${legend}
+      ${this.renderPlanIprByStep(entries, lang)}
+    </div>`;
+  }
+
+  /**
+   * « IPR by step »: one row per aligner step (then the rows without a
+   * step), the contacts and amounts of each arch side by side, and the
+   * arch totals in the footer — what the clinic needs at the chair.
+   */
+  private renderPlanIprByStep(
+    entries: TreatmentPlanIpr[],
+    lang: SheetLanguage,
+  ): string {
+    const esc = this.escapeHtml.bind(this);
+    const L = SHEET_L10N[lang];
+    const groups = groupIprByStep(entries);
+    if (groups.length === 0) return '';
+    const totals = iprArchTotals(entries);
+    type Item = (typeof groups)[number]['items'][number];
+    const cell = (items: Item[]): string =>
+      items.length === 0
+        ? '<span class="plan-ipr-none">—</span>'
+        : items
+            .map(
+              (item) =>
+                `<span class="plan-ipr-item"><b>${item.left}|${item.right}</b> ${esc(displayIprValue(item.value, lang))} mm${
+                  item.note
+                    ? ` <span class="plan-ipr-note">(${esc(item.note)})</span>`
+                    : ''
+                }</span>`,
+            )
+            .join('');
+    const rows = groups
+      .map((group) => {
+        const label =
+          group.step === null ? L.iprNoStep : `${L.iprStepCol} ${group.step}`;
+        return `<tr>
+          <td class="plan-ipr-step">${esc(label)}</td>
+          <td>${cell(group.items.filter((item) => item.arch === 'upper'))}</td>
+          <td>${cell(group.items.filter((item) => item.arch === 'lower'))}</td>
+        </tr>`;
+      })
+      .join('');
+    return `<div class="plan-ipr-steps">
+      <div class="plan-odo-title">${esc(L.iprByStep)}</div>
+      <table class="plan-ipr">
+        <thead><tr><th>${esc(L.iprStepCol)}</th><th>${esc(L.iprUpperCol)}</th><th>${esc(L.iprLowerCol)}</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr>
+          <td>${esc(L.iprTotalRow)}</td>
+          <td>${esc(formatIprMm(totals.upper, lang))} mm</td>
+          <td>${esc(formatIprMm(totals.lower, lang))} mm</td>
+        </tr></tfoot>
+      </table>
     </div>`;
   }
 

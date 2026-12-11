@@ -1657,13 +1657,16 @@ model TreatmentPlanDocument {
  *     dental team, (b) the unique constraint kept conflicting with the
  *     four order-level types under concurrent writes (P2002).
  *
- * The new model is keyed by (treatmentPlanId, fromTooth, toTooth).
- * Writes flow through `prisma.treatmentPlanIpr.upsert`, so re-saving
- * the same contact is idempotent — no createMany, no race, no P2002.
+ * Since 20261211000000_ipr_steps a contact holds SEVERAL rows, one per
+ * aligner step (the amount removed at step 12, another at step 19…), so
+ * a row is keyed by (treatmentPlanId, fromTooth, toTooth, step). The
+ * planner editor replaces a contact's rows in one transaction
+ * (TreatmentPlanIprService.replaceContact); the contact total is the sum
+ * of its rows.
  *
  * The data is scoped to the TREATMENT PLAN (not the order) so each
- * plan version owns its own IPR map. A new plan starts with no IPR
- * unless the planner duplicates from the previous version explicitly.
+ * plan version owns its own IPR map. A renewal copies the rows to the
+ * new version (TreatmentPlanService).
  */
 model TreatmentPlanIpr {
   id              String        @id @default(uuid())
@@ -1681,9 +1684,16 @@ model TreatmentPlanIpr {
   // their input back unchanged.
   value           String
 
-  // Optional auxiliary value the dental team calls "stripping" — its
-  // semantics vary by clinic (aligner step #, side, raw count). Free
-  // text so we don't lock the protocol prematurely.
+  // Aligner step (1-based) at which this amount is removed. NULL = a row
+  // written before steps existed, or by an older client: it is shown as
+  // "step not specified" and kept as it is (its note is never turned
+  // into a step automatically). A step is at most the plan's aligner
+  // count for the contact's arch when the plan knows it (service rule).
+  step            Int?
+
+  // Free text the old single-entry editor stored beside the amount (often
+  // the step, typed by hand: "5", "S5"…). Kept on legacy rows only; the
+  // step editor never writes one.
   note            String?
 
   createdById     String?
@@ -1693,8 +1703,14 @@ model TreatmentPlanIpr {
   treatmentPlan   TreatmentPlan @relation(fields: [treatmentPlanId], references: [id], onDelete: Cascade)
   createdBy       User?         @relation("TreatmentPlanIprCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
-  // Per-plan uniqueness on the contact-point — duplicate writes upsert.
-  @@unique([treatmentPlanId, fromTooth, toTooth])
+  // One row per contact and step. Postgres treats NULLs as distinct here,
+  // so the migration adds a partial unique index (SQL only, not
+  // expressible without the partialIndexes preview feature):
+  //   "TreatmentPlanIpr_contact_unstaged_key" ON (treatmentPlanId,
+  //   fromTooth, toTooth) WHERE step IS NULL
+  // = at most one step-less row per contact. The service enforces the
+  // same rule before writing.
+  @@unique([treatmentPlanId, fromTooth, toTooth, step])
   @@index([treatmentPlanId])
 }
 

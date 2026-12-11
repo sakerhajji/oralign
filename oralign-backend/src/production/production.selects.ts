@@ -8,6 +8,7 @@ import {
   PROGRESS_COUNTERS_SELECT,
   PROGRESS_EVENT_SELECT,
 } from './kernel';
+import { IPR_ROW_ORDER } from '../treatment-plans/ipr/ipr-steps.rules';
 
 /**
  * Prisma select WHITELISTS of the production read and write paths. Every
@@ -341,8 +342,14 @@ export const DOSSIER_SELECT = {
       movementTableImagePath: true,
       dentalTreatmentTableImagePath: true,
       iprEntries: {
-        select: { fromTooth: true, toTooth: true, value: true, note: true },
-        orderBy: [{ fromTooth: 'asc' }, { toTooth: 'asc' }],
+        select: {
+          fromTooth: true,
+          toTooth: true,
+          value: true,
+          step: true,
+          note: true,
+        },
+        orderBy: IPR_ROW_ORDER,
       },
       // Only the messages that carry a deliverable: a long chat never
       // inflates the read.

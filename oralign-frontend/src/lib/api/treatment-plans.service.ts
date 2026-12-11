@@ -9,6 +9,7 @@ import type {
   TreatmentPlanIpr,
   TreatmentPlanReview,
   TreatmentAttachmentCategory,
+  TreatmentPlanIprEntryInput,
   UpsertTreatmentPlanIprDto,
 } from '@/lib/types';
 
@@ -431,6 +432,23 @@ export const treatmentPlansService = {
     const res = await apiClient.put<TreatmentPlanIpr>(
       `/treatment-plans/${planId}/iprs`,
       dto,
+    );
+    return res.data;
+  },
+
+  /**
+   * Replaces every entry (one per aligner step) of one contact in one
+   * transaction and answers with the contact's rows as stored.
+   */
+  replaceIprContact: async (
+    planId: string,
+    fromTooth: number,
+    toTooth: number,
+    entries: TreatmentPlanIprEntryInput[],
+  ): Promise<TreatmentPlanIpr[]> => {
+    const res = await apiClient.put<TreatmentPlanIpr[]>(
+      `/treatment-plans/${planId}/iprs/${fromTooth}/${toTooth}`,
+      { entries },
     );
     return res.data;
   },

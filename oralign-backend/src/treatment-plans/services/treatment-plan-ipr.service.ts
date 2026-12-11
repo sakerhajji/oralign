@@ -7,7 +7,17 @@ import {
 } from '../../common/exceptions/app.exception';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OrderAccessPolicy } from '../../common/access/order-access.policy';
-import { UpsertTreatmentPlanIprDto } from '../dto/treatment-plan-ipr.dto';
+import {
+  ReplaceTreatmentPlanIprContactDto,
+  UpsertTreatmentPlanIprDto,
+} from '../dto/treatment-plan-ipr.dto';
+import {
+  assertIprContact,
+  IPR_ROW_ORDER,
+  iprArchOf,
+  iprStepLimit,
+  validateIprEntries,
+} from '../ipr/ipr-steps.rules';
 import type { Caller } from '../../common/access/caller';
 
 const PLANNER_ROLES: UserRole[] = [
@@ -16,16 +26,31 @@ const PLANNER_ROLES: UserRole[] = [
   UserRole.designer,
 ];
 
+/** Rows of one contact, whichever way round its teeth were stored. */
+function contactWhere(
+  treatmentPlanId: string,
+  fromTooth: number,
+  toTooth: number,
+): Prisma.TreatmentPlanIprWhereInput {
+  return {
+    treatmentPlanId,
+    OR: [
+      { fromTooth, toTooth },
+      { fromTooth: toTooth, toTooth: fromTooth },
+    ],
+  };
+}
+
 /**
- * Service for the new `TreatmentPlanIpr` table — IPR / stripping
- * entries lifted out of OrderToothInstruction so the order odontogram
- * and the treatment odontogram own genuinely independent data.
+ * Service for the `TreatmentPlanIpr` table — IPR entries lifted out of
+ * OrderToothInstruction so the order odontogram and the treatment
+ * odontogram own genuinely independent data.
  *
- * All writes flow through `prisma.treatmentPlanIpr.upsert` keyed on
- * (treatmentPlanId, fromTooth, toTooth), so saving the same contact
- * twice is idempotent. P2002 unique-constraint races are structurally
- * impossible — there's nothing to race against because the conflict
- * resolution is built into the database operation.
+ * A contact (two adjacent teeth) holds one row per aligner step. The
+ * planner editor writes a contact's whole entry list at once
+ * (`replaceContact`, one transaction under a plan row lock, so two
+ * planners saving the same contact never interleave); the legacy
+ * single-entry route (`upsert`) only touches the contact's step-less row.
  */
 @Injectable()
 export class TreatmentPlanIprService {
@@ -40,10 +65,18 @@ export class TreatmentPlanIprService {
     return PLANNER_ROLES.includes(caller.role);
   }
 
+  private assertPlannerRole(caller: Caller): void {
+    if (!this.isPlanner(caller)) {
+      throw new ForbiddenException(
+        'Only planners can edit IPR / stripping entries.',
+      );
+    }
+  }
+
   /**
    * Load a TreatmentPlan with the minimum order context needed for
-   * authorization, throwing the same error shape the rest of the
-   * domain uses.
+   * authorization (plus the aligner counts that bound a step), throwing
+   * the same error shape the rest of the domain uses.
    */
   private async loadPlanForAuth(treatmentPlanId: string) {
     const plan = await this.prisma.treatmentPlan.findUnique({
@@ -52,6 +85,8 @@ export class TreatmentPlanIprService {
         id: true,
         deletedAt: true,
         orderId: true,
+        totalUpperAligners: true,
+        totalLowerAligners: true,
         order: {
           select: {
             doctorId: true,
@@ -83,10 +118,7 @@ export class TreatmentPlanIprService {
    * Write access — admin, super_admin, or the designer assigned to the
    * parent order. Doctors do NOT edit IPR — that's a planner job.
    */
-  private async assertWritable(
-    treatmentPlanId: string,
-    caller: Caller,
-  ): Promise<{ id: string; orderId: string }> {
+  private async assertWritable(treatmentPlanId: string, caller: Caller) {
     const plan = await this.loadPlanForAuth(treatmentPlanId);
     this.orderAccess.assertCanPlan(
       plan.order,
@@ -97,47 +129,28 @@ export class TreatmentPlanIprService {
   }
 
   /**
-   * Validate / normalize a (fromTooth, toTooth) pair coming from the
-   * client. Returns the pair as-supplied so the caller is in control
-   * of the canonical ordering — IPR slots are always rendered with a
-   * specific "from" on the left and "to" on the right matching the
-   * arch's natural reading order.
+   * Serialises the IPR writes of one plan: a second save of the same
+   * contact waits for the first to commit instead of interleaving its
+   * delete / insert with it.
    */
-  private normalizeContact(
-    dto: Pick<UpsertTreatmentPlanIprDto, 'fromTooth' | 'toTooth'>,
-  ): { fromTooth: number; toTooth: number } {
-    const { fromTooth, toTooth } = dto;
-    if (fromTooth === toTooth) {
-      throw new BadRequestException(
-        'IPR contacts must be between two DIFFERENT teeth.',
-      );
+  private async lockPlan(
+    tx: Prisma.TransactionClient,
+    treatmentPlanId: string,
+  ): Promise<void> {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "TreatmentPlan"
+      WHERE id = ${treatmentPlanId} AND "deletedAt" IS NULL
+      FOR UPDATE`;
+    if (rows.length === 0) {
+      throw new NotFoundException('Treatment plan not found.');
     }
-    // FDI sanity — the DTO already clamps to 11..48, but we don't
-    // allow obviously non-adjacent pairs to slip in. Adjacency is
-    // a soft check (legal contacts are within the same arch half
-    // OR the two midline pairs 11↔21 and 31↔41).
-    const inSameHalf = (a: number, b: number): boolean => {
-      const half = (n: number) => Math.floor(n / 10);
-      return half(a) === half(b) && Math.abs(a - b) === 1;
-    };
-    const isMidline = (a: number, b: number): boolean => {
-      const pair = [a, b].sort((x, y) => x - y).join('-');
-      return pair === '11-21' || pair === '31-41';
-    };
-    if (!inSameHalf(fromTooth, toTooth) && !isMidline(fromTooth, toTooth)) {
-      throw new BadRequestException(
-        `IPR contact ${fromTooth}–${toTooth} isn't between adjacent teeth.`,
-      );
-    }
-    return { fromTooth, toTooth };
   }
 
   // ─── Public API ──────────────────────────────────────────────────────────
 
   /**
-   * List every IPR entry on the plan, sorted by fromTooth/toTooth for
-   * stable iteration on the front-end (the odontogram renders these in
-   * arch order, so a stable sort avoids re-render churn).
+   * List every IPR entry on the plan in IPR_ROW_ORDER (contact by
+   * contact, steps ascending) so the odontogram renders without churn.
    */
   async list(
     treatmentPlanId: string,
@@ -146,28 +159,70 @@ export class TreatmentPlanIprService {
     await this.assertReadable(treatmentPlanId, caller);
     return this.prisma.treatmentPlanIpr.findMany({
       where: { treatmentPlanId },
-      orderBy: [{ fromTooth: 'asc' }, { toTooth: 'asc' }],
+      orderBy: IPR_ROW_ORDER,
     });
   }
 
   /**
-   * Idempotent write — create the contact if it doesn't exist, update
-   * its value/note otherwise. Re-saving the same contact carries no
-   * risk of P2002 because the upsert resolves the conflict atomically
-   * inside Postgres.
+   * Writes a contact's full entry list: its rows (either tooth order)
+   * are replaced by `dto.entries` in one transaction, an empty list
+   * clears the contact. Validation (amounts, steps bounded by the
+   * plan's aligner count for the contact's arch, one entry per step):
+   * ipr-steps.rules.ts. Answers the contact's rows as stored.
+   */
+  async replaceContact(
+    treatmentPlanId: string,
+    fromTooth: number,
+    toTooth: number,
+    dto: ReplaceTreatmentPlanIprContactDto,
+    caller: Caller,
+  ): Promise<TreatmentPlanIpr[]> {
+    this.assertPlannerRole(caller);
+    const plan = await this.assertWritable(treatmentPlanId, caller);
+    assertIprContact(fromTooth, toTooth);
+    const stepLimit = iprStepLimit(plan, iprArchOf(fromTooth));
+    const where = contactWhere(treatmentPlanId, fromTooth, toTooth);
+
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockPlan(tx, treatmentPlanId);
+      const existing = await tx.treatmentPlanIpr.findMany({
+        where,
+        select: { step: true, value: true, note: true },
+      });
+      const rows = validateIprEntries(dto.entries, { stepLimit, existing });
+      await tx.treatmentPlanIpr.deleteMany({ where });
+      if (rows.length > 0) {
+        await tx.treatmentPlanIpr.createMany({
+          data: rows.map((row) => ({
+            treatmentPlanId,
+            fromTooth,
+            toTooth,
+            step: row.step,
+            value: row.value,
+            note: row.note,
+            createdById: caller.userId,
+          })),
+        });
+      }
+      return tx.treatmentPlanIpr.findMany({ where, orderBy: IPR_ROW_ORDER });
+    });
+  }
+
+  /**
+   * LEGACY single-entry write (clients older than IPR steps): creates or
+   * updates the contact's step-less row and leaves its step entries
+   * alone. Same lenient amount check as before steps existed — an old
+   * client cannot show the new rules.
    */
   async upsert(
     treatmentPlanId: string,
     dto: UpsertTreatmentPlanIprDto,
     caller: Caller,
   ): Promise<TreatmentPlanIpr> {
-    if (!this.isPlanner(caller)) {
-      throw new ForbiddenException(
-        'Only planners can edit IPR / stripping entries.',
-      );
-    }
+    this.assertPlannerRole(caller);
     await this.assertWritable(treatmentPlanId, caller);
-    const { fromTooth, toTooth } = this.normalizeContact(dto);
+    const { fromTooth, toTooth } = dto;
+    assertIprContact(fromTooth, toTooth);
 
     const trimmedValue = dto.value?.trim() ?? '';
     if (!trimmedValue) {
@@ -176,35 +231,39 @@ export class TreatmentPlanIprService {
       );
     }
     const note = dto.note?.trim();
+    const data = {
+      value: trimmedValue,
+      note: note && note.length > 0 ? note : null,
+    };
 
-    return this.prisma.treatmentPlanIpr.upsert({
-      where: {
-        treatmentPlanId_fromTooth_toTooth: {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockPlan(tx, treatmentPlanId);
+      const current = await tx.treatmentPlanIpr.findFirst({
+        where: {
+          ...contactWhere(treatmentPlanId, fromTooth, toTooth),
+          step: null,
+        },
+        select: { id: true },
+      });
+      if (current) {
+        return tx.treatmentPlanIpr.update({ where: { id: current.id }, data });
+      }
+      return tx.treatmentPlanIpr.create({
+        data: {
           treatmentPlanId,
           fromTooth,
           toTooth,
+          ...data,
+          createdById: caller.userId,
         },
-      },
-      create: {
-        treatmentPlanId,
-        fromTooth,
-        toTooth,
-        value: trimmedValue,
-        note: note && note.length > 0 ? note : null,
-        createdById: caller.userId,
-      },
-      update: {
-        value: trimmedValue,
-        note: note && note.length > 0 ? note : null,
-      },
+      });
     });
   }
 
   /**
-   * Idempotent delete — removes one specific contact. Missing rows are
-   * a soft success so the front-end's "clear" button is safe under
-   * stale state (clicking Clear on an already-cleared contact is a
-   * no-op instead of a 404).
+   * Idempotent delete — removes every entry of one contact (all steps,
+   * either tooth order). Missing rows are a soft success so the
+   * front-end's "clear" button is safe under stale state.
    */
   async remove(
     treatmentPlanId: string,
@@ -212,34 +271,13 @@ export class TreatmentPlanIprService {
     toTooth: number,
     caller: Caller,
   ): Promise<{ deleted: boolean }> {
-    if (!this.isPlanner(caller)) {
-      throw new ForbiddenException(
-        'Only planners can edit IPR / stripping entries.',
-      );
-    }
+    this.assertPlannerRole(caller);
     await this.assertWritable(treatmentPlanId, caller);
-    const contact = this.normalizeContact({ fromTooth, toTooth });
+    assertIprContact(fromTooth, toTooth);
 
-    try {
-      await this.prisma.treatmentPlanIpr.delete({
-        where: {
-          treatmentPlanId_fromTooth_toTooth: {
-            treatmentPlanId,
-            fromTooth: contact.fromTooth,
-            toTooth: contact.toTooth,
-          },
-        },
-      });
-      return { deleted: true };
-    } catch (err) {
-      // P2025 = "Record to delete does not exist" — soft success.
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === 'P2025'
-      ) {
-        return { deleted: false };
-      }
-      throw err;
-    }
+    const { count } = await this.prisma.treatmentPlanIpr.deleteMany({
+      where: contactWhere(treatmentPlanId, fromTooth, toTooth),
+    });
+    return { deleted: count > 0 };
   }
 }

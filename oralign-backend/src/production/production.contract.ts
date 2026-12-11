@@ -447,6 +447,8 @@ export interface ProductionPlanIprView {
   toTooth: number;
   /** mm, as typed ("0.20"). */
   value: string;
+  /** Aligner step (1-based); null = recorded before steps existed. */
+  step: number | null;
   note: string | null;
 }
 

@@ -202,16 +202,154 @@ export const treatmentDomainDict = {
         fr: 'Odontogramme de traitement',
       } as T,
       selectorSubtitle: {
-        en: "The doctor's order colours are shown as a background reference. Add pink ATTACHMENT marks on individual teeth, and click the dotted contacts between teeth to set IPR (mm) and Step values.",
-        fr: 'Les couleurs de la prescription du praticien sont affichées en arrière-plan comme référence. Ajoutez des marques de TAQUET roses sur chaque dent, et cliquez sur les contacts pointillés entre les dents pour définir les valeurs d’IPR (mm) et d’étape.',
+        en: "The doctor's order colours are shown as a background reference. Add pink ATTACHMENT marks on individual teeth, and click the dotted contacts between teeth to record IPR by aligner step.",
+        fr: 'Les couleurs de la prescription du praticien sont affichées en arrière-plan comme référence. Ajoutez des marques de TAQUET roses sur chaque dent, et cliquez sur les contacts pointillés entre les dents pour saisir l’IPR par étape d’aligneur.',
       } as T,
       perToothTitle: {
-        en: 'Per-tooth IPR and STEP',
-        fr: 'IPR et étape par dent',
+        en: 'IPR by aligner step',
+        fr: 'IPR par étape d’aligneur',
       } as T,
       perToothDesc: {
-        en: 'Click the dotted contact between two teeth to add an IPR amount in millimetres. Use the STEP field for the aligner step reference; both values save together.',
-        fr: 'Cliquez sur le contact pointillé entre deux dents pour ajouter une quantité d’IPR en millimètres. Utilisez le champ ÉTAPE pour la référence de l’étape de gouttière ; les deux valeurs sont enregistrées ensemble.',
+        en: 'Tap a contact between two teeth to record its IPR: one amount in mm per aligner step. A contact can carry several steps; the chart shows each step and the contact total. Every change is saved at once.',
+        fr: 'Touchez un contact entre deux dents pour saisir son IPR : une quantité en mm par étape d’aligneur. Un contact peut porter plusieurs étapes ; le schéma affiche chaque étape et le total du contact. Chaque modification est enregistrée aussitôt.',
+      } as T,
+    },
+
+    // ─── IPR by aligner step: contact editor, chart, chair list ──────
+    iprSteps: {
+      contactTitle: { en: 'Contact {contact}', fr: 'Contact {contact}' } as T,
+      archUpper: { en: 'Upper arch', fr: 'Arcade maxillaire' } as T,
+      archLower: { en: 'Lower arch', fr: 'Arcade mandibulaire' } as T,
+      upperShort: { en: 'Upper', fr: 'Maxillaire' } as T,
+      lowerShort: { en: 'Lower', fr: 'Mandibule' } as T,
+      totalMm: { en: 'Total {mm} mm', fr: 'Total {mm} mm' } as T,
+      mm: { en: '{mm} mm', fr: '{mm} mm' } as T,
+      emptyContact: {
+        en: 'No IPR on this contact yet.',
+        fr: 'Aucune IPR sur ce contact pour l’instant.',
+      } as T,
+      stepBadge: { en: 'Step {step}', fr: 'Étape {step}' } as T,
+      noStep: { en: 'No step', fr: 'Sans étape' } as T,
+      legacyNote: { en: 'Note: {note}', fr: 'Note : {note}' } as T,
+      legacyHint: {
+        en: 'Entered before steps existed. Give it a step, or leave it as it is.',
+        fr: 'Saisie avant l’ajout des étapes. Donnez-lui une étape, ou laissez-la telle quelle.',
+      } as T,
+      useStep: { en: 'Set step {step}', fr: 'Mettre l’étape {step}' } as T,
+      editEntry: {
+        en: 'Edit step {step}, {mm} mm',
+        fr: 'Modifier l’étape {step}, {mm} mm',
+      } as T,
+      removeEntry: {
+        en: 'Remove step {step}, {mm} mm',
+        fr: 'Retirer l’étape {step}, {mm} mm',
+      } as T,
+      editLegacy: {
+        en: 'Give a step to the entry of {mm} mm',
+        fr: 'Donner une étape à la saisie de {mm} mm',
+      } as T,
+      removeLegacy: {
+        en: 'Remove the entry without a step, {mm} mm',
+        fr: 'Retirer la saisie sans étape, {mm} mm',
+      } as T,
+      newEntry: { en: 'New entry', fr: 'Nouvelle saisie' } as T,
+      editingStep: { en: 'Edit step {step}', fr: 'Modifier l’étape {step}' } as T,
+      editingLegacy: {
+        en: 'Give this entry a step',
+        fr: 'Donner une étape à cette saisie',
+      } as T,
+      stepLabel: { en: 'Aligner step', fr: 'Étape d’aligneur' } as T,
+      stepOf: { en: 'of {max}', fr: 'sur {max}' } as T,
+      stepRangeHint: { en: '1 to {max}', fr: 'de 1 à {max}' } as T,
+      stepDown: { en: 'Previous step', fr: 'Étape précédente' } as T,
+      stepUp: { en: 'Next step', fr: 'Étape suivante' } as T,
+      mmLabel: { en: 'Amount (mm)', fr: 'Quantité (mm)' } as T,
+      mmChip: { en: '{mm} mm', fr: '{mm} mm' } as T,
+      mmOther: { en: 'Other', fr: 'Autre' } as T,
+      mmOtherAria: { en: 'Other amount, in mm', fr: 'Autre quantité, en mm' } as T,
+      add: { en: 'Add', fr: 'Ajouter' } as T,
+      save: { en: 'Save', fr: 'Enregistrer' } as T,
+      cancelEdit: { en: 'Cancel', fr: 'Annuler' } as T,
+      done: { en: 'Done', fr: 'Terminé' } as T,
+      saving: { en: 'Saving…', fr: 'Enregistrement…' } as T,
+      saved: { en: 'Saved', fr: 'Enregistré' } as T,
+      errors: {
+        stepRequired: {
+          en: 'Enter the aligner step.',
+          fr: 'Indiquez l’étape d’aligneur.',
+        } as T,
+        stepRange: {
+          en: 'The step must be between 1 and {max}.',
+          fr: 'L’étape doit être comprise entre 1 et {max}.',
+        } as T,
+        stepTaken: {
+          en: 'Step {step} already has an amount on this contact: edit it instead.',
+          fr: 'L’étape {step} a déjà une quantité sur ce contact : modifiez-la plutôt.',
+        } as T,
+        empty: {
+          en: 'Choose or type an amount.',
+          fr: 'Choisissez ou saisissez une quantité.',
+        } as T,
+        format: {
+          en: 'Type a number, for example 0.25.',
+          fr: 'Saisissez un nombre, par exemple 0,25.',
+        } as T,
+        precision: {
+          en: 'Two decimals at most, for example 0.25.',
+          fr: 'Deux décimales au maximum, par exemple 0,25.',
+        } as T,
+        zero: {
+          en: 'The amount must be more than 0.',
+          fr: 'La quantité doit être supérieure à 0.',
+        } as T,
+        tooLarge: {
+          en: 'At most 1 mm per entry.',
+          fr: '1 mm au maximum par saisie.',
+        } as T,
+        contact: {
+          en: 'These two teeth are not in contact.',
+          fr: 'Ces deux dents ne sont pas en contact.',
+        } as T,
+        unstaged: {
+          en: 'Only one entry without a step is possible per contact.',
+          fr: 'Une seule saisie sans étape est possible par contact.',
+        } as T,
+      },
+      a11yEntry: { en: 'step {step}: {mm} mm', fr: 'étape {step} : {mm} mm' } as T,
+      a11yLegacy: { en: 'no step: {mm} mm', fr: 'sans étape : {mm} mm' } as T,
+      a11yTotal: { en: 'total {mm} mm', fr: 'total {mm} mm' } as T,
+      chartTotals: { en: 'IPR total', fr: 'Total IPR' } as T,
+      summaryTitle: { en: 'IPR by step', fr: 'IPR par étape' } as T,
+      summaryHint: {
+        en: 'Each aligner step with its contacts and amounts.',
+        fr: 'Chaque étape d’aligneur avec ses contacts et ses quantités.',
+      } as T,
+      stepHeading: { en: 'Step {step}', fr: 'Étape {step}' } as T,
+      noStepHeading: { en: 'Step not specified', fr: 'Étape non précisée' } as T,
+      noStepHint: {
+        en: 'Entered before steps existed; the note is shown as typed.',
+        fr: 'Saisies avant l’ajout des étapes ; la note est affichée telle quelle.',
+      } as T,
+      stepTotal: { en: '{mm} mm in total', fr: '{mm} mm au total' } as T,
+      archTotals: { en: 'Total per arch', fr: 'Total par arcade' } as T,
+      emptyPlanner: {
+        en: 'No IPR yet. Tap a contact on the chart, or add one here.',
+        fr: 'Aucune IPR pour l’instant. Touchez un contact sur le schéma, ou ajoutez-en une ici.',
+      } as T,
+      emptyReader: {
+        en: 'No IPR on this plan.',
+        fr: 'Aucune IPR dans ce plan.',
+      } as T,
+      addIpr: { en: 'Add IPR', fr: 'Ajouter une IPR' } as T,
+      pickContact: { en: 'Contact', fr: 'Contact' } as T,
+      pickContactPlaceholder: {
+        en: 'Choose a contact',
+        fr: 'Choisir un contact',
+      } as T,
+      openContact: { en: 'Open', fr: 'Ouvrir' } as T,
+      editContactAria: {
+        en: 'Edit the IPR of contact {contact}',
+        fr: 'Modifier l’IPR du contact {contact}',
       } as T,
     },
 

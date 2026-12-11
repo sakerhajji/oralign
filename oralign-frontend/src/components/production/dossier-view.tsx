@@ -5,6 +5,7 @@ import { ExternalLink } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatChiefComplaint } from '@/lib/chief-complaint';
+import { formatIprMm, groupIprByStep, iprArchTotals } from '@/lib/orders/ipr-steps';
 import { productionPaths } from '@/lib/api/production.service';
 import { useT } from '@/lib/i18n/lang-context';
 import type {
@@ -299,24 +300,7 @@ function PlanSection({ orderId, plan }: { orderId: string; plan: ProductionPlanV
           </div>
         )}
 
-        {plan.ipr.length > 0 && (
-          <div className="flex flex-col gap-1.5">
-            <h3 className="text-xs font-medium text-muted-foreground">{t('production.dossier.plan.ipr')}</h3>
-            <ul className="flex flex-wrap gap-1.5">
-              {plan.ipr.map((entry) => (
-                <li key={`${entry.fromTooth}-${entry.toTooth}`}>
-                  <Badge variant="outline" className="h-auto py-0.5 tabular-nums" title={entry.note ?? undefined}>
-                    {t('production.dossier.plan.iprRow', {
-                      from: entry.fromTooth,
-                      to: entry.toTooth,
-                      value: entry.value,
-                    })}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        {plan.ipr.length > 0 && <PlanIprByStep ipr={plan.ipr} />}
 
         <div className="flex flex-col gap-1.5">
           <h3 className="text-xs font-medium text-muted-foreground">{t('production.dossier.plan.files')}</h3>
@@ -324,6 +308,54 @@ function PlanSection({ orderId, plan }: { orderId: string; plan: ProductionPlanV
         </div>
       </div>
     </ProductionSection>
+  );
+}
+
+/**
+ * The plan's IPR step by step (one amount per aligner step on a contact),
+ * contacts in chart order, then the rows written before steps existed;
+ * the arch totals under it.
+ */
+function PlanIprByStep({ ipr }: { ipr: ProductionPlanView['ipr'] }) {
+  const { t, lang } = useT();
+  const mmLang = lang === 'fr' ? 'fr' : 'en';
+  const rows = ipr.map((entry, index) => ({ ...entry, id: String(index) }));
+  const totals = iprArchTotals(rows);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <h3 className="text-xs font-medium text-muted-foreground">{t('production.dossier.plan.ipr')}</h3>
+      <ul className="flex flex-col gap-1.5">
+        {groupIprByStep(rows).map((group) => (
+          <li key={group.step ?? 'none'} className="flex flex-wrap items-center gap-1.5">
+            <span className="min-w-16 text-xs font-semibold tabular-nums">
+              {group.step === null
+                ? t('production.dossier.plan.iprNoStep')
+                : t('production.dossier.plan.iprStep', { step: group.step })}
+            </span>
+            {group.items.map(({ place, entry }) => (
+              <Badge
+                key={entry.row.id}
+                variant="outline"
+                className="h-auto py-0.5 tabular-nums"
+                title={entry.note ?? undefined}
+              >
+                {t('production.dossier.plan.iprRow', {
+                  from: place.left,
+                  to: place.right,
+                  value: entry.hundredths !== null ? formatIprMm(entry.hundredths, mmLang) : entry.mm,
+                })}
+              </Badge>
+            ))}
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs tabular-nums text-muted-foreground">
+        {t('production.dossier.plan.iprTotals', {
+          upper: formatIprMm(totals.upper, mmLang),
+          lower: formatIprMm(totals.lower, mmLang),
+        })}
+      </p>
+    </div>
   );
 }
 

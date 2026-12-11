@@ -26,6 +26,7 @@ import {
   type TreatmentPlanDocument,
   type TreatmentPlanDocumentKind,
   type TreatmentPlanIpr,
+  type TreatmentPlanIprEntryInput,
   type TreatmentPlanReview,
   type UpsertTreatmentPlanIprDto,
 } from '@/lib/types';
@@ -463,18 +464,24 @@ function patchReviewIprEntries(
   planId: string,
   fromTooth: number,
   toTooth: number,
-  row: TreatmentPlanIpr | null,
+  rows: TreatmentPlanIpr[] | null,
+  /** Only the step-less row (the legacy single-entry route). */
+  steplessOnly = false,
 ) {
+  // A contact is the same gap whichever tooth was stored first.
+  const sameContact = (e: TreatmentPlanIpr) =>
+    (e.fromTooth === fromTooth && e.toTooth === toTooth) ||
+    (e.fromTooth === toTooth && e.toTooth === fromTooth);
   queryClient.setQueryData<TreatmentPlanReview>(
     treatmentPlanKeys.review(planId),
     (cached) => {
       if (!cached) return cached;
       const others = (cached.iprEntries ?? []).filter(
-        (e) => !(e.fromTooth === fromTooth && e.toTooth === toTooth),
+        (e) => !(sameContact(e) && (!steplessOnly || e.step == null)),
       );
       return {
         ...cached,
-        iprEntries: row ? [...others, row] : others,
+        iprEntries: rows ? [...others, ...rows] : others,
       };
     },
   );
@@ -497,10 +504,44 @@ export function useUpsertTreatmentPlanIpr(
         planId,
         row.fromTooth,
         row.toTooth,
-        row,
+        [row],
+        true,
       );
     },
     onError: (err) => toast.error(extractApiErrorMessage(err)),
+  });
+}
+
+/**
+ * Replace every entry (one per aligner step) of one contact. No toast:
+ * the IPR editor shows the error next to the field it concerns.
+ */
+export function useReplaceTreatmentPlanIprContact(
+  planId: string,
+): UseMutationResult<
+  TreatmentPlanIpr[],
+  Error,
+  {
+    fromTooth: number;
+    toTooth: number;
+    entries: TreatmentPlanIprEntryInput[];
+  }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ fromTooth, toTooth, entries }) =>
+      treatmentPlansService.replaceIprContact(
+        planId,
+        fromTooth,
+        toTooth,
+        entries,
+      ),
+    onSuccess: (rows, { fromTooth, toTooth }) => {
+      queryClient.invalidateQueries({
+        queryKey: treatmentPlanIprKeys.list(planId),
+      });
+      patchReviewIprEntries(queryClient, planId, fromTooth, toTooth, rows);
+    },
   });
 }
 

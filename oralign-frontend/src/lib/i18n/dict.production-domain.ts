@@ -563,6 +563,12 @@ export const productionDomainDict = {
         tableError: { en: 'The table could not be loaded.', fr: 'Le tableau n’a pas pu être chargé.' } as T,
         ipr: { en: 'IPR', fr: 'RIP' } as T,
         iprRow: { en: '{from}–{to}: {value} mm', fr: '{from}–{to} : {value} mm' } as T,
+        iprStep: { en: 'Step {step}', fr: 'Étape {step}' } as T,
+        iprNoStep: { en: 'No step', fr: 'Sans étape' } as T,
+        iprTotals: {
+          en: 'Upper {upper} mm · lower {lower} mm',
+          fr: 'Maxillaire {upper} mm · mandibule {lower} mm',
+        } as T,
         files: { en: 'Plan files', fr: 'Fichiers du plan' } as T,
         noFiles: { en: 'No file attached to the plan.', fr: 'Aucun fichier joint au plan.' } as T,
       },

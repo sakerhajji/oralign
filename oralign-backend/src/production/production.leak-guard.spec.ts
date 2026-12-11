@@ -19,7 +19,6 @@ import {
   ProductionArchChoiceParam,
   ProductionMyDayParam,
   ProductionQueueTabParam,
-  type DeclareProductionEventDto,
 } from './dto';
 import { findForbiddenKeys } from './kernel';
 import { ProductionDossierService } from './production-dossier.service';
@@ -153,6 +152,7 @@ const fullPlan = {
       fromTooth: 11,
       toTooth: 21,
       value: '0.20',
+      step: 4,
       note: null,
       createdById: 'u-des',
     },
@@ -542,7 +542,7 @@ describe('production responses never carry money, contact or path keys', () => {
         deliveredToName: 'Aramex',
         confirmWarnings: ['previous_stage_missing'],
         note: 'pas de découpe saisie',
-      } as DeclareProductionEventDto,
+      },
       'key-0002-abcd',
       technician,
       NOW,

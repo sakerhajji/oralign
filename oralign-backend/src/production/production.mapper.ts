@@ -159,8 +159,7 @@ const RANGE_STATE: Readonly<Record<BatchStatus, ReleasedRangeState>> = {
  */
 export function toReleasedRanges(
   batches:
-    | readonly { fromStep: number; toStep: number; status: BatchStatus }[]
-    | null,
+    readonly { fromStep: number; toStep: number; status: BatchStatus }[] | null,
   facts: Pick<OrderFacts, 'treated' | 'planned'>,
 ): ReleasedRange[] | null {
   if (!batches || batches.length === 0) return null;
@@ -257,7 +256,7 @@ function mediaMetadataOf(
 ): Record<string, unknown> | null {
   // zip / 3D descriptors are counts, names and a bbox: never disk paths.
   return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+    ? value
     : null;
 }
 
@@ -303,6 +302,7 @@ function toPlanView(
       fromTooth: entry.fromTooth,
       toTooth: entry.toTooth,
       value: entry.value,
+      step: entry.step,
       note: entry.note,
     })),
     attachments: attachments.map((attachment) => ({

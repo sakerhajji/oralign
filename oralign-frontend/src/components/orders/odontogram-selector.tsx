@@ -15,6 +15,7 @@ import { createPortal, flushSync } from 'react-dom';
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
+  ReactNode,
   RefObject,
 } from 'react';
 import { Check, Info, Palette, RotateCcw, Trash2 } from 'lucide-react';
@@ -153,6 +154,28 @@ const MODE_PALETTES: Record<OdontogramMode, readonly ToothInstructionType[]> = {
 
 /** Contact amounts above this are not normalised by the popover (mm). */
 const DEFAULT_CONTACT_MAX_MM = 2;
+
+/**
+ * One contact of the IPR-by-step layer, prepared by the caller (it owns
+ * the formatting and the language): its entries, one per aligner step,
+ * and its total. Drawn as a stack beside the arch — the entries sorted by
+ * step and the total chip next to the teeth.
+ */
+export interface OdontogramIprStage {
+  /** Steps ascending; `step: null` = a row written before steps existed. */
+  entries: ReadonlyArray<{
+    key: string;
+    step: number | null;
+    /** Amount, formatted ("0,3"). */
+    mm: string;
+    /** Note of a step-less row (its first characters are shown). */
+    note?: string | null;
+  }>;
+  /** Contact total, formatted ("0,4"). */
+  total: string;
+  /** Accessible description: "step 12: 0,3 mm, step 19: 0,1 mm, total 0,4 mm". */
+  description: string;
+}
 
 type Translate = ReturnType<typeof useT>['t'];
 
@@ -350,6 +373,10 @@ export const OdontogramSelector = memo(function OdontogramSelector({
   iprValues,
   iprNotes,
   onIprChange,
+  iprStages,
+  onIprStageOpen,
+  activeIprAnchor,
+  chartFooter,
   readonlyValue,
   mode = 'movement',
   palette,
@@ -408,6 +435,27 @@ export const OdontogramSelector = memo(function OdontogramSelector({
     toTooth: number,
     payload: { value: string | null; note: string | null },
   ) => void;
+  /**
+   * IPR by aligner step (the treatment plan): each contact's entries and
+   * total, keyed like `iprValues` (the right tooth in render order). When
+   * set, it replaces `iprValues` / `iprNotes`: the chart draws one stack
+   * per contact beside the arch, and a slot click calls `onIprStageOpen`
+   * (the caller's editor) instead of the built-in popover.
+   */
+  iprStages?: ReadonlyMap<number, OdontogramIprStage>;
+  /**
+   * Opens the caller's contact editor; receives the contact and its slot
+   * button (to anchor a popover and take the focus back). Omitted =
+   * read-only stacks.
+   */
+  onIprStageOpen?: (
+    contact: { fromTooth: number; toTooth: number },
+    slot: HTMLButtonElement,
+  ) => void;
+  /** Anchor of the contact whose editor is open (highlighted). */
+  activeIprAnchor?: number | null;
+  /** Rendered inside the chart card, under the arches (e.g. IPR totals). */
+  chartFooter?: ReactNode;
   /**
    * Tooth instructions painted as a READ-ONLY background layer. The
    * treatment-plan editor passes the doctor's order colours through
@@ -497,8 +545,10 @@ export const OdontogramSelector = memo(function OdontogramSelector({
   // Show the IPR layer whenever values are provided — even if no setter is
   // attached. Read-only viewers (doctor / order-detail read screen) still
   // benefit from seeing where IPR is planned. Clicking is gated separately.
-  const iprVisible = !!iprValues;
-  const iprEditable = !!onIprChange && !disabled;
+  const staged = !!iprStages;
+  const iprVisible = !!iprValues || staged;
+  const iprEditable =
+    (staged ? !!onIprStageOpen : !!onIprChange) && !disabled;
 
   // Freeze the chart's width between resize events so the sidebar
   // collapse animation (which animates the content width for 200 ms)
@@ -607,6 +657,7 @@ export const OdontogramSelector = memo(function OdontogramSelector({
   const onChangeRef = useRef(onChange);
   const disabledRef = useRef(disabled);
   const onIprChangeRef = useRef(onIprChange);
+  const onIprStageOpenRef = useRef(onIprStageOpen);
   const visibleTypesRef = useRef(visibleTypes);
 
   useLayoutEffect(() => {
@@ -614,8 +665,9 @@ export const OdontogramSelector = memo(function OdontogramSelector({
     onChangeRef.current = onChange;
     disabledRef.current = disabled;
     onIprChangeRef.current = onIprChange;
+    onIprStageOpenRef.current = onIprStageOpen;
     visibleTypesRef.current = visibleTypes;
-  }, [value, onChange, disabled, onIprChange, visibleTypes]);
+  }, [value, onChange, disabled, onIprChange, onIprStageOpen, visibleTypes]);
 
   // Toggle one mark on a tooth. Non-extraction marks combine freely;
   // EXTRACT is exclusive — selecting it clears the other marks, and while
@@ -686,6 +738,33 @@ export const OdontogramSelector = memo(function OdontogramSelector({
   );
 
   const closeIprPopup = useCallback(() => setIprPopup(null), []);
+
+  // Staged layer: the caller's editor opens on the contact's slot button.
+  const openIprStage = useCallback(
+    (
+      fromTooth: number,
+      toTooth: number,
+      event: ReactMouseEvent<HTMLButtonElement>,
+    ) => {
+      if (disabledRef.current) return;
+      onIprStageOpenRef.current?.({ fromTooth, toTooth }, event.currentTarget);
+    },
+    [],
+  );
+
+  // Legend counters: contacts with an amount, and with a step.
+  const contactCounts = useMemo(() => {
+    if (!iprStages) {
+      return { values: iprValues?.size ?? 0, steps: iprNotes?.size ?? 0 };
+    }
+    let values = 0;
+    let steps = 0;
+    iprStages.forEach((stage) => {
+      if (stage.entries.length > 0) values += 1;
+      if (stage.entries.some((entry) => entry.step !== null)) steps += 1;
+    });
+    return { values, steps };
+  }, [iprStages, iprValues, iprNotes]);
 
   const commitIpr = useCallback(
     (
@@ -858,9 +937,9 @@ export const OdontogramSelector = memo(function OdontogramSelector({
           markLabel={markLabel}
           showReadonly={plannerLegend}
           contactLabel={contactLegendLabel}
-          contactStep={plannerLegend || !!iprNotes}
-          iprValues={iprValues}
-          iprNotes={iprNotes}
+          contactStep={plannerLegend || !!iprNotes || staged}
+          valueCount={contactCounts.values}
+          stepCount={contactCounts.steps}
         />
       )}
 
@@ -915,7 +994,11 @@ export const OdontogramSelector = memo(function OdontogramSelector({
               observation (applied un-debounced right after mount); the
               value equals the fluid width, so first paint is unaffected. */}
           <div
-            className="mx-auto min-w-[560px] max-w-[1180px] sm:min-w-[640px]"
+            className={cn(
+              'mx-auto max-w-[1180px]',
+              // The step stacks need room between neighbouring contacts.
+              staged ? 'min-w-[800px]' : 'min-w-[560px] sm:min-w-[640px]',
+            )}
             style={chartWidth !== undefined ? { width: chartWidth } : undefined}
           >
             {showUpper && (
@@ -926,18 +1009,23 @@ export const OdontogramSelector = memo(function OdontogramSelector({
                 assignments={assignments}
                 readonlyAssignments={readonlyAssignments}
                 activeTooth={popup?.tooth ?? null}
-                activeIpr={iprPopup?.tooth ?? null}
+                activeIpr={
+                  staged ? (activeIprAnchor ?? null) : (iprPopup?.tooth ?? null)
+                }
                 spriteReady={toothSpriteReady}
                 preferEditableFill={preferEditableFill}
                 disabled={disabled}
-                iprValues={iprVisible ? iprValues : undefined}
-                iprNotes={iprVisible ? iprNotes : undefined}
+                iprValues={iprVisible && !staged ? iprValues : undefined}
+                iprNotes={iprVisible && !staged ? iprNotes : undefined}
+                stages={iprStages}
                 toggle={!!toggleColor}
                 markLabel={markLabel}
                 contactUnit={contactUnit}
                 onToothClick={onToothClick}
                 onToothIntent={onToothIntent}
-                onIprClick={iprEditable ? openIprPopup : undefined}
+                onIprClick={
+                  iprEditable ? (staged ? openIprStage : openIprPopup) : undefined
+                }
               />
             )}
             {showUpper && showLower && (
@@ -953,22 +1041,30 @@ export const OdontogramSelector = memo(function OdontogramSelector({
                 assignments={assignments}
                 readonlyAssignments={readonlyAssignments}
                 activeTooth={popup?.tooth ?? null}
-                activeIpr={iprPopup?.tooth ?? null}
+                activeIpr={
+                  staged ? (activeIprAnchor ?? null) : (iprPopup?.tooth ?? null)
+                }
                 spriteReady={toothSpriteReady}
                 preferEditableFill={preferEditableFill}
                 disabled={disabled}
-                iprValues={iprVisible ? iprValues : undefined}
-                iprNotes={iprVisible ? iprNotes : undefined}
+                iprValues={iprVisible && !staged ? iprValues : undefined}
+                iprNotes={iprVisible && !staged ? iprNotes : undefined}
+                stages={iprStages}
                 toggle={!!toggleColor}
                 markLabel={markLabel}
                 contactUnit={contactUnit}
                 onToothClick={onToothClick}
                 onToothIntent={onToothIntent}
-                onIprClick={iprEditable ? openIprPopup : undefined}
+                onIprClick={
+                  iprEditable ? (staged ? openIprStage : openIprPopup) : undefined
+                }
               />
             )}
           </div>
         </div>
+        {chartFooter ? (
+          <div className="border-t px-3 py-3 sm:px-5">{chartFooter}</div>
+        ) : null}
 
       </div>
 
@@ -1062,8 +1158,8 @@ const ColorLegend = memo(function ColorLegend({
   showReadonly,
   contactLabel,
   contactStep,
-  iprValues,
-  iprNotes,
+  valueCount,
+  stepCount,
 }: {
   assignments: Map<number, ToothInstructionType[]>;
   /**
@@ -1087,10 +1183,10 @@ const ColorLegend = memo(function ColorLegend({
   contactLabel?: string;
   /** Also list the STEP row under the contact amount. */
   contactStep: boolean;
-  /** Optional IPR (mm) values — drives the populated-tooth counter. */
-  iprValues?: Map<number, string>;
-  /** Optional STEP values — same idea, separate counter. */
-  iprNotes?: Map<number, string>;
+  /** Contacts carrying an amount — the contact row's counter. */
+  valueCount: number;
+  /** Contacts carrying a step — the STEP row's counter. */
+  stepCount: number;
 }) {
   const { t } = useT();
   const teethSubtitle = (teeth: number[]) =>
@@ -1171,13 +1267,13 @@ const ColorLegend = memo(function ColorLegend({
             <LegendRow
               hex={CONTACT_VALUE_HEX}
               label={contactLabel}
-              subtitle={contactsSubtitle(iprValues?.size ?? 0)}
+              subtitle={contactsSubtitle(valueCount)}
             />
             {contactStep ? (
               <LegendRow
                 hex={CONTACT_STEP_HEX}
                 label={t('orderForm.files.tooth.legend.step')}
-                subtitle={contactsSubtitle(iprNotes?.size ?? 0)}
+                subtitle={contactsSubtitle(stepCount)}
               />
             ) : null}
           </div>
@@ -1257,6 +1353,7 @@ function Arch({
   disabled,
   iprValues,
   iprNotes,
+  stages,
   toggle,
   markLabel,
   contactUnit,
@@ -1285,6 +1382,8 @@ function Arch({
   disabled?: boolean;
   iprValues?: Map<number, string>;
   iprNotes?: Map<number, string>;
+  /** IPR by step: replaces iprValues / iprNotes and adds the stack lane. */
+  stages?: ReadonlyMap<number, OdontogramIprStage>;
   /** A tooth click toggles the one editable mark (see ToothButton). */
   toggle: boolean;
   markLabel?: string;
@@ -1315,17 +1414,26 @@ function Arch({
   //   • Empty / dotted placeholder slots ONLY render when an editor
   //     handler is attached (admin/designer in per-tooth mode). Doctors
   //     don't need the "click here to add" hints cluttering the arch.
-  const showFilledSlots = !!iprValues;
+  const showFilledSlots = !!iprValues || !!stages;
   const showEmptyPlaceholders = !!onIprClick;
   const midline = MIDLINE_ANCHOR[row];
   const midlineValue = iprValues?.get(midline);
   const midlineNote = iprNotes?.get(midline);
+  // A contact carries data: an IPR mm value OR a STEP note (one entry or
+  // more on the staged layer).
+  const filled = (anchor: number) =>
+    stages
+      ? (stages.get(anchor)?.entries.length ?? 0) > 0
+      : !!iprValues?.get(anchor) || !!iprNotes?.get(anchor);
   // Render the midline slot if it has EITHER an IPR mm value OR a
   // STEP note — previously only checked the mm side, so a
   // STEP-only entry was invisible across the midline.
   const midlineShouldRender =
-    showEmptyPlaceholders ||
-    (showFilledSlots && (!!midlineValue || !!midlineNote));
+    showEmptyPlaceholders || (showFilledSlots && filled(midline));
+  // Whether the slot after teeth[idx] is drawn (same rule in the lane).
+  const slotShown = (teeth: readonly number[], idx: number) =>
+    idx < teeth.length - 1 &&
+    (showEmptyPlaceholders || (showFilledSlots && filled(teeth[idx + 1])));
   // Tooth that sits on the left side of the midline slot — last entry
   // of the "left half" array (e.g. 11 for upper, 41 for lower).
   const midlineLeftNeighbour = left[left.length - 1];
@@ -1346,10 +1454,7 @@ function Arch({
         // Render a non-midline slot when either field is populated —
         // mirrors the midlineShouldRender check above so a STEP-
         // only entry on any contact stays visible.
-        const slotShouldRender =
-          idx < teeth.length - 1 &&
-          (showEmptyPlaceholders ||
-            (showFilledSlots && (!!slotValue || !!slotNote)));
+        const slotShouldRender = slotShown(teeth, idx);
         return (
           <Fragment key={n}>
             <ToothButton
@@ -1376,6 +1481,8 @@ function Arch({
                 row={row}
                 value={slotValue}
                 note={slotNote}
+                stage={stages?.get(next)}
+                stagedLayer={!!stages}
                 unitLabel={contactUnit}
                 active={activeIpr === next}
                 disabled={disabled || !onIprClick}
@@ -1393,13 +1500,14 @@ function Arch({
   // between teeth 11–21 (upper) and 41–31 (lower) — previously the
   // CSS grid hard-split the arch into two columns with no element
   // between, so the midline contact was the only one without a slot.
-  return (
+  const archRow = (
     <div className="flex items-stretch gap-x-1 sm:gap-x-2">
       <div className="flex-1">{renderHalf(left)}</div>
       <div
         className={cn(
           'flex shrink-0 items-center',
           row === 'upper' ? 'items-end pb-1' : 'items-start pt-1',
+          stages && 'items-stretch',
         )}
       >
         {midlineShouldRender ? (
@@ -1409,6 +1517,8 @@ function Arch({
             row={row}
             value={midlineValue}
             note={midlineNote}
+            stage={stages?.get(midline)}
+            stagedLayer={!!stages}
             unitLabel={contactUnit}
             active={activeIpr === midline}
             disabled={disabled || !onIprClick}
@@ -1422,6 +1532,62 @@ function Arch({
       </div>
       <div className="flex-1">{renderHalf(right)}</div>
     </div>
+  );
+  if (!stages) return archRow;
+
+  // IPR by step: each stack hangs off its own slot (above the upper arch,
+  // below the lower one), so it stays over its contact at any width. The
+  // arch reserves room for its tallest stack.
+  let deepest = 0;
+  for (const tooth of [...left, ...right]) {
+    deepest = Math.max(deepest, stages.get(tooth)?.entries.length ?? 0);
+  }
+  const reserve = deepest > 0 ? STACK_BASE_PX + deepest * STACK_ROW_PX : 0;
+  return (
+    <div
+      style={row === 'upper' ? { paddingTop: reserve } : { paddingBottom: reserve }}
+    >
+      {archRow}
+    </div>
+  );
+}
+
+/** Height of a step stack: total chip, padding and gap, then per step row. */
+const STACK_BASE_PX = 28;
+const STACK_ROW_PX = 16;
+
+/**
+ * One contact's entries on the staged layer, drawn inside its slot button
+ * (the keyboard and screen-reader target, which names them all): a row
+ * per step (violet step number + amount, steps ascending) and the amber
+ * total chip on the side of the teeth.
+ */
+function IprStackLabel({
+  stage,
+  row,
+}: {
+  stage: OdontogramIprStage;
+  row: 'upper' | 'lower';
+}) {
+  const rows = stage.entries.map((entry) => (
+    <span
+      key={entry.key}
+      className={cn('odo-stack-row', entry.step === null && 'odo-stack-legacy')}
+    >
+      <span className="odo-stack-step">
+        {entry.step ?? (entry.note ? entry.note.slice(0, 3) : '–')}
+      </span>
+      <span className="odo-stack-mm">{entry.mm}</span>
+    </span>
+  ));
+  // No unit in the chip: neighbouring contacts sit ~50 px apart; the
+  // legend, the totals footer and the slot's accessible name say "mm".
+  const total = <span className="odo-stack-total">{stage.total}</span>;
+  return (
+    <span className="odo-stack" aria-hidden>
+      {row === 'upper' ? rows : total}
+      {row === 'upper' ? total : rows}
+    </span>
   );
 }
 
@@ -1765,6 +1931,13 @@ type IprSlotProps = {
   value?: string;
   /** Optional STEP / staging value. Rendered in the purple chip. */
   note?: string;
+  /**
+   * IPR by step: the contact's entries and total, drawn as a stack past
+   * the teeth (the old chips stay off); the accessible name lists them.
+   */
+  stage?: OdontogramIprStage;
+  /** The chart draws IPR by step: the slot spans the row's height. */
+  stagedLayer?: boolean;
   /** Name + unit of the amount ("IPR (mm)"), for the accessible name. */
   unitLabel: string;
   active?: boolean;
@@ -1789,6 +1962,8 @@ const IprSlot = memo(function IprSlot({
   row,
   value,
   note,
+  stage,
+  stagedLayer,
   unitLabel,
   active,
   disabled,
@@ -1807,8 +1982,9 @@ const IprSlot = memo(function IprSlot({
     },
     [onClick, toothNumber, neighbour],
   );
-  const hasValue = !!value && value.trim().length > 0;
-  const hasNote = !!note && note.trim().length > 0;
+  const staged = stage !== undefined && stage.entries.length > 0;
+  const hasValue = staged || (!!value && value.trim().length > 0);
+  const hasNote = !staged && !!note && note.trim().length > 0;
   // Read-only slots (no onClick) should not be focusable as actionable
   // controls and should not appear pressable — they're a data display.
   const readOnly = !onClick;
@@ -1819,7 +1995,9 @@ const IprSlot = memo(function IprSlot({
     typeof neighbour === 'number'
       ? contactTitle(t, neighbour, toothNumber)
       : t('orderForm.files.tooth.toothBadge', { n: toothNumber });
-  const values = [
+  const values = staged
+    ? stage.description
+    : [
     hasValue
       ? t('orderForm.files.tooth.contact.amountValue', {
           unit: unitLabel,
@@ -1847,6 +2025,7 @@ const IprSlot = memo(function IprSlot({
       aria-pressed={readOnly ? undefined : active}
       data-active={active ? 'true' : undefined}
       data-readonly={readOnly ? 'true' : undefined}
+      data-ipr-anchor={toothNumber}
       className={cn(
         'odo-ipr',
         row === 'upper' ? 'odo-ipr-upper' : 'odo-ipr-lower',
@@ -1855,10 +2034,12 @@ const IprSlot = memo(function IprSlot({
         // distinct from an empty placeholder slot.
         (hasValue || hasNote) && 'odo-ipr-on',
         readOnly && 'odo-ipr-readonly',
+        stagedLayer && 'odo-ipr-staged',
       )}
       title={label}
     >
       <span className="odo-ipr-bar" aria-hidden />
+      {staged && <IprStackLabel stage={stage} row={row} />}
       {/* Label rendered whenever the contact carries EITHER an IPR mm
           value OR a STEP. Visual hierarchy + colour mapping (per the
           clinical team's request):
@@ -1867,7 +2048,7 @@ const IprSlot = memo(function IprSlot({
               the chair.
             • Step — PURPLE / violet pill (.odo-ipr-note). Timing
               metadata — when in the aligner protocol the IPR happens. */}
-      {(hasValue || hasNote) && (
+      {!staged && (hasValue || hasNote) && (
         <span className="odo-ipr-label">
           {hasValue && (
             <span className="odo-ipr-value">
@@ -2679,6 +2860,77 @@ const ODONTOGRAM_CSS = /* css */ `
   transform: translateX(-50%);
 }
 
+/* ── IPR by step: a stack per contact, hung off its slot ──────────────────
+   The slot spans the row's height, so the stack (absolute) starts right
+   past the teeth: above the upper arch, below the lower one. The arch
+   reserves the tallest stack's height. Totals sit next to the teeth, in
+   one line per arch; the steps grow outward. */
+.odo-ipr-staged { align-self: stretch; }
+.odo-ipr-staged:hover { transform: none; }
+.odo-stack {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: max-content;
+  padding: 2px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  z-index: 8;
+}
+.odo-ipr-upper .odo-stack { bottom: calc(100% + 4px); }
+.odo-ipr-lower .odo-stack { top: calc(100% + 4px); }
+.odo-ipr:not(:disabled):hover .odo-stack { background: rgba(168, 85, 247, 0.1); }
+.odo-ipr[data-active="true"] .odo-stack,
+.odo-ipr:focus-visible .odo-stack {
+  background: rgba(168, 85, 247, 0.08);
+  box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.5);
+}
+.odo-stack-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.odo-stack-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #7c3aed;                    /* violet-600 — Step */
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+}
+/* A row written before steps: its note in a dashed outline, never a
+   solid step badge. */
+.odo-stack-legacy .odo-stack-step {
+  background: transparent;
+  color: #7c3aed;
+  border: 1px dashed rgba(124, 58, 237, 0.65);
+}
+.odo-stack-total {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: #feca16;                    /* brand amber — IPR mm */
+  color: #191919;
+  box-shadow: 0 1px 4px rgba(254, 202, 22, 0.45);
+  font-size: 11px;
+  font-weight: 800;
+}
 /* Respect reduced motion. */
 @media (prefers-reduced-motion: reduce) {
   .odo-tooth,

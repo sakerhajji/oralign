@@ -394,6 +394,8 @@ export interface ProductionPlanIprView {
   fromTooth: number;
   toTooth: number;
   value: string;
+  /** Aligner step of this amount; null on a row written before steps. */
+  step: number | null;
   note: string | null;
 }
 

@@ -114,18 +114,38 @@ export interface TreatmentPlanIpr {
   toTooth: number;
   /** IPR amount in mm, stored as a string to preserve trailing zeros. */
   value: string;
-  /** Optional clinic-specific stripping auxiliary value. */
+  /**
+   * Aligner step (1-based) at which this amount is done. A contact may
+   * hold several rows, one per step. null = a row written before steps
+   * existed; its free `note` is never turned into a step.
+   */
+  step?: number | null;
+  /** Free text of a row written before steps existed (legacy). */
   note?: string | null;
   createdById?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
+/** LEGACY single-entry write (the contact's step-less row only). */
 export interface UpsertTreatmentPlanIprDto {
   fromTooth: number;
   toTooth: number;
   value: string;
   note?: string | null;
+}
+
+/** One entry of a contact, as sent to `PUT …/iprs/:from/:to`. */
+export interface TreatmentPlanIprEntryInput {
+  /** null only to keep an unchanged legacy (step-less) row. */
+  step: number | null;
+  value: string;
+  note?: string | null;
+}
+
+/** Replaces every entry of one contact at once; [] clears it. */
+export interface ReplaceTreatmentPlanIprContactDto {
+  entries: TreatmentPlanIprEntryInput[];
 }
 
 // ─── Analyses (PDF documents of a plan version) ─────────────────────────────

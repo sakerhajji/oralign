@@ -51,21 +51,32 @@ import {
   useDeleteMovementTableImage,
   useMarkTreatmentPlanReady,
   useRejectTreatmentPlan,
-  useRemoveTreatmentPlanIpr,
+  useReplaceTreatmentPlanIprContact,
   useTreatmentPlanReview,
   useUpdateResultViewUrl,
   useUpdateTreatmentPlanTotals,
   useUploadDentalTreatmentTableImage,
   useUploadMovementTableImage,
-  useUpsertTreatmentPlanIpr,
 } from '@/lib/hooks/use-treatment-plans';
 import { isPlanRequestClosed } from '@/lib/hooks/plan-approval-refusal';
 import { planStatusLabelKey } from '@/lib/orders/plan-status';
+import {
+  formatIprMm,
+  groupIprByContact,
+  iprArchTotals,
+  iprContactPlace,
+  iprStepLimit,
+  type IprContactPlace,
+  type IprEntryInput,
+} from '@/lib/orders/ipr-steps';
 import { orderKeys, useUpdateToothInstructions } from '@/lib/hooks/use-orders';
 import { useAuth } from '@/lib/providers/auth-provider';
 import { dateLocaleOf, PatientLinkPanel } from './treatment-plan-patient-link';
 import { TreatmentConversation } from './treatment-conversation';
 import { TreatmentPlanDocumentsSection } from './treatment-plan-documents';
+import { IprStepsEditor } from './ipr-steps-editor';
+import { IprStepsSummary } from './ipr-steps-summary';
+import type { OdontogramIprStage } from './odontogram-selector';
 import {
   ArchTreatment,
   OrderFile,
@@ -119,28 +130,6 @@ import {
   withViewerHash,
 } from '@/lib/viewer/smart-shell';
 
-const parseDentalNumber = (raw?: string | null): number | null => {
-  if (!raw) return null;
-  const normalized = raw.trim().replace(',', '.');
-  if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
-  const value = Number(normalized);
-  return Number.isFinite(value) ? value : null;
-};
-
-const isLikelyLegacySwappedIpr = (
-  value?: string | null,
-  note?: string | null,
-): boolean => {
-  const valueNumber = parseDentalNumber(value);
-  const noteNumber = parseDentalNumber(note);
-  return (
-    valueNumber !== null &&
-    noteNumber !== null &&
-    valueNumber > 2 &&
-    noteNumber >= 0 &&
-    noteNumber <= 2
-  );
-};
 
 interface Props {
   treatmentPlanId: string;
@@ -1100,15 +1089,13 @@ function MovementTableSection({
   canEdit: boolean;
   treatmentPlanId: string;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const upload = useUploadMovementTableImage();
   const remove = useDeleteMovementTableImage();
   const updateInstructions = useUpdateToothInstructions();
-  // IPR / STEP lives in its own table now. Each contact upsert
-  // is one round-trip — no race with the tooth-instructions endpoint,
-  // no P2002 collisions.
-  const upsertIpr = useUpsertTreatmentPlanIpr(treatmentPlanId);
-  const removeIpr = useRemoveTreatmentPlanIpr(treatmentPlanId);
+  // IPR by aligner step lives in its own table: a contact's entries are
+  // replaced in one request — no race with the tooth-instructions endpoint.
+  const replaceIprContact = useReplaceTreatmentPlanIprContact(treatmentPlanId);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fullView, setFullView] = useState(false);
 
@@ -1142,16 +1129,12 @@ function MovementTableSection({
   //       only shows the pink swatch, so the planner can't write any
   //       other type from here.
   //
-  //     • iprMap / iprNotes — per-CONTACT IPR mm value + optional
-  //       STEP value, keyed by the right-anchor tooth number to
-  //       match the OdontogramSelector's render contract. Sourced
-  //       from the dedicated TreatmentPlanIpr table via the new
-  //       `review.iprEntries` field, written via upsertIpr / removeIpr.
-  //       The old `ipr_value` rows on tooth instructions have been
-  //       migrated out and the endpoint now rejects them — the team
-  //       gets a clear error if any client still tries to write that
-  //       legacy shape.
-  const { orderColors, colorInstructions, iprMap, iprNotes } = useMemo(() => {
+  //     • IPR by step — per-CONTACT entries (one amount per aligner
+  //       step), keyed by the right-anchor tooth number to match the
+  //       OdontogramSelector's render contract. Sourced from the
+  //       dedicated TreatmentPlanIpr table (`review.iprEntries`),
+  //       written a contact at a time via replaceIprContact (below).
+  const { orderColors, colorInstructions } = useMemo(() => {
     const doctorColors: ToothInstruction[] = [];
     const plannerColors: ToothInstruction[] = [];
     for (const { toothNumber, entries } of review.odontogram ?? []) {
@@ -1166,32 +1149,98 @@ function MovementTableSection({
         // catch up on the migration's DELETE if any slipped through.
       }
     }
-    const ipr = new Map<number, string>();
-    const notes = new Map<number, string>();
-    for (const row of review.iprEntries ?? []) {
-      // Key by toTooth (right anchor) — matches what
-      // OdontogramSelector expects in `iprValues` / `iprNotes`.
-      if (isLikelyLegacySwappedIpr(row.value, row.note)) {
-        ipr.set(row.toTooth, row.note as string);
-        notes.set(row.toTooth, row.value);
-        continue;
-      }
-      if (row.value) ipr.set(row.toTooth, row.value);
-      if (row.note) notes.set(row.toTooth, row.note);
-    }
     return {
       orderColors: doctorColors,
       colorInstructions: plannerColors,
-      iprMap: ipr,
-      iprNotes: notes,
     };
-  }, [review.odontogram, review.iprEntries]);
+  }, [review.odontogram]);
+
+  // ── IPR by aligner step ─────────────────────────────────────────────
+  // Contacts with their entries (steps ascending) and totals, the chart's
+  // stacks built from them, and the arch totals of the chart's footer.
+  const iprLang = lang === 'fr' ? 'fr' : 'en';
+  const iprRows = review.iprEntries;
+  const iprGroups = useMemo(() => groupIprByContact(iprRows ?? []), [iprRows]);
+  const iprStages = useMemo(() => {
+    const stages = new Map<number, OdontogramIprStage>();
+    for (const group of iprGroups.values()) {
+      const total = formatIprMm(group.totalHundredths, iprLang);
+      const entries = group.entries.map((entry) => ({
+        key: entry.row.id,
+        step: entry.step,
+        mm:
+          entry.hundredths !== null
+            ? formatIprMm(entry.hundredths, iprLang)
+            : entry.mm,
+        note: entry.note,
+      }));
+      stages.set(group.anchor, {
+        entries,
+        total,
+        description: [
+          ...entries.map((entry) =>
+            entry.step !== null
+              ? t('treatmentReview.iprSteps.a11yEntry', {
+                  step: entry.step,
+                  mm: entry.mm,
+                })
+              : t('treatmentReview.iprSteps.a11yLegacy', { mm: entry.mm }),
+          ),
+          t('treatmentReview.iprSteps.a11yTotal', { mm: total }),
+        ].join(', '),
+      });
+    }
+    return stages;
+  }, [iprGroups, iprLang, t]);
+  const iprTotals = useMemo(() => iprArchTotals(iprRows ?? []), [iprRows]);
+
+  // The contact editor: which contact, and the slot it opened from.
+  const [iprEditor, setIprEditor] = useState<{
+    place: IprContactPlace;
+    anchorEl: HTMLElement | null;
+  } | null>(null);
+  // Last step saved: offered first on the next contact (a step's IPR
+  // usually spans several contacts).
+  const [lastIprStep, setLastIprStep] = useState<number | null>(null);
+  const openIprFromChart = useCallback(
+    (
+      contact: { fromTooth: number; toTooth: number },
+      slot: HTMLButtonElement,
+    ) => {
+      const place = iprContactPlace(contact.fromTooth, contact.toTooth);
+      if (place) setIprEditor({ place, anchorEl: slot });
+    },
+    [],
+  );
+  // From the « IPR by step » list: anchor on the contact's slot when the
+  // chart draws one (the popover of wide screens), scrolled into view.
+  const openIprFromList = useCallback((place: IprContactPlace) => {
+    const slot = document.querySelector<HTMLElement>(
+      `button[data-ipr-anchor="${place.anchor}"]`,
+    );
+    slot?.scrollIntoView({ block: 'center', inline: 'center' });
+    setIprEditor({ place, anchorEl: slot });
+  }, []);
+  const closeIprEditor = useCallback(() => setIprEditor(null), []);
+  const { mutateAsync: replaceIprContactAsync } = replaceIprContact;
+  const commitIprContact = useCallback(
+    (entries: IprEntryInput[]) => {
+      if (!iprEditor) return Promise.resolve();
+      return replaceIprContactAsync({
+        fromTooth: iprEditor.place.left,
+        toTooth: iprEditor.place.right,
+        entries,
+      });
+    },
+    [iprEditor, replaceIprContactAsync],
+  );
 
   // Default the toggle based on what data the plan already has — if an image
   // was uploaded, show the image tab; otherwise show per-tooth.
   const [iprMode, setIprMode] = useState<IprMode>(() =>
     review.movementTableImagePath ? 'image' : 'per-tooth',
   );
+  const iprEditable = iprMode === 'per-tooth' && canEdit;
 
   /**
    * Persist the colour layer of the treatment odontogram (No Attachments
@@ -1210,8 +1259,6 @@ function MovementTableSection({
   // callbacks (and the memoized odontogram they feed) would churn on
   // each render.
   const { mutate: mutateInstructions } = updateInstructions;
-  const { mutate: mutateUpsertIpr } = upsertIpr;
-  const { mutate: mutateRemoveIpr } = removeIpr;
 
   const persistInstructions = useCallback(
     (colors: ToothInstruction[]) => {
@@ -1238,51 +1285,6 @@ function MovementTableSection({
     [review.orderId, mutateInstructions],
   );
 
-  /**
-   * IPR / STEP commit — runs via the dedicated upsertIpr mutation
-   * (a single PUT under /treatment-plans/:id/iprs). The backend uses
-   * `prisma.treatmentPlanIpr.upsert` keyed on (planId, fromTooth,
-   * toTooth) so re-saving the same contact updates the row in place.
-   * No P2002 collisions are possible because there's no replace-all
-   * transaction to race; the conflict resolution is atomic inside
-   * Postgres.
-   *
-   * Clearing both `value` and `note` is interpreted as a DELETE so
-   * the contact disappears from the arch — no zombie zero-value rows.
-   */
-  const handleIprChange = useCallback(
-    (
-      fromTooth: number,
-      toTooth: number,
-      payload: { value: string | null; note: string | null },
-    ) => {
-      const trimmedValue = payload.value?.trim() ?? '';
-      const trimmedNote = payload.note?.trim() ?? '';
-      if (!trimmedValue && !trimmedNote) {
-        mutateRemoveIpr({ fromTooth, toTooth });
-        return;
-      }
-      if (!trimmedValue) {
-        // STEP without an IPR mm — the backend requires a
-        // value, so use '0' as a sentinel meaning "no reduction, just
-        // a staged contact marker". The UI renders the STEP pill regardless.
-        mutateUpsertIpr({
-          fromTooth,
-          toTooth,
-          value: '0',
-          note: trimmedNote.length > 0 ? trimmedNote : null,
-        });
-        return;
-      }
-      mutateUpsertIpr({
-        fromTooth,
-        toTooth,
-        value: trimmedValue,
-        note: trimmedNote.length > 0 ? trimmedNote : null,
-      });
-    },
-    [mutateUpsertIpr, mutateRemoveIpr],
-  );
 
   return (
     <Card>
@@ -1314,26 +1316,42 @@ function MovementTableSection({
           //    the pink fill and keeps the doctor colour as a small
           //    reference marker.
           readonlyValue={orderColors}
-          disabled={
-            !canEdit ||
-            updateInstructions.isPending ||
-            upsertIpr.isPending ||
-            removeIpr.isPending
-          }
+          // An IPR save does not lock the chart: its editor shows its own
+          // progress and keeps the focus.
+          disabled={!canEdit || updateInstructions.isPending}
           // Non-blocking "Enregistrement…" chip next to the heading while
           // a tooth/IPR persist is in flight (the disabled flip above
           // already prevents double submits — this makes it VISIBLE).
-          saving={
-            updateInstructions.isPending ||
-            upsertIpr.isPending ||
-            removeIpr.isPending
-          }
-          iprValues={iprMap}
-          iprNotes={iprNotes}
-          // Combined IPR commit — receives `{ value, note }` in one
-          // call. STEP input is shown because iprNotes is wired.
-          onIprChange={
-            iprMode === 'per-tooth' && canEdit ? handleIprChange : undefined
+          saving={updateInstructions.isPending || replaceIprContact.isPending}
+          // IPR by aligner step: a stack per contact (steps + total).
+          // Planners open the contact editor from a slot.
+          iprStages={iprStages}
+          onIprStageOpen={iprEditable ? openIprFromChart : undefined}
+          activeIprAnchor={iprEditor?.place.anchor ?? null}
+          chartFooter={
+            iprStages.size > 0 ? (
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <span className="font-semibold text-foreground">
+                  {t('treatmentReview.iprSteps.chartTotals')}
+                </span>
+                <span className="tabular-nums">
+                  {t('treatmentReview.iprSteps.upperShort')}{' '}
+                  <span className="font-semibold text-foreground">
+                    {t('treatmentReview.iprSteps.mm', {
+                      mm: formatIprMm(iprTotals.upper, iprLang),
+                    })}
+                  </span>
+                </span>
+                <span className="tabular-nums">
+                  {t('treatmentReview.iprSteps.lowerShort')}{' '}
+                  <span className="font-semibold text-foreground">
+                    {t('treatmentReview.iprSteps.mm', {
+                      mm: formatIprMm(iprTotals.lower, iprLang),
+                    })}
+                  </span>
+                </span>
+              </p>
+            ) : undefined
           }
           title={t('treatmentReview.odontogram.selectorTitle')}
           subtitle={t('treatmentReview.odontogram.selectorSubtitle')}
@@ -1341,7 +1359,7 @@ function MovementTableSection({
 
         {/* Editor instructions — only relevant when the planner is in
             per-tooth mode and can actually click slots. */}
-        {iprMode === 'per-tooth' && canEdit && (
+        {iprEditable && (
           <div className="grid gap-3 rounded-xl border bg-purple-50/40 p-3 text-xs text-purple-900 sm:grid-cols-[auto_1fr]">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-purple-100 text-purple-700">
               <Stethoscope className="h-4 w-4" />
@@ -1355,6 +1373,31 @@ function MovementTableSection({
               </p>
             </div>
           </div>
+        )}
+
+        {/* « IPR by step »: the plan read step by step — what the clinic
+            follows at each aligner change. Every role reads it; planners
+            open a contact from it (the comfortable path on a phone). */}
+        {(iprEditable || iprGroups.size > 0) && (
+          <IprStepsSummary
+            rows={iprRows ?? []}
+            onOpenContact={iprEditable ? openIprFromList : undefined}
+          />
+        )}
+
+        {iprEditable && (
+          <IprStepsEditor
+            contact={iprEditor?.place ?? null}
+            anchorEl={iprEditor?.anchorEl ?? null}
+            group={
+              iprEditor ? iprGroups.get(iprEditor.place.anchor) : undefined
+            }
+            stepLimit={iprStepLimit(review, iprEditor?.place.arch ?? 'upper')}
+            suggestedStep={lastIprStep}
+            onCommit={commitIprContact}
+            onStepUsed={setLastIprStep}
+            onClose={closeIprEditor}
+          />
         )}
 
         {/* ── 2b · IPR reference image (planner uploads CAD export) ──

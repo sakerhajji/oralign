@@ -40,6 +40,16 @@ import {
   UPPER_RIGHT,
 } from './wizard/tooth-contacts';
 import { useT } from '@/lib/i18n/lang-context';
+import {
+  IPR_CHART_COMPACT_MAX_PX,
+  IPR_CHART_WIDE_MIN_PX,
+  iprChartArch,
+  iprHasLongBadge,
+  iprLaneDepth,
+  iprStackPlan,
+  iprStepBadge,
+  type IprLaneDepth,
+} from '@/lib/orders/ipr-chart-layout';
 
 // ── Layout (FDI numbering, render order: see tooth-contacts) ────────────────
 const MIRRORED = new Set<number>([...UPPER_LEFT, ...LOWER_RIGHT]);
@@ -752,19 +762,30 @@ export const OdontogramSelector = memo(function OdontogramSelector({
     [],
   );
 
-  // Legend counters: contacts with an amount, and with a step.
+  // Legend counters: contacts with an amount, and with a step (IPR by
+  // step: the distinct aligner steps of the plan).
   const contactCounts = useMemo(() => {
     if (!iprStages) {
       return { values: iprValues?.size ?? 0, steps: iprNotes?.size ?? 0 };
     }
     let values = 0;
-    let steps = 0;
+    const steps = new Set<number>();
     iprStages.forEach((stage) => {
       if (stage.entries.length > 0) values += 1;
-      if (stage.entries.some((entry) => entry.step !== null)) steps += 1;
+      for (const entry of stage.entries) {
+        if (entry.step !== null) steps.add(entry.step);
+      }
     });
-    return { values, steps };
+    return { values, steps: steps.size };
   }, [iprStages, iprValues, iprNotes]);
+
+  // IPR by step: a step badge of three characters (step 100+, an old
+  // row's note) no longer fits a « step · mm » line between neighbouring
+  // contacts, so the whole chart draws its entries as tickets (see CSS).
+  const iprLongBadges = useMemo(
+    () => !!iprStages && iprHasLongBadge(iprStages.values()),
+    [iprStages],
+  );
 
   const commitIpr = useCallback(
     (
@@ -938,6 +959,7 @@ export const OdontogramSelector = memo(function OdontogramSelector({
           showReadonly={plannerLegend}
           contactLabel={contactLegendLabel}
           contactStep={plannerLegend || !!iprNotes || staged}
+          staged={staged}
           valueCount={contactCounts.values}
           stepCount={contactCounts.steps}
         />
@@ -984,7 +1006,13 @@ export const OdontogramSelector = memo(function OdontogramSelector({
           ref={chartHostRef}
           aria-busy={!toothSpriteReady || undefined}
           className={cn(
-            'odo-scroll overflow-x-auto px-2 pt-8 pb-6 sm:px-5',
+            'odo-scroll overflow-x-auto sm:px-5',
+            // IPR by step: the chart's width (a container query, see the
+            // CSS) picks one row per arch or the split arches, so it never
+            // scrolls sideways; phones get the slimmer side padding.
+            // The bottom padding also holds the last lane's tap areas
+            // (see .odo-stack::before), so the host never scrolls down.
+            staged ? 'odo-cq px-1 pt-4 pb-6 sm:pt-8' : 'px-2 pt-8 pb-6',
             !toothSpriteReady && 'odo-chart-loading',
             contactsOnly && 'odo-contacts-only',
           )}
@@ -996,9 +1024,9 @@ export const OdontogramSelector = memo(function OdontogramSelector({
           <div
             className={cn(
               'mx-auto max-w-[1180px]',
-              // The step stacks need room between neighbouring contacts.
-              staged ? 'min-w-[800px]' : 'min-w-[560px] sm:min-w-[640px]',
+              staged ? 'odo-staged' : 'min-w-[560px] sm:min-w-[640px]',
             )}
+            data-ipr-long={staged && iprLongBadges ? '' : undefined}
             style={chartWidth !== undefined ? { width: chartWidth } : undefined}
           >
             {showUpper && (
@@ -1026,11 +1054,18 @@ export const OdontogramSelector = memo(function OdontogramSelector({
                 onIprClick={
                   iprEditable ? (staged ? openIprStage : openIprPopup) : undefined
                 }
+                iprPlanner={staged && !!onIprStageOpen}
               />
             )}
             {showUpper && showLower && (
               <div className="relative my-2 h-px bg-foreground/15">
-                <span className="absolute left-1/2 top-1/2 h-8 w-px -translate-x-1/2 -translate-y-1/2 bg-foreground/30" />
+                <span
+                  className={cn(
+                    'absolute left-1/2 top-1/2 h-8 w-px -translate-x-1/2 -translate-y-1/2 bg-foreground/30',
+                    // The split chart draws its midline beside each strip.
+                    staged && 'odo-occlusal-tick',
+                  )}
+                />
               </div>
             )}
             {showLower && (
@@ -1058,6 +1093,7 @@ export const OdontogramSelector = memo(function OdontogramSelector({
                 onIprClick={
                   iprEditable ? (staged ? openIprStage : openIprPopup) : undefined
                 }
+                iprPlanner={staged && !!onIprStageOpen}
               />
             )}
           </div>
@@ -1158,6 +1194,7 @@ const ColorLegend = memo(function ColorLegend({
   showReadonly,
   contactLabel,
   contactStep,
+  staged,
   valueCount,
   stepCount,
 }: {
@@ -1183,9 +1220,17 @@ const ColorLegend = memo(function ColorLegend({
   contactLabel?: string;
   /** Also list the STEP row under the contact amount. */
   contactStep: boolean;
+  /**
+   * IPR by step: the contact rows read « aligner step and amount » (the
+   * violet badge and its mm) and « contact total » (the yellow chip).
+   */
+  staged?: boolean;
   /** Contacts carrying an amount — the contact row's counter. */
   valueCount: number;
-  /** Contacts carrying a step — the STEP row's counter. */
+  /**
+   * The STEP row's counter: contacts carrying a step, or (staged) the
+   * plan's distinct aligner steps.
+   */
   stepCount: number;
 }) {
   const { t } = useT();
@@ -1256,7 +1301,34 @@ const ColorLegend = memo(function ColorLegend({
       ) : null}
 
       {/* ─── Between-teeth markers: contact amount (+ step) ────────── */}
-      {contactLabel !== undefined ? (
+      {staged ? (
+        <section>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {t('treatmentReview.iprChart.legendHeading')}
+          </h3>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <LegendRow
+              hex={CONTACT_STEP_HEX}
+              label={t('treatmentReview.iprChart.legendStep')}
+              subtitle={
+                stepCount === 0
+                  ? t('treatmentReview.iprChart.stepsNone')
+                  : t(
+                      stepCount === 1
+                        ? 'treatmentReview.iprChart.stepsOne'
+                        : 'treatmentReview.iprChart.stepsMany',
+                      { count: stepCount },
+                    )
+              }
+            />
+            <LegendRow
+              hex={CONTACT_VALUE_HEX}
+              label={t('treatmentReview.iprChart.legendTotal')}
+              subtitle={contactsSubtitle(valueCount)}
+            />
+          </div>
+        </section>
+      ) : contactLabel !== undefined ? (
         <section>
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {contactStep
@@ -1360,6 +1432,7 @@ function Arch({
   onToothClick,
   onToothIntent,
   onIprClick,
+  iprPlanner,
 }: {
   row: 'upper' | 'lower';
   left: readonly number[];
@@ -1406,6 +1479,12 @@ function Arch({
     toTooth: number,
     event: ReactMouseEvent<HTMLButtonElement>,
   ) => void;
+  /**
+   * IPR by step, the caller edits contacts (`onIprClick` aside, which is
+   * withheld while the chart is briefly disabled): empty contacts keep
+   * their slot and marker, so nothing shifts during a save.
+   */
+  iprPlanner?: boolean;
 }) {
   // Render rules for the IPR layer:
   //   • If `iprValues` is provided (even when read-only), show the
@@ -1415,7 +1494,7 @@ function Arch({
   //     handler is attached (admin/designer in per-tooth mode). Doctors
   //     don't need the "click here to add" hints cluttering the arch.
   const showFilledSlots = !!iprValues || !!stages;
-  const showEmptyPlaceholders = !!onIprClick;
+  const showEmptyPlaceholders = !!onIprClick || !!iprPlanner;
   const midline = MIDLINE_ANCHOR[row];
   const midlineValue = iprValues?.get(midline);
   const midlineNote = iprNotes?.get(midline);
@@ -1443,6 +1522,7 @@ function Arch({
       className={cn(
         'flex justify-between gap-0.5',
         row === 'upper' ? 'items-end' : 'items-start',
+        stages && 'odo-half-row',
       )}
     >
       {teeth.map((n, idx) => {
@@ -1483,6 +1563,7 @@ function Arch({
                 note={slotNote}
                 stage={stages?.get(next)}
                 stagedLayer={!!stages}
+                marker={iprPlanner}
                 unitLabel={contactUnit}
                 active={activeIpr === next}
                 disabled={disabled || !onIprClick}
@@ -1495,19 +1576,47 @@ function Arch({
     </div>
   );
 
+  if (stages) {
+    return (
+      <StagedArch
+        row={row}
+        stages={stages}
+        markers={!!iprPlanner}
+        rightHalf={renderHalf(left)}
+        leftHalf={renderHalf(right)}
+        midlineSlot={
+          midlineShouldRender ? (
+            <IprSlot
+              toothNumber={midline}
+              neighbour={midlineLeftNeighbour}
+              row={row}
+              stage={stages.get(midline)}
+              stagedLayer
+              marker={iprPlanner}
+              caption={iprChartArch(row).midline.label}
+              unitLabel={contactUnit}
+              active={activeIpr === midline}
+              disabled={disabled || !onIprClick}
+              onClick={onIprClick}
+            />
+          ) : null
+        }
+      />
+    );
+  }
+
   // Render the two halves side-by-side with the midline IPR slot
   // sandwiched between them when applicable. This is what enables IPR
   // between teeth 11–21 (upper) and 41–31 (lower) — previously the
   // CSS grid hard-split the arch into two columns with no element
   // between, so the midline contact was the only one without a slot.
-  const archRow = (
+  return (
     <div className="flex items-stretch gap-x-1 sm:gap-x-2">
       <div className="flex-1">{renderHalf(left)}</div>
       <div
         className={cn(
           'flex shrink-0 items-center',
           row === 'upper' ? 'items-end pb-1' : 'items-start pt-1',
-          stages && 'items-stretch',
         )}
       >
         {midlineShouldRender ? (
@@ -1517,8 +1626,6 @@ function Arch({
             row={row}
             value={midlineValue}
             note={midlineNote}
-            stage={stages?.get(midline)}
-            stagedLayer={!!stages}
             unitLabel={contactUnit}
             active={activeIpr === midline}
             disabled={disabled || !onIprClick}
@@ -1533,60 +1640,214 @@ function Arch({
       <div className="flex-1">{renderHalf(right)}</div>
     </div>
   );
-  if (!stages) return archRow;
+}
 
-  // IPR by step: each stack hangs off its own slot (above the upper arch,
-  // below the lower one), so it stays over its contact at any width. The
-  // arch reserves room for its tallest stack.
-  let deepest = 0;
-  for (const tooth of [...left, ...right]) {
-    deepest = Math.max(deepest, stages.get(tooth)?.entries.length ?? 0);
-  }
-  const reserve = deepest > 0 ? STACK_BASE_PX + deepest * STACK_ROW_PX : 0;
+/**
+ * One arch of the IPR-by-step chart (see lib/orders/ipr-chart-layout).
+ * The same elements, laid out by the chart's container query:
+ *   - wide: one row (right half, midline contact, left half), as before;
+ *   - fit: each half as its own strip — quadrant label, lane, teeth — the
+ *     patient's right first, then the left one with the midline contact at
+ *     its inner edge (labelled « 11|21 »), so no contact leaves the screen.
+ * Each stack hangs off its slot (above the upper arch, below the lower
+ * one); each lane reserves its tallest stack. The depths are counted here
+ * and turned into a height by the CSS (--odo-l*), since the line height
+ * depends on the chip format the container picks.
+ */
+function StagedArch({
+  row,
+  stages,
+  markers,
+  rightHalf,
+  leftHalf,
+  midlineSlot,
+}: {
+  row: 'upper' | 'lower';
+  stages: ReadonlyMap<number, OdontogramIprStage>;
+  /** Planner: the split chart marks every empty contact in its lane. */
+  markers: boolean;
+  /** The patient's right half (18 → 11, 48 → 41), drawn first. */
+  rightHalf: ReactNode;
+  /** The patient's left half (21 → 28, 31 → 38). */
+  leftHalf: ReactNode;
+  /** The midline contact's slot; null when it is not drawn (read-only, empty). */
+  midlineSlot: ReactNode;
+}) {
+  const { t } = useT();
+  const labelId = useId();
+  const plan = iprChartArch(row);
+  const count = (anchor: number) => stages.get(anchor)?.entries.length ?? 0;
+  const contacts = (anchors: readonly number[]) =>
+    anchors.map((anchor) => ({ entries: count(anchor) }));
+  const midline = { entries: count(plan.midline.anchor), caption: true };
+  // Wide: one lane per arch, every entry drawn (no « +n »), no
+  // empty-contact markers, no caption.
+  const wide = iprLaneDepth(
+    [
+      ...contacts(plan.right.anchors),
+      { entries: midline.entries },
+      ...contacts(plan.left.anchors),
+    ],
+    { visible: Number.POSITIVE_INFINITY },
+  );
+  const rightDepth = iprLaneDepth(contacts(plan.right.anchors), { markers });
+  const leftDepth = iprLaneDepth([midline, ...contacts(plan.left.anchors)], {
+    markers,
+  });
+  const quadrantLabel = (quadrant: number) =>
+    t(`treatmentReview.iprChart.stripQ${quadrant}`);
+
   return (
     <div
-      style={row === 'upper' ? { paddingTop: reserve } : { paddingBottom: reserve }}
+      className={cn(
+        'odo-sarch odo-lane flex items-stretch gap-x-1 sm:gap-x-2',
+        row === 'upper' ? 'odo-sarch-upper' : 'odo-sarch-lower',
+      )}
+      style={laneStyle(wide)}
     >
-      {archRow}
+      <p id={`${labelId}-1`} className="odo-strip-label odo-strip-label-1">
+        {quadrantLabel(plan.right.quadrant)}
+      </p>
+      {/* Each half is a group named by its quadrant (the label is only
+          drawn on the split chart; the name stays on the wide one). */}
+      <div
+        role="group"
+        aria-labelledby={`${labelId}-1`}
+        className="odo-strip odo-strip-1 odo-lane flex-1"
+        style={laneStyle(rightDepth)}
+      >
+        {rightHalf}
+      </div>
+      <span
+        className="odo-strip-gutter odo-lane"
+        style={laneStyle(rightDepth)}
+        aria-hidden
+      >
+        <span className="odo-midline-line" />
+      </span>
+      <p id={`${labelId}-2`} className="odo-strip-label odo-strip-label-2">
+        {quadrantLabel(plan.left.quadrant)}
+      </p>
+      <div
+        className={cn(
+          'odo-midline-col odo-lane flex shrink-0',
+          row === 'upper' ? 'pb-1' : 'pt-1',
+        )}
+        style={laneStyle(leftDepth)}
+      >
+        {midlineSlot ?? (
+          // Keeps the halves apart in the wide row; the split chart draws
+          // the midline through it.
+          <span className="odo-midline-spacer block w-2" aria-hidden />
+        )}
+      </div>
+      <div
+        role="group"
+        aria-labelledby={`${labelId}-2`}
+        className="odo-strip odo-strip-2 odo-lane flex-1"
+        style={laneStyle(leftDepth)}
+      >
+        {leftHalf}
+      </div>
     </div>
   );
 }
 
-/** Height of a step stack: total chip, padding and gap, then per step row. */
-const STACK_BASE_PX = 28;
-const STACK_ROW_PX = 16;
+/** A lane's depth as the CSS variables its reserve is computed from. */
+function laneStyle(depth: IprLaneDepth): CSSProperties {
+  return {
+    '--odo-lt': depth.total ? 1 : 0,
+    '--odo-le': depth.rows,
+    '--odo-lm': depth.more ? 1 : 0,
+    '--odo-lc': depth.caption ? 1 : 0,
+  } as CSSProperties;
+}
 
 /**
  * One contact's entries on the staged layer, drawn inside its slot button
- * (the keyboard and screen-reader target, which names them all): a row
+ * (the keyboard and screen-reader target, which names them all): a line
  * per step (violet step number + amount, steps ascending) and the amber
- * total chip on the side of the teeth.
+ * total chip on the side of the teeth. The wide chart shows every line;
+ * the split chart hides the lines past the third (odo-stack-row-extra)
+ * and shows the « +n » chip instead. Phones, and charts with a long step
+ * badge, draw each line as a two-line ticket (see the CSS). `caption`
+ * names the midline contact in the split chart.
  */
 function IprStackLabel({
   stage,
   row,
+  caption,
 }: {
   stage: OdontogramIprStage;
   row: 'upper' | 'lower';
+  caption?: string;
 }) {
-  const rows = stage.entries.map((entry) => (
+  const { shown, hidden, more } = iprStackPlan(stage.entries);
+  const line = (entry: OdontogramIprStage['entries'][number], extra: boolean) => (
     <span
       key={entry.key}
-      className={cn('odo-stack-row', entry.step === null && 'odo-stack-legacy')}
+      className={cn(
+        'odo-stack-row',
+        entry.step === null && 'odo-stack-legacy',
+        extra && 'odo-stack-row-extra',
+      )}
     >
-      <span className="odo-stack-step">
-        {entry.step ?? (entry.note ? entry.note.slice(0, 3) : '–')}
-      </span>
+      <span className="odo-stack-step">{iprStepBadge(entry)}</span>
       <span className="odo-stack-mm">{entry.mm}</span>
     </span>
-  ));
-  // No unit in the chip: neighbouring contacts sit ~50 px apart; the
+  );
+  const rows = [
+    ...shown.map((entry) => line(entry, false)),
+    ...hidden.map((entry) => line(entry, true)),
+  ];
+  const extra =
+    more > 0 ? <span className="odo-stack-more">+{more}</span> : null;
+  // No unit in the chip: neighbouring contacts sit ~30 to 50 px apart; the
   // legend, the totals footer and the slot's accessible name say "mm".
   const total = <span className="odo-stack-total">{stage.total}</span>;
+  const name = caption ? (
+    <span className="odo-stack-caption">{caption}</span>
+  ) : null;
   return (
     <span className="odo-stack" aria-hidden>
-      {row === 'upper' ? rows : total}
-      {row === 'upper' ? total : rows}
+      {row === 'upper' ? (
+        <>
+          {name}
+          {rows}
+          {extra}
+          {total}
+        </>
+      ) : (
+        <>
+          {total}
+          {rows}
+          {extra}
+          {name}
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
+ * A planner's empty contact on the split chart: a faint « + » where its
+ * total chip would be, so the lane offers a tap target per contact.
+ */
+function IprStackMarker({
+  row,
+  caption,
+}: {
+  row: 'upper' | 'lower';
+  caption?: string;
+}) {
+  const name = caption ? (
+    <span className="odo-stack-caption">{caption}</span>
+  ) : null;
+  return (
+    <span className="odo-stack odo-stack-marker" aria-hidden>
+      {row === 'upper' && name}
+      <span className="odo-stack-add">+</span>
+      {row === 'lower' && name}
     </span>
   );
 }
@@ -1938,6 +2199,17 @@ type IprSlotProps = {
   stage?: OdontogramIprStage;
   /** The chart draws IPR by step: the slot spans the row's height. */
   stagedLayer?: boolean;
+  /**
+   * IPR by step, planner: an empty contact shows its marker (a tap target
+   * in the split chart's lane), even while the chart is briefly disabled;
+   * the slot then stays a disabled control, never a read-only display.
+   */
+  marker?: boolean;
+  /**
+   * Name drawn over the stack on the split chart ("11|21"): the midline
+   * contact, which sits away from one of its teeth there.
+   */
+  caption?: string;
   /** Name + unit of the amount ("IPR (mm)"), for the accessible name. */
   unitLabel: string;
   active?: boolean;
@@ -1964,6 +2236,8 @@ const IprSlot = memo(function IprSlot({
   note,
   stage,
   stagedLayer,
+  marker,
+  caption,
   unitLabel,
   active,
   disabled,
@@ -1987,7 +2261,10 @@ const IprSlot = memo(function IprSlot({
   const hasNote = !staged && !!note && note.trim().length > 0;
   // Read-only slots (no onClick) should not be focusable as actionable
   // controls and should not appear pressable — they're a data display.
-  const readOnly = !onClick;
+  // A planner's slot (`marker`) loses its onClick only while the chart is
+  // briefly disabled (an attachment save): it stays a disabled control,
+  // so its look does not flip to the read-only style and back.
+  const readOnly = !onClick && !marker;
 
   // "Contact 11–21" — falls back to "Tooth N" if we don't know the
   // neighbour (defensive — Arch always supplies it).
@@ -2039,7 +2316,12 @@ const IprSlot = memo(function IprSlot({
       title={label}
     >
       <span className="odo-ipr-bar" aria-hidden />
-      {staged && <IprStackLabel stage={stage} row={row} />}
+      {staged && <IprStackLabel stage={stage} row={row} caption={caption} />}
+      {/* IPR by step, planner: an empty contact's tap target in the lane
+          (drawn on the split chart only, see the CSS). */}
+      {stagedLayer && !staged && marker && (
+        <IprStackMarker row={row} caption={caption} />
+      )}
       {/* Label rendered whenever the contact carries EITHER an IPR mm
           value OR a STEP. Visual hierarchy + colour mapping (per the
           clinical team's request):
@@ -2453,6 +2735,50 @@ function IprPopover({
 // `translate3d`, a transform-only hover transition) form the perf contract
 // of this component — easy to lose if they migrate to a global stylesheet.
 
+/**
+ * The « ticket » chip format of the IPR-by-step stacks, scoped under
+ * `root`: each entry as its step over its mm (about 25 px wide), the
+ * « +n » chip slimmed to match, and the lane prices of that format (see
+ * the IPR-by-step part of ODONTOGRAM_CSS).
+ */
+function iprTicketCss(root: string): string {
+  return /* css */ `
+  ${root} {
+    --odo-gap: 3px;
+    --odo-pad: 1px;
+    --odo-base: 25px; /* 4 px off the slot + 2 × 1 padding + 19 total chip */
+    --odo-row: 33px;  /* 30 ticket + gap */
+    --odo-more: 18px; /* 15 « +n » chip + gap */
+    --odo-cap: 16px;  /* 13 caption + gap */
+  }
+  ${root} .odo-stack-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    height: 30px;
+    border-radius: 5px;
+    overflow: hidden;
+    background: rgba(124, 58, 237, 0.1);
+    box-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.3);
+  }
+  ${root} .odo-stack-step {
+    height: 15px;
+    min-width: 0;
+    padding: 0 2px;
+    border-radius: 0;
+  }
+  ${root} .odo-stack-legacy .odo-stack-step { border-width: 0 0 1px; }
+  ${root} .odo-stack-mm {
+    height: 15px;
+    padding: 0 2px;
+    line-height: 15px;
+    text-align: center;
+  }
+  ${root} .odo-stack-total { padding: 0 2px; }
+  ${root} .odo-stack-more { padding: 0 3px; }
+`;
+}
+
 const ODONTOGRAM_CSS = /* css */ `
 .odo-tooth {
   display: flex;
@@ -2862,9 +3188,38 @@ const ODONTOGRAM_CSS = /* css */ `
 
 /* ── IPR by step: a stack per contact, hung off its slot ──────────────────
    The slot spans the row's height, so the stack (absolute) starts right
-   past the teeth: above the upper arch, below the lower one. The arch
-   reserves the tallest stack's height. Totals sit next to the teeth, in
-   one line per arch; the steps grow outward. */
+   past the teeth: above the upper arch, below the lower one. Totals sit
+   next to the teeth, in one line per lane; the steps grow outward (all of
+   them on a wide chart; the first three, then « +n », on a split one).
+   Each lane — the arch on a wide chart, a strip on a split one — reserves
+   its tallest stack: the depth is counted per lane (inline --odo-lt total
+   chip or marker, --odo-le step lines, --odo-lm « +n », --odo-lc caption)
+   and priced with the heights of the chip format in use (each includes
+   the stack's gap). */
+.odo-cq { container: odo-chart / inline-size; }
+.odo-staged {
+  /* Line format: « [12] 0,3 », one line per step. */
+  --odo-gap: 2px;
+  --odo-pad: 2px;
+  --odo-base: 27px; /* 4 px off the slot + 2 × 2 padding + 19 total chip */
+  --odo-row: 17px;  /* 15 line + gap */
+  --odo-more: 17px; /* 15 « +n » chip + gap */
+  --odo-cap: 15px;  /* 13 caption + gap */
+  --odo-gutter: 28px;
+  --odo-hit-w: 40px; /* a stack's tap column on the split chart */
+}
+.odo-lane {
+  --odo-reserve: calc(
+    var(--odo-lt, 0) * var(--odo-base) + var(--odo-le, 0) * var(--odo-row) +
+      var(--odo-lm, 0) * var(--odo-more) + var(--odo-lc, 0) * var(--odo-cap)
+  );
+}
+.odo-sarch-upper { padding-top: var(--odo-reserve); }
+.odo-sarch-lower { padding-bottom: var(--odo-reserve); }
+.odo-strip-label,
+.odo-strip-gutter,
+.odo-stack-caption { display: none; }
+
 .odo-ipr-staged { align-self: stretch; }
 .odo-ipr-staged:hover { transform: none; }
 .odo-stack {
@@ -2874,17 +3229,19 @@ const ODONTOGRAM_CSS = /* css */ `
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 2px;
+  gap: var(--odo-gap);
   width: max-content;
-  padding: 2px;
+  padding: var(--odo-pad);
   border-radius: 8px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   z-index: 8;
 }
+/* Empty-contact markers are drawn on the split chart only. */
+.odo-stack.odo-stack-marker { display: none; }
 .odo-ipr-upper .odo-stack { bottom: calc(100% + 4px); }
 .odo-ipr-lower .odo-stack { top: calc(100% + 4px); }
 .odo-ipr:not(:disabled):hover .odo-stack { background: rgba(168, 85, 247, 0.1); }
@@ -2897,20 +3254,22 @@ const ODONTOGRAM_CSS = /* css */ `
   display: flex;
   align-items: center;
   gap: 3px;
+  height: 15px;
 }
 .odo-stack-step {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 14px;
+  min-width: 18px;
+  height: 15px;
   padding: 0 3px;
   border-radius: 4px;
   background: #7c3aed;                    /* violet-600 — Step */
   color: #fff;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
 }
+.odo-stack-mm { font-size: 11px; font-weight: 700; }
 /* A row written before steps: its note in a dashed outline, never a
    solid step badge. */
 .odo-stack-legacy .odo-stack-step {
@@ -2918,12 +3277,25 @@ const ODONTOGRAM_CSS = /* css */ `
   color: #7c3aed;
   border: 1px dashed rgba(124, 58, 237, 0.65);
 }
+/* « +n »: the split chart's count of the lines it hides (see below). */
+.odo-stack-more {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(124, 58, 237, 0.12);
+  color: #6d28d9;
+  font-size: 11px;
+  font-weight: 800;
+}
 .odo-stack-total {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 3px 6px;
+  height: 19px;
+  padding: 0 6px;
   border-radius: 999px;
   background: #feca16;                    /* brand amber — IPR mm */
   color: #191919;
@@ -2931,6 +3303,138 @@ const ODONTOGRAM_CSS = /* css */ `
   font-size: 11px;
   font-weight: 800;
 }
+.odo-stack-caption {
+  height: 13px;
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted-foreground, #64748b);
+}
+.odo-stack-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 19px;
+  min-width: 22px;
+  padding: 0 4px;
+  border-radius: 999px;
+  border: 1px dashed rgba(124, 58, 237, 0.4);
+  color: rgba(124, 58, 237, 0.8);
+  font-size: 13px;
+  font-weight: 600;
+}
+.odo-ipr[data-active="true"] .odo-stack-add {
+  border-style: solid;
+  border-color: #7c3aed;
+  color: #7c3aed;
+}
+
+/* Split chart (the chart's container is narrower than a 16-tooth row
+   with readable stacks): each arch as two strips — the patient's right
+   half, then the left one behind its midline contact — each with its
+   quadrant label, lane and teeth. Grid columns: inner gutter of the right
+   strip | teeth | inner gutter of the left strip, so both strips draw
+   their teeth at the same size. */
+@container odo-chart (width < ${IPR_CHART_WIDE_MIN_PX}px) {
+  .odo-sarch {
+    display: grid;
+    grid-template-columns: var(--odo-gutter) minmax(0, 1fr) var(--odo-gutter);
+    column-gap: 0;
+  }
+  .odo-sarch-upper,
+  .odo-sarch-lower { padding-top: 0; padding-bottom: 0; }
+  .odo-strip-label {
+    display: block;
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 14px 2px 6px;
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted-foreground, #64748b);
+  }
+  .odo-strip-label-1 { grid-row: 1; }
+  .odo-sarch-upper .odo-strip-label-1 { padding-top: 0; }
+  .odo-strip-1 { grid-row: 2; grid-column: 1 / 3; }
+  .odo-strip-gutter {
+    display: flex;
+    justify-content: center;
+    grid-row: 2;
+    grid-column: 3;
+  }
+  .odo-strip-label-2 { grid-row: 3; }
+  .odo-midline-col { grid-row: 4; grid-column: 1; }
+  .odo-strip-2 { grid-row: 4; grid-column: 2 / 4; }
+  .odo-sarch-upper .odo-strip,
+  .odo-sarch-upper .odo-strip-gutter,
+  .odo-sarch-upper .odo-midline-col { padding: var(--odo-reserve) 0 0; }
+  .odo-sarch-lower .odo-strip,
+  .odo-sarch-lower .odo-strip-gutter,
+  .odo-sarch-lower .odo-midline-col { padding: 0 0 var(--odo-reserve); }
+  .odo-half-row { gap: 0; }
+  /* The midline, drawn at each strip's inner edge; its contact sits in
+     the left strip's gutter, named « 11|21 », its stack aligned inward. */
+  .odo-midline-line,
+  .odo-midline-spacer {
+    align-self: stretch;
+    width: 0;
+    margin: 0 auto;
+    border-left: 1px dashed rgba(100, 116, 139, 0.55);
+  }
+  .odo-midline-col .odo-ipr { width: 100%; }
+  .odo-midline-col .odo-ipr::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    border-left: 1px dashed rgba(100, 116, 139, 0.55);
+  }
+  .odo-midline-col .odo-ipr-bar { position: relative; z-index: 1; }
+  .odo-midline-col .odo-stack { left: 0; transform: none; }
+  .odo-stack-caption { display: block; }
+  .odo-stack.odo-stack-marker { display: flex; }
+  .odo-occlusal-tick { display: none; }
+  /* A stack keeps its first three lines; « +n » counts the others. */
+  .odo-stack-row-extra { display: none; }
+  .odo-stack-more { display: inline-flex; }
+  /* Tap area of a stack, an empty contact's « + » above all: the
+     contact's column of the lane, from 20 px past the stack's outer end
+     to the slot, so the 4 px gap answers too. Under the chips (-1 in the
+     stack's own stacking context); about as wide as the contact spacing
+     allows, never over a tooth. The host's bottom padding (24 px) holds
+     the last lane's overhang. */
+  .odo-stack::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    width: var(--odo-hit-w);
+    transform: translateX(-50%);
+    z-index: -1;
+  }
+  .odo-ipr-upper .odo-stack::before { top: -20px; bottom: -4px; }
+  .odo-ipr-lower .odo-stack::before { top: -4px; bottom: -20px; }
+}
+
+/* Phone-width split chart: 8 contacts share about 230 to 340 px (about
+   29 px apart at 320), so each step is a two-line ticket (the step over
+   its mm) about 25 px wide. */
+@container odo-chart (width < ${IPR_CHART_COMPACT_MAX_PX}px) {
+  .odo-staged {
+    --odo-gutter: 22px;
+    --odo-hit-w: 26px;
+  }
+  .odo-staged .odo-tooth { padding-left: 1px; padding-right: 1px; }
+${iprTicketCss('.odo-staged')}
+}
+/* A step badge of three characters (a step of 100 or more, an old row's
+   note; data-ipr-long): a « 112 0,25 » line outgrows the room between two
+   contacts at the narrow end of the line format (about 50 px), so such a
+   chart draws tickets at every width. */
+${iprTicketCss('.odo-staged[data-ipr-long]')}
 /* Respect reduced motion. */
 @media (prefers-reduced-motion: reduce) {
   .odo-tooth,

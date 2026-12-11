@@ -353,6 +353,28 @@ export const treatmentDomainDict = {
       } as T,
     },
 
+    // ─── IPR by step on the odontogram (odontogram-selector.tsx) ─────
+    // Legend of the staged chart, and the quadrant label of each
+    // half-strip when a narrow screen splits the arches (patient's side).
+    iprChart: {
+      legendHeading: {
+        en: 'Between teeth · IPR by step',
+        fr: 'Entre les dents · IPR par étape',
+      } as T,
+      legendStep: {
+        en: 'Aligner step and amount (mm)',
+        fr: 'Étape d’aligneur et quantité (mm)',
+      } as T,
+      legendTotal: { en: 'Contact total (mm)', fr: 'Total du contact (mm)' } as T,
+      stepsNone: { en: 'No step yet', fr: 'Aucune étape' } as T,
+      stepsOne: { en: '{count} step', fr: '{count} étape' } as T,
+      stepsMany: { en: '{count} steps', fr: '{count} étapes' } as T,
+      stripQ1: { en: 'Q1 · upper right', fr: 'Q1 · haut droit' } as T,
+      stripQ2: { en: 'Q2 · upper left', fr: 'Q2 · haut gauche' } as T,
+      stripQ3: { en: 'Q3 · lower left', fr: 'Q3 · bas gauche' } as T,
+      stripQ4: { en: 'Q4 · lower right', fr: 'Q4 · bas droit' } as T,
+    },
+
     // ─── IPR mode toggle (segmented control) ─────────────────────────
     iprToggle: {
       ariaLabel: { en: 'IPR input mode', fr: 'Mode de saisie de l’IPR' } as T,

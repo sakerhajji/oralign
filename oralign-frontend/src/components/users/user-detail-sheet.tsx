@@ -52,6 +52,7 @@ import {
   useUpdateDentistProfile,
   useCreateDentistProfileForUser,
 } from '@/lib/hooks/use-dentist-profiles';
+import { PublicListingSwitch } from './public-listing-switch';
 import {
   useWorkingHoursByProfile,
   useCreateWorkingHours,
@@ -1010,6 +1011,14 @@ export function UserDetailSheet({
                         </p>
                       </div>
                     </div>
+                  )}
+
+                  {user?.dentistProfile && (
+                    <PublicListingSwitch
+                      key={user.dentistProfile.id}
+                      profileId={user.dentistProfile.id}
+                      isListedPublicly={user.dentistProfile.isListedPublicly}
+                    />
                   )}
 
                   <section>

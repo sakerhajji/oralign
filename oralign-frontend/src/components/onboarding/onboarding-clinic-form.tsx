@@ -98,6 +98,8 @@ type OnboardingClinicValues = OnboardingClinicFormData & { registrationNumber?: 
 interface Props {
   profile: DentistProfile | null;
   workingHours: WorkingHours[];
+  /** Pre-fills an empty clinic name (a clinic account's own name). */
+  suggestedClinicName?: string;
   onSaved: () => void;
 }
 
@@ -107,7 +109,12 @@ interface Props {
  * in one atomic call. Replaces the previous "save clinic, then save schedule,
  * then maybe click Continue" dance that left the gate flags out of sync.
  */
-export function OnboardingClinicForm({ profile, workingHours, onSaved }: Props) {
+export function OnboardingClinicForm({
+  profile,
+  workingHours,
+  suggestedClinicName = '',
+  onSaved,
+}: Props) {
   const { t } = useT();
   const queryClient = useQueryClient();
 
@@ -125,7 +132,7 @@ export function OnboardingClinicForm({ profile, workingHours, onSaved }: Props) 
     resolver: zodResolver(onboardingClinicSchema),
     mode: 'onBlur',
     defaultValues: {
-      clinicName: '',
+      clinicName: suggestedClinicName,
       clinicAddress: '',
       clinicPhone: '',
       city: '',
@@ -142,7 +149,7 @@ export function OnboardingClinicForm({ profile, workingHours, onSaved }: Props) 
   // Hydrate the form once the parent has the profile / hours data.
   useEffect(() => {
     form.reset({
-      clinicName: profile?.clinicName ?? '',
+      clinicName: profile?.clinicName ?? suggestedClinicName,
       clinicAddress: profile?.clinicAddress ?? '',
       clinicPhone: profile?.clinicPhone ?? '',
       city: profile?.city ?? '',

@@ -95,6 +95,18 @@ export const dentistProfileService = {
   },
 
   /**
+   * Show or hide a clinic on the public map « Trouver un praticien ».
+   * Admin only: the lab decides who appears there.
+   */
+  setPublicListing: async (id: string, isListedPublicly: boolean): Promise<DentistProfile> => {
+    const response = await apiClient.patch<DentistProfile>(
+      `/dentist-profile/${id}/public-listing`,
+      { isListedPublicly },
+    );
+    return response.data;
+  },
+
+  /**
    * Delete dentist profile
    */
   deleteProfile: async (id: string): Promise<MessageResponse> => {

@@ -72,6 +72,17 @@ export const authDomainDict = {
         en: '“Dr.” will be added automatically if not included.',
         fr: '« Dr. » sera ajouté automatiquement s’il n’est pas indiqué.',
       } as T,
+      // A clinic signs up under its own name, without the « Dr. » title.
+      clinicAccountLabel: {
+        en: 'This is a clinic (no “Dr.”)',
+        fr: 'C’est une clinique (sans « Dr. »)',
+      } as T,
+      clinicNameLabel: { en: 'Clinic name', fr: 'Nom de la clinique' } as T,
+      clinicNamePlaceholder: { en: 'Les Pins Clinic', fr: 'Clinique Les Pins' } as T,
+      clinicNameHelp: {
+        en: 'Saved exactly as you type it.',
+        fr: 'Enregistré tel que vous l’écrivez.',
+      } as T,
       emailLabel: { en: 'Email', fr: 'E-mail' } as T,
       emailPlaceholder: { en: 'jane@clinic.com', fr: 'jane@cabinet.com' } as T,
       passwordLabel: { en: 'Password', fr: 'Mot de passe' } as T,
@@ -330,8 +341,8 @@ export const authDomainDict = {
     profile: {
       title: { en: 'Complete your profile', fr: 'Complétez votre profil' } as T,
       description: {
-        en: 'Add your phone number and country so we can finish setting up your account.',
-        fr: 'Ajoutez votre numéro de téléphone et votre pays afin que nous puissions finaliser la configuration de votre compte.',
+        en: 'Add your photo (optional): it is shown on the practitioner map. Then check your details.',
+        fr: 'Ajoutez votre photo (facultatif) : elle apparaît sur la carte des praticiens. Vérifiez ensuite vos coordonnées.',
       } as T,
     },
 

@@ -33,9 +33,10 @@ export interface CreateDentistProfileDto {
    */
   registrationNumber?: string | null;
   specialty?: string | null;
-  isListedPublicly?: boolean;
 }
 
+// No isListedPublicly in the write payloads: the public map is the lab's
+// decision (dentistProfileService.setPublicListing, admin only).
 export interface UpdateDentistProfileDto {
   clinicName?: string;
   clinicAddress?: string | null;
@@ -52,7 +53,6 @@ export interface UpdateDentistProfileDto {
   /** See CreateDentistProfileDto.registrationNumber. */
   registrationNumber?: string | null;
   specialty?: string | null;
-  isListedPublicly?: boolean;
 }
 
 /** Single-shot weekly schedule entry — used by SetupClinicDto. */

@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PhoneInput } from '@/components/ui/phone-input';
@@ -15,56 +16,53 @@ import { useSignUp } from '@/lib/hooks';
 import { SignUpFormData } from '@/lib/schemas';
 import { useT } from '@/lib/i18n/lang-context';
 import { suggestEmail } from '@/lib/email-typos';
+import {
+  ACCOUNT_NAME_MAX_LENGTH,
+  type AccountKind,
+  accountName,
+} from '@/lib/doctor/account-name';
 
 const E164_PHONE_REGEX = /^\+[1-9]\d{1,14}$/;
 const ISO_COUNTRY_REGEX = /^[A-Z]{2}$/;
-
-/**
- * Normalises a dentist's full name: trims, strips any leading "Dr"/"Dr."
- * token (any casing), Title-Cases the rest, then prepends the canonical
- * "Dr. " prefix. Mirrors the helper in `@/lib/schemas` (kept local here
- * so the validation messages can be translated via the factory).
- */
-function normalizeDoctorName(value: string): string {
-  const words = value.trim().split(/\s+/);
-  const nameWords =
-    words.length > 0 && /^dr\.?$/i.test(words[0]) ? words.slice(1) : words;
-  const titleCased = nameWords
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-    .join(' ');
-  return `Dr. ${titleCased}`;
-}
 
 // Validation messages are user-facing, so the sign-up schema is a
 // factory taking the translator — instantiated inside the component via
 // useMemo (keyed on `t`, which changes identity per language).
 type Translate = (path: string, vars?: Record<string, string | number>) => string;
 
+const kindOf = (isClinic: boolean): AccountKind => (isClinic ? 'clinic' : 'doctor');
+
 const makeSignUpSchema = (t: Translate) =>
-  z.object({
-    email: z.string().email(t('authPages.validation.emailInvalid')).toLowerCase().trim(),
-    fullName: z
-      .string()
-      .min(2, t('authPages.validation.fullNameMin2'))
-      .transform((val) => normalizeDoctorName(val))
-      // The bound applies to what is sent, "Dr. " prefix included (server max 120).
-      .pipe(z.string().max(120, t('authPages.validation.fullNameMax120'))),
-    password: z.string().min(8, t('authPages.validation.passwordMin8')),
-    phone: z.preprocess(
-      (val) => (typeof val === 'string' ? val.trim() : val),
-      z
-        .string()
-        .min(1, t('authPages.validation.phoneRequired'))
-        .regex(E164_PHONE_REGEX, t('authPages.validation.phoneFormat')),
-    ),
-    country: z.preprocess(
-      (val) => (typeof val === 'string' ? val.trim().toUpperCase() : val),
-      z
-        .string()
-        .min(1, t('authPages.validation.countryRequired'))
-        .regex(ISO_COUNTRY_REGEX, t('authPages.validation.countryFormat')),
-    ),
-  });
+  z
+    .object({
+      email: z.string().email(t('authPages.validation.emailInvalid')).toLowerCase().trim(),
+      // Ticked for a clinic: its name is saved as typed, without « Dr. ».
+      isClinic: z.boolean(),
+      fullName: z.string().trim().min(2, t('authPages.validation.fullNameMin2')),
+      password: z.string().min(8, t('authPages.validation.passwordMin8')),
+      phone: z.preprocess(
+        (val) => (typeof val === 'string' ? val.trim() : val),
+        z
+          .string()
+          .min(1, t('authPages.validation.phoneRequired'))
+          .regex(E164_PHONE_REGEX, t('authPages.validation.phoneFormat')),
+      ),
+      country: z.preprocess(
+        (val) => (typeof val === 'string' ? val.trim().toUpperCase() : val),
+        z
+          .string()
+          .min(1, t('authPages.validation.countryRequired'))
+          .regex(ISO_COUNTRY_REGEX, t('authPages.validation.countryFormat')),
+      ),
+    })
+    // The limit applies to the name as saved, « Dr. » included (API max 120).
+    .refine(
+      ({ fullName, isClinic }) =>
+        accountName(fullName, kindOf(isClinic)).length <= ACCOUNT_NAME_MAX_LENGTH,
+      { message: t('authPages.validation.fullNameMax120'), path: ['fullName'] },
+    );
+
+type SignUpValues = SignUpFormData & { isClinic: boolean };
 
 export function SignupForm({
   className,
@@ -83,19 +81,20 @@ export function SignupForm({
     control,
     setValue,
     watch,
-  } = useForm<SignUpFormData>({
+  } = useForm<SignUpValues>({
     resolver: zodResolver(signUpSchema),
     defaultValues: {
+      isClinic: false,
       phone: '',
       country: 'TN',
     },
   });
 
-  const onSubmit = (data: SignUpFormData) => {
-    // fullName is already normalised by Zod (Title Case + "Dr." prefix).
-    // phone + country are required, so no need to strip them.
-    signUp(data);
+  const onSubmit = ({ isClinic, ...account }: SignUpValues) => {
+    signUp({ ...account, fullName: accountName(account.fullName, kindOf(isClinic)) });
   };
+
+  const isClinic = useWatch({ control, name: 'isClinic' });
 
   const countryValue = watch('country');
   // "sakerdev13@gamil.com" is a valid address nobody reads: the code mail
@@ -120,22 +119,46 @@ export function SignupForm({
           </p>
         </div>
 
-        {/* Full Name */}
+        {/* Name: a practitioner's (« Dr. » added) or a clinic's (kept as typed) */}
         <Field>
-          <FieldLabel htmlFor="fullName">{t('authPages.signup.fullNameLabel')}</FieldLabel>
+          <FieldLabel htmlFor="fullName">
+            {isClinic ? t('authPages.signup.clinicNameLabel') : t('authPages.signup.fullNameLabel')}
+          </FieldLabel>
           <Input
             id="fullName"
             type="text"
-            placeholder={t('authPages.signup.fullNamePlaceholder')}
+            placeholder={
+              isClinic
+                ? t('authPages.signup.clinicNamePlaceholder')
+                : t('authPages.signup.fullNamePlaceholder')
+            }
             {...register('fullName')}
             className="bg-background"
           />
           <FieldDescription>
-            {t('authPages.signup.fullNameHelp')}
+            {isClinic ? t('authPages.signup.clinicNameHelp') : t('authPages.signup.fullNameHelp')}
           </FieldDescription>
           {errors.fullName && (
             <p className="text-sm text-destructive">{errors.fullName.message}</p>
           )}
+          <Controller
+            name="isClinic"
+            control={control}
+            render={({ field }) => (
+              <label
+                htmlFor="isClinic"
+                className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+              >
+                <Checkbox
+                  id="isClinic"
+                  checked={field.value}
+                  onCheckedChange={(checked) => field.onChange(checked === true)}
+                  onBlur={field.onBlur}
+                />
+                {t('authPages.signup.clinicAccountLabel')}
+              </label>
+            )}
+          />
         </Field>
 
         {/* Email */}

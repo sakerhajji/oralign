@@ -213,19 +213,27 @@ export class CreateDentistProfileDto {
   @MaxLength(120)
   specialty?: string | null;
 
-  @ApiProperty({
-    example: false,
-    description:
-      'Explicit opt-in to appear in the public practitioner directory. ' +
-      'Defaults to false — a clinic must consciously choose to be public.',
-    required: false,
-  })
-  @IsOptional()
-  @IsBoolean()
-  isListedPublicly?: boolean;
+  // No `isListedPublicly` here on purpose: who appears on the public map
+  // is the lab's decision (UpdatePublicListingDto, admin route). With the
+  // global `forbidNonWhitelisted`, a practitioner's form sending it gets a
+  // 400 instead of quietly changing it.
 }
 
 export class UpdateDentistProfileDto extends CreateDentistProfileDto {}
+
+/**
+ * Show or hide a clinic on the public map « Trouver un praticien ». The
+ * lab decides (owner decision 2026-12-12), so only the admin route
+ * PATCH /dentist-profile/:id/public-listing accepts it.
+ */
+export class UpdatePublicListingDto {
+  @ApiProperty({
+    example: false,
+    description: 'true: the clinic appears on the public map; false: hidden.',
+  })
+  @IsBoolean()
+  isListedPublicly!: boolean;
+}
 
 const HHMM = /^([0-1][0-9]|2[0-3]):[0-5][0-9]$/;
 

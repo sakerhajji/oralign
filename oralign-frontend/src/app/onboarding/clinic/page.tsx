@@ -11,6 +11,7 @@ import {
   useOnboardingStatus,
 } from '@/lib/hooks';
 import { useT } from '@/lib/i18n/lang-context';
+import { isClinicAccountName } from '@/lib/doctor/account-name';
 
 export default function OnboardingClinicPage() {
   const { t } = useT();
@@ -51,6 +52,7 @@ export default function OnboardingClinicPage() {
         <OnboardingClinicForm
           profile={dentistProfile}
           workingHours={workingHours}
+          suggestedClinicName={isClinicAccountName(user.fullName) ? user.fullName : undefined}
           onSaved={handleSaved}
         />
       )}

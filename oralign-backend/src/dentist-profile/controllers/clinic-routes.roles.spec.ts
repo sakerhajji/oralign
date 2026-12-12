@@ -73,6 +73,8 @@ const EXPECTED: Array<[Controller, Record<string, Gate>]> = [
       findNearby: ADMIN,
       getProfileById: ADMIN,
       updateProfile: DENTIST_OR_ADMIN,
+      // The lab decides who appears on the public map.
+      setPublicListing: ADMIN,
       deleteProfile: DENTIST_OR_ADMIN,
       // The public finder: opted-in, approved clinics only.
       getPublicList: 'public',

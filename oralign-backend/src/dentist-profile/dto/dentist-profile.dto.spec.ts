@@ -4,6 +4,7 @@ import {
   REGISTRATION_NUMBER_MAX_LENGTH,
   SetupClinicDto,
   UpdateDentistProfileDto,
+  UpdatePublicListingDto,
   trimToNull,
 } from './dentist-profile.dto';
 
@@ -181,5 +182,33 @@ describe('clearing the optional clinic fields (P-F: an emptied field is cleared)
         specialty: 'X'.repeat(121),
       }),
     ).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe('public map visibility (the lab decides)', () => {
+  it.each([
+    ['create', CreateDentistProfileDto, {}],
+    ['update', UpdateDentistProfileDto, {}],
+    ['onboarding setup', SetupClinicDto, { workingHours: [] }],
+  ] as const)(
+    "the practitioner's %s body cannot carry isListedPublicly (400)",
+    async (_label, dto, extra) => {
+      await expect(
+        parse(dto as new () => object, {
+          clinicName: 'Cabinet',
+          isListedPublicly: false,
+          ...extra,
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+    },
+  );
+
+  it('the admin body needs a real boolean', async () => {
+    await expect(
+      parse(UpdatePublicListingDto, { isListedPublicly: false }),
+    ).resolves.toMatchObject({ isListedPublicly: false });
+    await expect(parse(UpdatePublicListingDto, {})).rejects.toMatchObject({
+      status: 400,
+    });
   });
 });

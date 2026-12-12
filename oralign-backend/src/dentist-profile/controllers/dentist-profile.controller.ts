@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Patch,
   Delete,
   Body,
   Param,
@@ -23,6 +24,7 @@ import { DentistProfileService } from '../services/dentist-profile.service';
 import {
   CreateDentistProfileDto,
   UpdateDentistProfileDto,
+  UpdatePublicListingDto,
   DentistProfileResponseDto,
   SetupClinicDto,
   PublicFinderQueryDto,
@@ -275,6 +277,32 @@ export class DentistProfileController {
       userId: user.sub,
       role: user.role,
     });
+  }
+
+  // Who appears on the public map is the lab's decision (owner decision
+  // 2026-12-12): admin only, never through the practitioner's forms.
+  @Patch(':id/public-listing')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.admin, 'super_admin' as UserRole)
+  @ApiBearerAuth('access-token')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Show or hide a clinic on the public map (admin)' })
+  @ApiParam({ name: 'id', type: String, description: 'Profile ID' })
+  @ApiResponse({
+    status: 200,
+    description: 'Public map visibility updated',
+    type: DentistProfileResponseDto,
+  })
+  async setPublicListing(
+    @Param('id') id: string,
+    @Body() dto: UpdatePublicListingDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<DentistProfileResponseDto> {
+    return this.profileService.setPublicListing(
+      id,
+      dto.isListedPublicly,
+      user.sub,
+    );
   }
 
   @Delete(':id')

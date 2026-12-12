@@ -6,6 +6,7 @@ import {
   ToothInstructionType,
   DayOfWeek,
 } from '@/lib/types';
+import { doctorAccountName } from '@/lib/doctor/account-name';
 
 const E164_PHONE_REGEX = /^\+[1-9]\d{1,14}$/;
 const ISO_COUNTRY_REGEX = /^[A-Z]{2}$/;
@@ -57,30 +58,6 @@ export const requiredCountrySchema = z.preprocess(
     .regex(ISO_COUNTRY_REGEX, 'Country must be a 2-letter ISO code (e.g. TN)'),
 );
 
-/**
- * Normalises a dentist's full name:
- *   1. Trims surrounding whitespace.
- *   2. Strips any existing "Dr" / "Dr." prefix (any casing).
- *   3. Title-Cases every remaining word.
- *   4. Always prepends the canonical "Dr. " prefix.
- *
- * Examples:
- *   "saker hajji"        → "Dr. Saker Hajji"
- *   "dr. saker hajji"    → "Dr. Saker Hajji"
- *   "DR SAKER HAJJI"     → "Dr. Saker Hajji"
- *   "Dr. Saker Hajji"    → "Dr. Saker Hajji"
- */
-function normalizeDoctorName(value: string): string {
-  const words = value.trim().split(/\s+/);
-  // Drop any leading "dr" or "dr." token (case-insensitive)
-  const nameWords =
-    words.length > 0 && /^dr\.?$/i.test(words[0]) ? words.slice(1) : words;
-  const titleCased = nameWords
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-    .join(' ');
-  return `Dr. ${titleCased}`;
-}
-
 // ==========================================
 // AUTH SCHEMAS
 // ==========================================
@@ -90,7 +67,7 @@ export const signUpSchema = z.object({
   fullName: z
     .string()
     .min(2, 'Full name must be at least 2 characters')
-    .transform((val) => normalizeDoctorName(val)),
+    .transform((val) => doctorAccountName(val)),
   password: z.string().min(8, 'Password must be at least 8 characters'),
   phone: requiredE164PhoneSchema,
   country: requiredCountrySchema,
@@ -151,7 +128,6 @@ export const clinicSettingsSchema = z.object({
     normalizeOptionalString,
     z.string().max(120, 'Specialty must be 120 characters or fewer').optional(),
   ),
-  isListedPublicly: z.boolean().optional(),
 });
 
 // Stricter version used in the onboarding wizard: every field needed to flip

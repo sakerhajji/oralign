@@ -11,6 +11,7 @@ import {
   useOnboardingStatus,
 } from '@/lib/hooks';
 import { useT } from '@/lib/i18n/lang-context';
+import { onboardingStepRedirect } from '@/lib/onboarding/step-redirect';
 
 export default function OnboardingProfilePage() {
   const { t } = useT();
@@ -20,14 +21,10 @@ export default function OnboardingProfilePage() {
 
   useEffect(() => {
     if (isLoading || !user) return;
-    const next = nextOnboardingPath(status);
-
-    // A completed dentist can still reach this URL from browser history or a
-    // stale bookmark. Keep the onboarding routes self-healing and return the
-    // user to their dashboard instead of showing a redundant profile form.
-    if (next !== '/onboarding/profile') {
-      router.replace(next ?? '/dashboard');
-    }
+    // Stays open after e-mail verification even though sign-up already
+    // filled this step: the doctor adds a photo here (shown on the map).
+    const redirect = onboardingStepRedirect('/onboarding/profile', nextOnboardingPath(status));
+    if (redirect) router.replace(redirect);
   }, [isLoading, user, status, router]);
 
   const handleSaved = () => {

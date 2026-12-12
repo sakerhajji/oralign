@@ -8,6 +8,7 @@ import {
   BadRequestException,
 } from '../../common/exceptions/app.exception';
 import {
+  type ClinicProfileWrite,
   DentistProfileRepository,
   PublicProfileRow,
 } from '../repositories/dentist-profile.repository';
@@ -428,20 +429,43 @@ export class DentistProfileService {
       );
     }
 
-    const updatedProfile = await this.profileRepository.update(
-      id,
-      updateProfileDto,
-    );
+    return this.writeProfile(profile, updateProfileDto, caller.userId);
+  }
 
-    await this.invalidateProfile({ id, userId: profile.userId });
+  /**
+   * Show or hide a clinic on the public map. The lab decides (owner
+   * decision 2026-12-12): the route is admin-only and the practitioner's
+   * own forms no longer carry the flag.
+   */
+  async setPublicListing(
+    id: string,
+    isListedPublicly: boolean,
+    actorId: string,
+  ): Promise<DentistProfileResponseDto> {
+    const profile = await this.profileRepository.findById(id);
+    if (!profile || profile.deletedAt) {
+      throw new NotFoundException('Dentist profile not found');
+    }
+    return this.writeProfile(profile, { isListedPublicly }, actorId);
+  }
+
+  /** Save, drop the cached copies, journal the change, return the DTO. */
+  private async writeProfile(
+    profile: { id: string; userId: string },
+    data: Partial<ClinicProfileWrite>,
+    actorId: string,
+  ): Promise<DentistProfileResponseDto> {
+    const updated = await this.profileRepository.update(profile.id, data);
+
+    await this.invalidateProfile({ id: profile.id, userId: profile.userId });
     this.announceProfileChanged({
       userId: profile.userId,
-      dentistProfileId: id,
-      fields: writtenProfileFields(updateProfileDto),
-      actorId: caller.userId,
+      dentistProfileId: profile.id,
+      fields: writtenProfileFields(data),
+      actorId,
     });
 
-    return this.mapToDto(updatedProfile as ProfileWithUser);
+    return this.mapToDto(updated as ProfileWithUser);
   }
 
   async deleteProfile(

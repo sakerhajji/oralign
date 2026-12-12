@@ -186,6 +186,23 @@ export function useUpdateDentistProfile(): UseMutationResult<
   });
 }
 
+/** Admin switch: show or hide a clinic on the public map. */
+export function useSetPublicListing(): UseMutationResult<
+  DentistProfile,
+  Error,
+  { id: string; isListedPublicly: boolean }
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation<DentistProfile, Error, { id: string; isListedPublicly: boolean }>({
+    mutationFn: ({ id, isListedPublicly }) =>
+      dentistProfileService.setPublicListing(id, isListedPublicly),
+    onSuccess: () => {
+      void invalidateDoctorIdentityQueries(queryClient);
+    },
+  });
+}
+
 /**
  * Hook to delete a dentist profile
  */

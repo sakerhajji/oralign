@@ -240,5 +240,22 @@ export const usersDeskDomainDict = {
         fr: 'Temporaire : à changer à la prochaine connexion',
       } as T,
     },
+    // public-listing-switch.tsx: the lab decides who appears on the
+    // public map « Trouver un praticien ».
+    publicListing: {
+      label: { en: 'Visible on the map', fr: 'Visible sur la carte' } as T,
+      help: {
+        en: 'Shown on the public “Find a practitioner” map once the account is approved.',
+        fr: 'Affiché sur la carte publique « Trouver un praticien » une fois le compte approuvé.',
+      } as T,
+      shownToast: {
+        en: 'The clinic is now visible on the map.',
+        fr: 'Le cabinet est maintenant visible sur la carte.',
+      } as T,
+      hiddenToast: {
+        en: 'The clinic is now hidden from the map.',
+        fr: 'Le cabinet est maintenant masqué de la carte.',
+      } as T,
+    },
   },
 };

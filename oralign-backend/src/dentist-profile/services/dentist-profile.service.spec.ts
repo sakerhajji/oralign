@@ -417,3 +417,38 @@ describe('DentistProfileService.updateProfile — an emptied field is cleared', 
     expect(dto.city).toBe('Tunis');
   });
 });
+
+describe('DentistProfileService.setPublicListing — the lab decides who is on the map', () => {
+  it('writes only the flag, drops the caches and journals the admin as actor', async () => {
+    const { service, repository, cache, events } = makeService();
+
+    const dto = await service.setPublicListing('dp-1', false, admin.userId);
+
+    expect(repository.update).toHaveBeenCalledWith('dp-1', {
+      isListedPublicly: false,
+    });
+    expect(dto.isListedPublicly).toBe(false);
+    expect(cache.del).toHaveBeenCalledWith(dpKey.byId('dp-1'));
+    expect(cache.del).toHaveBeenCalledWith(dpKey.byUserId(owner.userId));
+    expect(events.emit).toHaveBeenCalledWith(
+      NotificationEvents.UserProfileChanged,
+      {
+        userId: owner.userId,
+        dentistProfileId: 'dp-1',
+        fields: ['isListedPublicly'],
+        actorId: admin.userId,
+      },
+    );
+  });
+
+  it('a deleted clinic is a 404 and nothing is written', async () => {
+    const { service, repository, events } = makeService();
+    repository.findById.mockResolvedValueOnce(profileRow({ deletedAt: NOW }));
+
+    await expect(
+      service.setPublicListing('dp-1', true, admin.userId),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(repository.update).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+});

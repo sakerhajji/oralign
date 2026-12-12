@@ -51,7 +51,7 @@ export class DentistProfileController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.dentist, UserRole.admin, 'super_admin' as UserRole)
+  @Roles(UserRole.dentist, UserRole.admin, UserRole.super_admin)
   @ApiBearerAuth('access-token')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -75,7 +75,7 @@ export class DentistProfileController {
 
   @Post('setup')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.dentist, UserRole.admin, 'super_admin' as UserRole)
+  @Roles(UserRole.dentist, UserRole.admin, UserRole.super_admin)
   @ApiBearerAuth('access-token')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -98,7 +98,7 @@ export class DentistProfileController {
 
   @Post('admin/user/:userId')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.admin, 'super_admin' as UserRole)
+  @Roles(UserRole.admin, UserRole.super_admin)
   @ApiBearerAuth('access-token')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
@@ -129,7 +129,7 @@ export class DentistProfileController {
   // directory is served by the separate @Public() `public` routes.
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.admin, 'super_admin' as UserRole)
+  @Roles(UserRole.admin, UserRole.super_admin)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get all dentist profiles with pagination (admin)' })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
@@ -153,7 +153,7 @@ export class DentistProfileController {
   // No frontend screen calls the two searches or GET :id.
   @Get('search/by-city')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.admin, 'super_admin' as UserRole)
+  @Roles(UserRole.admin, UserRole.super_admin)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Search dentist profiles by city (admin)' })
   async searchByCity(@Query() query: SearchByCityQueryDto) {
@@ -166,7 +166,7 @@ export class DentistProfileController {
 
   @Get('search/nearby')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.admin, 'super_admin' as UserRole)
+  @Roles(UserRole.admin, UserRole.super_admin)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Find dentist profiles nearby (geo search, admin)' })
   async findNearby(@Query() query: NearbySearchQueryDto) {
@@ -233,7 +233,7 @@ export class DentistProfileController {
 
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.admin, 'super_admin' as UserRole)
+  @Roles(UserRole.admin, UserRole.super_admin)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get dentist profile by ID (admin)' })
   @ApiParam({ name: 'id', type: String, description: 'Profile ID' })
@@ -258,7 +258,7 @@ export class DentistProfileController {
   // still checks ownership; the role list keeps every other role out.
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.dentist, UserRole.admin, 'super_admin' as UserRole)
+  @Roles(UserRole.dentist, UserRole.admin, UserRole.super_admin)
   @ApiBearerAuth('access-token')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Update dentist profile by ID (owner or admin)' })
@@ -283,7 +283,7 @@ export class DentistProfileController {
   // 2026-12-12): admin only, never through the practitioner's forms.
   @Patch(':id/public-listing')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.admin, 'super_admin' as UserRole)
+  @Roles(UserRole.admin, UserRole.super_admin)
   @ApiBearerAuth('access-token')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Show or hide a clinic on the public map (admin)' })
@@ -307,7 +307,7 @@ export class DentistProfileController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.dentist, UserRole.admin, 'super_admin' as UserRole)
+  @Roles(UserRole.dentist, UserRole.admin, UserRole.super_admin)
   @ApiBearerAuth('access-token')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete dentist profile by ID (owner or admin)' })

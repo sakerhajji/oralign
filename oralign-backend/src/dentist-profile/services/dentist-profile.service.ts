@@ -170,7 +170,7 @@ export class DentistProfileService {
       );
     }
 
-    return this.mapToDto(result as ProfileWithUser);
+    return this.mapToDto(result);
   }
 
   /**
@@ -261,7 +261,7 @@ export class DentistProfileService {
       actorId,
     });
 
-    return this.mapToDto(profile as ProfileWithUser);
+    return this.mapToDto(profile);
   }
 
   /**
@@ -300,7 +300,7 @@ export class DentistProfileService {
       throw new NotFoundException('Dentist profile not found');
     }
 
-    const dto = this.mapToDto(profile as ProfileWithUser);
+    const dto = this.mapToDto(profile);
     await this.safeSet(key, dto, TTL.warm);
     return this.redactPrivateFields(dto, caller);
   }
@@ -315,7 +315,7 @@ export class DentistProfileService {
       throw new NotFoundException('Dentist profile not found');
     }
 
-    const dto = this.mapToDto(profile as ProfileWithUser);
+    const dto = this.mapToDto(profile);
     await this.safeSet(key, dto, TTL.warm);
     return dto;
   }
@@ -333,7 +333,7 @@ export class DentistProfileService {
     const totalPages = Math.ceil(total / limit);
 
     return new PaginatedResponse(
-      profiles.map((p) => this.mapToDto(p as ProfileWithUser)),
+      profiles.map((p) => this.mapToDto(p)),
       total,
       page,
       limit,
@@ -362,9 +362,7 @@ export class DentistProfileService {
     const result = new PaginatedResponse(
       // SECURITY (audit M-2): a directory search never needs private
       // taxId / clinicEmail — strip them from every row.
-      profiles.map((p) =>
-        this.redactPrivateFields(this.mapToDto(p as ProfileWithUser)),
-      ),
+      profiles.map((p) => this.redactPrivateFields(this.mapToDto(p))),
       total,
       page,
       limit,
@@ -400,9 +398,7 @@ export class DentistProfileService {
     const result = new PaginatedResponse(
       // SECURITY (audit M-2): strip private taxId / clinicEmail from the
       // geo-search directory listing.
-      profiles.map((p) =>
-        this.redactPrivateFields(this.mapToDto(p as ProfileWithUser)),
-      ),
+      profiles.map((p) => this.redactPrivateFields(this.mapToDto(p))),
       total,
       page,
       limit,
@@ -465,7 +461,7 @@ export class DentistProfileService {
       actorId,
     });
 
-    return this.mapToDto(updated as ProfileWithUser);
+    return this.mapToDto(updated);
   }
 
   async deleteProfile(

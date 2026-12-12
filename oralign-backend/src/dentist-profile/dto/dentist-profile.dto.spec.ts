@@ -1,4 +1,4 @@
-import { type ArgumentMetadata, ValidationPipe } from '@nestjs/common';
+import { ValidationPipe } from '@nestjs/common';
 import {
   CreateDentistProfileDto,
   REGISTRATION_NUMBER_MAX_LENGTH,
@@ -18,11 +18,7 @@ const pipe = new ValidationPipe({
 const parse = <T>(
   metatype: new () => T,
   raw: Record<string, unknown>,
-): Promise<T> =>
-  pipe.transform(raw, {
-    type: 'body',
-    metatype,
-  } as ArgumentMetadata) as Promise<T>;
+): Promise<T> => pipe.transform(raw, { type: 'body', metatype }) as Promise<T>;
 
 describe('trimToNull', () => {
   it('trims, turns a blank into null and leaves non-strings to the validators', () => {

@@ -2092,4 +2092,43 @@ export const commerceDomainDict = {
       } as T,
     },
   },
+  // The dentist dashboard's slider (dashboard-promo-slider.tsx), owner's
+  // request 2026-12-14: the gift (when there is one), the mid-treatment
+  // monitoring (owner's copy, word for word), then the packs page. The
+  // packs slide reuses packEstimate.overview.band / bandEmphasis.
+  dashboardPromo: {
+    label: { en: 'Oralign news', fr: 'Actualités Oralign' } as T,
+    /** Screen readers: « 2 sur 3 ». */
+    slideOf: { en: '{n} of {total}', fr: '{n} sur {total}' } as T,
+    goTo: { en: 'Show slide {n}', fr: 'Afficher la diapositive {n}' } as T,
+    previous: { en: 'Previous slide', fr: 'Diapositive précédente' } as T,
+    next: { en: 'Next slide', fr: 'Diapositive suivante' } as T,
+    pause: { en: 'Pause the slider', fr: 'Mettre le défilement en pause' } as T,
+    play: { en: 'Resume the slider', fr: 'Reprendre le défilement' } as T,
+    monitoring: {
+      /** Upper-cased by the badge's style. */
+      packs: { en: 'Moderate · Advanced · Integral', fr: 'Modéré · Avancé · Intégral' } as T,
+      title: { en: 'Mid-treatment monitoring', fr: 'Monitoring à mi-traitement' } as T,
+      step1: {
+        en: 'We deliver the first half of the treatment.',
+        fr: 'Nous livrons la première moitié du traitement.',
+      } as T,
+      step2: {
+        en: 'Halfway through, you send us a scan.',
+        fr: 'À mi-parcours, vous nous envoyez un scan.',
+      } as T,
+      step3: {
+        en: 'Our orthodontist checks the progress, then we make the rest.',
+        fr: 'Notre orthodontiste valide l’évolution, puis nous fabriquons la suite.',
+      } as T,
+      outro: {
+        en: 'You stay in control of your case and secure the success of the treatment.',
+        fr: 'Vous gardez le contrôle de votre cas et vous sécurisez la réussite du traitement.',
+      } as T,
+    },
+    packs: {
+      title: { en: 'Our treatment packs', fr: 'Nos forfaits de traitement' } as T,
+      cta: { en: 'See the packs', fr: 'Voir les forfaits' } as T,
+    },
+  },
 };

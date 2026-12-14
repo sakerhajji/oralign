@@ -13,6 +13,13 @@ import styles from './welcome-gift.module.css';
  */
 export const GIFT_STILL = '/showcase/hero/oralign-film-poster.b29a21bd.webp';
 
+/**
+ * The owner's studio shot of the same box (light grey ground, 3:2 crop
+ * of the 1600 px square, box centred), on the gift banner since
+ * 2026-12-14. Hashed name, same rule as above.
+ */
+export const GIFT_BOX = '/welcome-gift/oralign-gift-box.8b43052f.webp';
+
 /*
  * The ORALIGN sun, from the logo (public/mainlogo.svg): the amber rays
  * and the smile arc beneath them. On ink the arc reverses to porcelain.

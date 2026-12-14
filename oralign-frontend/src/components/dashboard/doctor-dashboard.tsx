@@ -18,7 +18,7 @@ import { DashboardSlider } from './dashboard-slider';
 import { DoctorLatestOrders } from './doctor-latest-orders';
 import { OutstandingBalanceDialog } from './outstanding-balance-dialog';
 import { PaidOrdersDialog } from './paid-orders-dialog';
-import { WelcomeGiftBanner } from '@/components/welcome-gift/welcome-gift-banner';
+import { DashboardPromoSlider } from './dashboard-promo-slider';
 import { DormantAccountBanner } from './dormant-account-banner';
 import { outstandingFooter, paidFooter } from './money-kpi-footers';
 import { useDashboardSocket, useDoctorDashboardKpis } from '@/lib/hooks';
@@ -117,10 +117,10 @@ export function DoctorDashboard() {
           the deadline within 30 days. Nothing for an active account. */}
       <DormantAccountBanner />
 
-      {/* Welcome gift — renders only while the doctor has
-          not used the gift yet and the gift is on. Its "New order" CTA
-          is pointless while the account cannot order. */}
-      <WelcomeGiftBanner showCta={canOrder} />
+      {/* The slider: the welcome gift while the doctor has not used it
+          (its "New order" CTA is pointless while the account cannot
+          order), the mid-treatment monitoring, the packs page. */}
+      <DashboardPromoSlider canOrder={canOrder} />
 
       {/* Visible error banner — without this every KPI sits in a
           skeleton state forever and the doctor has no clue why. */}

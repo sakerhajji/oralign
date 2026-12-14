@@ -865,9 +865,11 @@ describe('QuotationService.update — quote priced HT (pricesIncludeTax false)',
 describe('QuotationService.computeHtTotals — study deducted after the remise', () => {
   it('takes the study off the pack once the remise is applied', () => {
     // 2 000 - 200 remise - 300 study = 1 500 HT @ 19 %.
-    expect(QuotationService.computeHtTotals(2000, 0, 0, 200, 19, 300)).toEqual(
-      { subTotalHt: 1500, tvaAmount: 285, totalTtc: 1785 },
-    );
+    expect(QuotationService.computeHtTotals(2000, 0, 0, 200, 19, 300)).toEqual({
+      subTotalHt: 1500,
+      tvaAmount: 285,
+      totalTtc: 1785,
+    });
   });
 
   it('never takes the pack below 0', () => {

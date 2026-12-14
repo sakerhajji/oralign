@@ -126,12 +126,11 @@ describe('OrderService.submitOrder — welcome gift wiring', () => {
 });
 
 describe('OrderService.submitOrder — the study value is frozen', () => {
+  type UpdateArg = { data: { studyFeeHt: Prisma.Decimal } };
   const studyFeeWritten = (tx: ReturnType<typeof makeService>['tx']) =>
     (
-      tx.dentalOrder.update.mock.calls[0][0] as {
-        data: { studyFeeHt: Prisma.Decimal };
-      }
-    ).data.studyFeeHt.toFixed(3);
+      tx.dentalOrder.update as jest.Mock<unknown, [UpdateArg]>
+    ).mock.calls[0][0].data.studyFeeHt.toFixed(3);
 
   it('writes the study fee of the settings with the submission', async () => {
     const { service, tx } = makeService(false);

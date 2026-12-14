@@ -112,7 +112,9 @@ function world(
     {} as ProductionEventsService,
     { emit: jest.fn() } as unknown as EventEmitter2,
     settings as unknown as CompanyBillingSettingsService,
-    { refreshStoredPdf: jest.fn((q: unknown) => Promise.resolve(q)) } as unknown as QuotationPdfService,
+    {
+      refreshStoredPdf: jest.fn((q: unknown) => Promise.resolve(q)),
+    } as unknown as QuotationPdfService,
   );
   /** The data of the n-th quote write. */
   const written = (n = 0) =>

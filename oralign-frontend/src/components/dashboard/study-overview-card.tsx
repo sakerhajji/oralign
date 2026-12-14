@@ -19,11 +19,10 @@ import { formatPrice } from '@/lib/utils/currency';
  * why to attach a cone beam, and what the study costs from the live
  * settings (the fee and the CBCT supplement, HT with their TTC).
  *
- * The owner's picture ends on « L'étude est intégralement déduite du prix
- * du forfait ». The code does not do that (the pack quote is priced from
- * the pack alone, lib/packs/pack-estimate.ts), so the dark band says what
- * happens instead: the study is paid on the order and comes on top of the
- * pack. Each pack card then shows its « Total estimé ».
+ * The dark band says the study is paid on the order, then deducted from
+ * the pack price, CBCT included, even an offered one (owner decision
+ * 2026-12-14; the quote does it, backend study-deduction.rules.ts). Each
+ * pack card then shows what is left to pay on it.
  *
  * Phone first: the cone-beam reasons fold behind « Pourquoi ? » below
  * `md`; from `lg` the text and the prices sit side by side.

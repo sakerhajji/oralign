@@ -31,6 +31,8 @@ export interface QuotationLabels {
   fabricationFees: string;
   deliveryFees: string;
   discount: string;
+  /** The study taken off the pack (study-deduction.rules.ts). */
+  studyDeduction: string;
   // Totals
   subtotalHt: string;
   vatRate: string;
@@ -101,6 +103,7 @@ const FR: QuotationLabels = {
   fabricationFees: 'Frais de fabrication',
   deliveryFees: 'Frais de livraison',
   discount: 'Remise',
+  studyDeduction: 'Déduction de l’étude (honoraires + CBCT)',
   subtotalHt: 'Total HT',
   vatRate: 'TVA',
   vatAmount: 'Montant TVA',
@@ -156,6 +159,7 @@ const EN: QuotationLabels = {
   fabricationFees: 'Fabrication fees',
   deliveryFees: 'Delivery fees',
   discount: 'Discount',
+  studyDeduction: 'Study deducted (fee + CBCT)',
   subtotalHt: 'Subtotal',
   // Even in English we use "TVA" — the platform operates in Tunisia
   // (TND), the bills carry Tunisian tax registration, and TVA is the
@@ -215,6 +219,7 @@ const AR: QuotationLabels = {
   fabricationFees: 'رسوم التصنيع',
   deliveryFees: 'رسوم التوصيل',
   discount: 'الخصم',
+  studyDeduction: 'خصم قيمة الدراسة (الأتعاب + CBCT)',
   subtotalHt: 'المجموع دون الضريبة',
   vatRate: 'الضريبة',
   vatAmount: 'مبلغ الضريبة',

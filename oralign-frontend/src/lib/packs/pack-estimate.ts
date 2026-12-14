@@ -1,8 +1,8 @@
 /**
- * « Total estimé » of one case on the practitioner's pack catalogue
- * (/dashboard/packs): what a case costs in all, from the live settings.
+ * The pack once the study is deducted, on the practitioner's pack
+ * catalogue (/dashboard/packs), from the live settings.
  *
- * What the code charges (checked 2026-12-11, nothing here changes it):
+ * What the code charges:
  *   - the study (« Étude et plan de traitement 3D », the honoraires de
  *     traitement: CompanyBillingSettings.defaultTreatmentFee, HT) is paid
  *     on the order; the 3D plan cannot be prepared before it is paid
@@ -10,13 +10,11 @@
  *   - the CBCT supplement (cbctSupplementFee, HT) is added to that same
  *     charge when the practitioner attaches a CBCT to the order and the
  *     supplement is enabled (order-charge.ts);
- *   - the pack (its PackPrice, HT) is priced on the quote. Nothing paid on
- *     the order is taken off it: attachPack prices the quote from the pack
- *     price alone (quotation-payment-plan.service.ts). So the study comes
- *     ON TOP of the pack.
- * Each component is taxed on its own (TVA half-up to the millime) and the
- * components are summed, like the server (addTax per line). The droit de
- * timbre is added to each payment and stays out of the estimate.
+ *   - the pack (its PackPrice, HT) is priced on the quote MINUS the study,
+ *     CBCT included, even an offered one (owner decision 2026-12-14,
+ *     backend study-deduction.rules.ts): what is left of the pack is
+ *     taxed on its own, like the quote taxes its net.
+ * The droit de timbre is added to each payment and stays out of it.
  *
  * Pure: no React, no runtime import. The TVA maths come in as `split`
  * (lib/billing/tax-split `previewExclusiveSplit`), so `node --test` runs
@@ -31,7 +29,7 @@ export interface EstimateAmounts {
   ttc: number | null;
 }
 
-export type EstimateLineCode = 'pack' | 'study' | 'cbct';
+export type EstimateLineCode = 'pack' | 'study' | 'cbct' | 'rest';
 
 export interface EstimateLine extends EstimateAmounts {
   code: EstimateLineCode;
@@ -62,12 +60,14 @@ export interface CaseFeeLines {
 }
 
 export interface PackCaseEstimate {
-  /** The pack, then the study when there is one. */
-  lines: EstimateLine[];
-  /** Pack + study: the « Total estimé ». */
-  total: EstimateAmounts;
-  /** The CBCT supplement and the total with it; null when not offered. */
-  withCbct: { line: EstimateLine; total: EstimateAmounts } | null;
+  /** The pack at its catalogue price. */
+  pack: EstimateLine;
+  /** The study taken off the pack (HT), 0 when only the CBCT is priced. */
+  studyHt: number;
+  /** What is left to pay on the pack, HT with the TVA on top. */
+  rest: EstimateLine;
+  /** With a CBCT attached its supplement comes off too; null when not offered. */
+  withCbct: { cbctHt: number; rest: EstimateLine } | null;
 }
 
 /** `value × 1000` as an exact integer (same cleaning as tax-split). */
@@ -102,23 +102,6 @@ function lineOf(
   return { code, ht: taxed.ht, tva: taxed.tva, ttc: taxed.ttc };
 }
 
-/** Σ of the lines, in millimes; TVA / TTC null as soon as one line lacks them. */
-function sumOf(lines: EstimateAmounts[]): EstimateAmounts {
-  let ht = 0;
-  let tva: number | null = 0;
-  let ttc: number | null = 0;
-  for (const line of lines) {
-    ht += toMillimes(line.ht);
-    tva = tva === null || line.tva === null ? null : tva + toMillimes(line.tva);
-    ttc = ttc === null || line.ttc === null ? null : ttc + toMillimes(line.ttc);
-  }
-  return {
-    ht: fromMillimes(ht),
-    tva: tva === null ? null : fromMillimes(tva),
-    ttc: ttc === null ? null : fromMillimes(ttc),
-  };
-}
-
 /** The study and the CBCT supplement of one case, each taxed on its own. */
 export function caseFeeLines(
   settings: CaseFeeSettings | null | undefined,
@@ -141,15 +124,14 @@ export function hasCaseFees(fees: CaseFeeLines): boolean {
 }
 
 /**
- * The estimate of one arch option of a pack: pack + study, and the same
- * with the CBCT supplement. Null when the pack does not offer that arch,
- * when the case has no fee on top of the pack (nothing to add), or when
- * the fees are not charged in the pack's currency (never summed across
- * currencies).
+ * One arch option of a pack once the study is deducted, and the same with
+ * the CBCT supplement deducted too. The deduction is capped at the pack (it
+ * never goes below 0). Null when the pack does not offer that arch, when the
+ * case has no study fee nor CBCT supplement (nothing to deduct), or when the
+ * fees are not charged in the pack's currency (never mixed).
  *
  * `packTtc` is the TTC the API sent for the pack (the same half-up maths);
- * when present it is the pack line's TTC, so the total reads as the TTC
- * printed above it plus the fees.
+ * when present it is the pack line's TTC.
  */
 export function estimatePackCase(args: {
   packHt: number | null | undefined;
@@ -180,11 +162,22 @@ export function estimatePackCase(args: {
         }
       : lineOf('pack', ht, rate, split);
 
-  const lines = fees.study ? [pack, fees.study] : [pack];
-  const total = sumOf(lines);
+  const studyHt = Math.min(fees.study?.ht ?? 0, ht);
+  const restAfter = (deductedHt: number): EstimateLine =>
+    lineOf('rest', fromMillimes(toMillimes(ht) - toMillimes(deductedHt)), rate, split);
+  const withCbctHt = Math.min(
+    fromMillimes(toMillimes(fees.study?.ht ?? 0) + toMillimes(fees.cbct?.ht ?? 0)),
+    ht,
+  );
   return {
-    lines,
-    total,
-    withCbct: fees.cbct ? { line: fees.cbct, total: sumOf([total, fees.cbct]) } : null,
+    pack,
+    studyHt,
+    rest: restAfter(studyHt),
+    withCbct: fees.cbct
+      ? {
+          cbctHt: fromMillimes(toMillimes(withCbctHt) - toMillimes(studyHt)),
+          rest: restAfter(withCbctHt),
+        }
+      : null,
   };
 }

@@ -73,6 +73,7 @@ import {
   settleQuote,
   withLatestTransfers,
 } from '../quote-money';
+import { studyDeductionHt, studyValueHt } from '../study-deduction.rules';
 import { CompanyBillingSettingsService } from './company-billing-settings.service';
 import { QuotationPdfService } from './quotation-pdf.service';
 
@@ -362,7 +363,16 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
     }
     const quote = await this.prisma.quotation.findUnique({
       where: { id: quotationId },
-      include: { order: { select: { doctorId: true } } },
+      include: {
+        order: {
+          select: {
+            doctorId: true,
+            orderType: true,
+            studyFeeHt: true,
+            cbctFeeAmount: true,
+          },
+        },
+      },
     });
     if (!quote || quote.deletedAt) {
       throw new NotFoundException('Quotation not found');
@@ -395,14 +405,27 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
     const loyaltyAmountDecimal = loyaltyPercentDecimal.gt(0)
       ? grossDecimal.mul(loyaltyPercentDecimal).div(100).toDecimalPlaces(3)
       : new Prisma.Decimal(0);
-    const netDecimal = grossDecimal
-      .minus(loyaltyAmountDecimal)
-      .toDecimalPlaces(3);
     const loyaltyApplied = loyaltyAmountDecimal.gt(0);
     const grossPrice = grossDecimal.toNumber();
     const loyaltyAmount = loyaltyAmountDecimal.toNumber();
 
     const settings = await this.settings.getActive();
+    // The study of this case comes off the pack after the loyalty remise
+    // (study-deduction.rules.ts): its initial value, gift or not, derived
+    // afresh here like the remise so a re-attach never deducts twice.
+    const sameCurrency =
+      (price.currency || 'TND').toUpperCase() ===
+      (settings?.defaultCurrency || 'TND').toUpperCase();
+    const studyDeduction = sameCurrency
+      ? studyDeductionHt(
+          studyValueHt(quote.order, settings?.defaultTreatmentFee),
+          grossDecimal.minus(loyaltyAmountDecimal),
+        )
+      : new Prisma.Decimal(0);
+    const netDecimal = grossDecimal
+      .minus(loyaltyAmountDecimal)
+      .minus(studyDeduction)
+      .toDecimalPlaces(3);
     const tvaRate = Number(
       tvaRate3(resolveTvaRate(null, settings?.defaultTvaRate)),
     );
@@ -474,6 +497,7 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
           loyaltySourceQuarter: loyaltyApplied
             ? loyaltyReward.sourceQuarter
             : null,
+          studyDeductionHt: studyDeduction.gt(0) ? studyDeduction : null,
           // Mirror the new price onto the legacy Float columns too so the
           // PDF renderer + existing UI stay in sync. The legacy treatment/
           // fab/delivery breakdown is set to zero — for pack-based quotes
@@ -517,6 +541,7 @@ export class QuotationPaymentPlanService implements OnApplicationBootstrap {
               kind: 'pack',
               planCleared: true,
               pricesIncludeTax: false,
+              studyDeductionHt: studyDeduction.toFixed(3),
             },
           }),
         });

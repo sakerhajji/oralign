@@ -639,6 +639,13 @@ export function TreatmentFeePaymentDialog({
                 {t('feeUi.payDialog.keptDeclared')}
               </p>
             ) : null}
+            {/* The study comes off the pack of this case later
+                (study-deduction.rules.ts); a request's charge does not. */}
+            {hasAmountDue && !isChild ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t('feeUi.payDialog.deductedFromPack')}
+              </p>
+            ) : null}
             {/* Desktop: the notes under the amount, in the rail. The phone
                 gets the same copy after the methods (below the flow), so the
                 payer reaches the methods right after the amount. */}

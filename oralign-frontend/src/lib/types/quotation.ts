@@ -380,6 +380,12 @@ export interface Quotation {
   loyaltyDiscountAmount?: string | null;
   loyaltySourceYear?: number | null;
   loyaltySourceQuarter?: number | null;
+  /**
+   * The study of the case (fee + CBCT, HT) taken off the pack price,
+   * frozen when the pack was attached (Decimal string). null: nothing
+   * deducted. Totals: net HT = fees - discountAmount - studyDeductionHt.
+   */
+  studyDeductionHt?: string | null;
   // Read-only LOCALIZED display fields for the attached pack, joined on
   // the `getForOrder` read (NOT stored on the quote). Lets the order
   // summary render the pack name / expiration / finishing in the current

@@ -9,7 +9,7 @@ import { useT } from '@/lib/i18n/lang-context';
 import {
   caseFeeLines,
   estimatePackCase,
-  type EstimateAmounts,
+  type EstimateLine,
   type PackCaseEstimate as Estimate,
 } from '@/lib/packs/pack-estimate';
 import type { AvailablePack } from '@/lib/types';
@@ -29,15 +29,15 @@ interface ArchEstimate {
 }
 
 /**
- * « Total estimé d'un cas » under a pack's prices on the practitioner
- * catalogue: for each arch option, the pack plus the study paid on the
- * order (HT, its TTC underneath), the CBCT supplement as an option, and
- * the line-by-line sum behind a disclosure. The study comes ON TOP of the
- * pack (the code never deducts it: lib/packs/pack-estimate.ts). Stamp duty
- * stays out: it is added to each payment (the card's hint says so).
+ * « Forfait, étude déduite » under a pack's prices on the practitioner
+ * catalogue: for each arch option, what is left to pay on the pack once the
+ * study paid on the order is deducted (HT, its TTC underneath), the CBCT
+ * supplement deducted too when one is attached, and the sum behind a
+ * disclosure (lib/packs/pack-estimate.ts, the same rule as the quote).
+ * Stamp duty stays out: it is added to each payment (the caption says so).
  *
- * Nothing renders while the billing defaults are unknown, or when a case
- * costs nothing beyond the pack.
+ * Nothing renders while the billing defaults are unknown, or when there is
+ * nothing to deduct.
  */
 export function PackCaseEstimate({
   pack,
@@ -91,7 +91,9 @@ export function PackCaseEstimate({
   const caption = fees.study
     ? t('packEstimate.card.caption', { study: unbroken(ht(fees.study.ht)) })
     : t('packEstimate.card.captionNoStudy');
-  const plus = (text: string) => t('packEstimate.overview.plus', { amount: text });
+  const minus = (text: string) => t('packEstimate.card.minus', { amount: text });
+  // The CBCT comes off every arch alike (unless a pack is below the study).
+  const cbctHt = priced[0].estimate.withCbct?.cbctHt ?? null;
   return (
     <section
       aria-labelledby={titleId}
@@ -113,10 +115,10 @@ export function PackCaseEstimate({
           >
             <dt className="text-muted-foreground">{label}</dt>
             <dd className="text-right text-base font-semibold whitespace-nowrap tabular-nums">
-              {ht(estimate.total.ht)}
-              {estimate.total.ttc !== null ? (
+              {ht(estimate.rest.ht)}
+              {estimate.rest.ttc !== null ? (
                 <span className="block text-xs font-normal text-muted-foreground">
-                  {ttc(estimate.total.ttc)}
+                  {ttc(estimate.rest.ttc)}
                 </span>
               ) : null}
             </dd>
@@ -124,20 +126,17 @@ export function PackCaseEstimate({
         ))}
       </dl>
 
-      {/* The CBCT supplement, the same for every arch: one optional row,
-          amounts kept whole; in a narrow card they wrap under the label,
-          like the rows above. */}
-      {fees.cbct ? (
+      {/* The CBCT supplement, deducted alike for every arch: one optional
+          row, its amount kept whole; in a narrow card it wraps under the
+          label, like the rows above. */}
+      {cbctHt !== null && cbctHt > 0 ? (
         <dl className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-primary/10 px-3 py-2 text-xs leading-snug text-muted-foreground">
           <dt className="flex min-w-0 items-start gap-1.5">
             <ScanLineIcon className="mt-px size-3.5 shrink-0" aria-hidden="true" />
             {t('packEstimate.card.cbctIf')}
           </dt>
           <dd className="shrink-0 text-right whitespace-nowrap tabular-nums">
-            {plus(ht(fees.cbct.ht))}
-            {fees.cbct.ttc !== null ? (
-              <span className="block">{plus(ttc(fees.cbct.ttc))}</span>
-            ) : null}
+            {minus(ht(cbctHt))}
           </dd>
         </dl>
       ) : null}
@@ -170,7 +169,7 @@ export function PackCaseEstimate({
             }
             money={money}
             ht={ht}
-            ttc={ttc}
+            minus={minus}
           />
         ))}
       </div>
@@ -178,29 +177,25 @@ export function PackCaseEstimate({
   );
 }
 
-/** One arch's sum: the HT lines, the TVA, the total, then the CBCT option. */
+/** One arch: the pack, the study deducted, what is left (HT, TVA, TTC), then with a CBCT. */
 function EstimateDetail({
   label,
   estimate,
   rateLabel,
   money,
   ht,
-  ttc,
+  minus,
 }: {
   label: string;
   estimate: Estimate;
   rateLabel: string | null;
   money: (amount: number) => string;
   ht: (amount: number) => string;
-  ttc: (amount: number) => string;
+  minus: (text: string) => string;
 }) {
   const { t } = useT();
-  const lineLabel = {
-    pack: t('packEstimate.card.linePack'),
-    study: t('packEstimate.card.lineStudy'),
-    cbct: t('packEstimate.card.lineCbct'),
-  } as const;
-  const totalOf = (total: EstimateAmounts) => (total.ttc !== null ? ttc(total.ttc) : ht(total.ht));
+  const leftToPay = (rest: EstimateLine) => (rest.ttc !== null ? money(rest.ttc) : ht(rest.ht));
+  const { rest, withCbct } = estimate;
 
   return (
     <div>
@@ -208,27 +203,28 @@ function EstimateDetail({
         {label}
       </p>
       <dl className="mt-1 space-y-0.5 text-xs">
-        {estimate.lines.map((line) => (
-          <DetailRow key={line.code} label={lineLabel[line.code]} value={ht(line.ht)} />
-        ))}
-        {rateLabel !== null && estimate.total.tva !== null ? (
-          <DetailRow label={rateLabel} value={money(estimate.total.tva)} />
+        <DetailRow label={t('packEstimate.card.linePack')} value={ht(estimate.pack.ht)} />
+        {estimate.studyHt > 0 ? (
+          <DetailRow
+            label={t('packEstimate.card.lineStudy')}
+            value={minus(ht(estimate.studyHt))}
+          />
         ) : null}
-        <DetailRow
-          label={t('packEstimate.card.lineTotal')}
-          value={totalOf(estimate.total)}
-          strong
-        />
-        {estimate.withCbct ? (
+        <DetailRow label={t('packEstimate.card.lineRest')} value={ht(rest.ht)} />
+        {rateLabel !== null && rest.tva !== null ? (
+          <DetailRow label={rateLabel} value={money(rest.tva)} />
+        ) : null}
+        <DetailRow label={t('packEstimate.card.lineTotal')} value={leftToPay(rest)} strong />
+        {withCbct && withCbct.cbctHt > 0 ? (
           <>
             <DetailRow
-              label={lineLabel.cbct}
-              value={t('packEstimate.overview.plus', { amount: ht(estimate.withCbct.line.ht) })}
+              label={t('packEstimate.card.lineCbct')}
+              value={minus(ht(withCbct.cbctHt))}
               muted
             />
             <DetailRow
               label={t('packEstimate.card.lineTotalCbct')}
-              value={totalOf(estimate.withCbct.total)}
+              value={leftToPay(withCbct.rest)}
               muted
             />
           </>

@@ -46,6 +46,7 @@ import {
   splitInclusive,
   toAmount,
   tvaRate3,
+  type NumLike,
 } from '../../common/billing/tax-split';
 import {
   advanceOrderWhenPaid,
@@ -240,6 +241,8 @@ export class QuotationService {
    *   1 690 @ 19 -> HT 1 690,000, TVA 321,100, TTC 2 011,100.
    * Every quote created since 2026-12-04 (pricesIncludeTax false) and the
    * edit of a legacy packless quote stored HT (see isTtcPriced).
+   * `studyDeduction` is the study a pack quote takes off after the remise
+   * (Quotation.studyDeductionHt, study-deduction.rules.ts).
    */
   static computeHtTotals(
     treatmentFees: number,
@@ -247,13 +250,17 @@ export class QuotationService {
     deliveryFees: number,
     discountAmount: number,
     tvaRate: number,
+    studyDeduction: NumLike = 0,
   ): QuoteTotals {
-    const ht = QuotationService.netOfFees(
+    const afterRemise = QuotationService.netOfFees(
       treatmentFees,
       fabricationFees,
       deliveryFees,
       discountAmount,
     );
+    // Capped like the remise: the pack never goes below 0.
+    const deduction = Prisma.Decimal.max(0, round3(studyDeduction));
+    const ht = afterRemise.minus(Prisma.Decimal.min(deduction, afterRemise));
     const taxed = addTax(ht, Math.max(0, Number(tvaRate) || 0));
     return {
       subTotalHt: toAmount(taxed.ht),
@@ -326,7 +333,11 @@ export class QuotationService {
     return {
       ...fees,
       tvaRate,
-      ...QuotationService.computeHtTotals(...args, tvaRate),
+      ...QuotationService.computeHtTotals(
+        ...args,
+        tvaRate,
+        stored.studyDeductionHt ?? 0,
+      ),
     };
   }
 

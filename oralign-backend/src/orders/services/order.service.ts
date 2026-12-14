@@ -46,6 +46,7 @@ import {
 import { assertNoDependents } from '../../common/deletion/deletion-blocked';
 import { OrderAuditService } from './order-audit.service';
 import { WelcomeGiftService } from './welcome-gift.service';
+import { readTreatmentFeeSettings } from '../../payments/services/payment-rules';
 import { startCoverageWindow, startsCoverageWindow } from '../coverage-window';
 import {
   planChildOverride,
@@ -694,12 +695,19 @@ export class OrderService {
       // for him). Locked read, so the daily sweep cannot deactivate him
       // between this check and the submission it would then ignore.
       await assertDoctorCanOrderLocked(tx, current.doctorId);
+      // The study's initial value, frozen now: a pack quote of this case
+      // deducts it (study-deduction.rules.ts). Kept when an admin sent the
+      // case back to draft and it is submitted again.
+      const studyFeeHt =
+        current.studyFeeHt ??
+        (await readTreatmentFeeSettings(tx)).defaultTreatmentFee;
       const updated = await tx.dentalOrder.update({
         where: { id },
         data: {
           status: OrderStatus.submitted,
           submittedAt,
           termsAcceptedAt: submittedAt,
+          studyFeeHt,
         },
         include: orderInclude,
       });

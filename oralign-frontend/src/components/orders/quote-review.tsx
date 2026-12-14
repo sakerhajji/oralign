@@ -581,10 +581,13 @@ function AdminLayout({
   // Settled so far (cash + retenue, i.e. TTC). The new total may not go
   // below it: compared TTC with TTC (an HT quote's net gets its TVA).
   const received = toAmount(quote.receivedAmount ?? quote.paidAmount);
-  const newTotal = Math.max(
+  // As the server prices it: the remise, then the study of the case
+  // (frozen on the quote when the pack was attached), each capped at 0.
+  const afterRemise = Math.max(
     0,
-    quote.treatmentFees + form.deliveryFees - form.discountAmount,
+    minusMoney(sumMoney(quote.treatmentFees, form.deliveryFees), form.discountAmount),
   );
+  const newTotal = Math.max(0, minusMoney(afterRemise, toAmount(quote.studyDeductionHt)));
   const newTtc = quoteNewTtc(
     { pricesIncludeTax: quote.pricesIncludeTax, tvaRate: editRate(quote, defaultTvaRate) },
     newTotal,
@@ -1191,6 +1194,12 @@ function QuoteSummary({
                 lang,
               )}
               value={`− ${money(form.discountAmount)}`}
+            />
+          ) : null}
+          {toAmount(quote.studyDeductionHt) > 0 ? (
+            <SummaryRow
+              label={htLabel(t('quoteEditor.studyDeduction'))}
+              value={`− ${money(toAmount(quote.studyDeductionHt))}`}
             />
           ) : null}
           {hasPack ? (

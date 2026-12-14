@@ -406,6 +406,8 @@ export const commerceDomainDict = {
     optional: { en: 'optional', fr: 'facultatif' } as T,
     deliveryFees: { en: 'Delivery fees', fr: 'Frais de livraison' } as T,
     discount: { en: 'Discount', fr: 'Remise' } as T,
+    /** The study of the case taken off the pack (Quotation.studyDeductionHt). */
+    studyDeduction: { en: 'Study deducted', fr: 'Étude déduite' } as T,
     adjustRebalances: {
       en: 'When you save, the unpaid installments are adjusted to the new total. Paid installments stay as they are.',
       fr: 'À l’enregistrement, les échéances non payées sont ajustées au nouveau total. Les échéances déjà payées ne changent pas.',
@@ -773,6 +775,10 @@ export const commerceDomainDict = {
 
     // quote-pack-panel.tsx — doctor plan view
     doctor: {
+      // The pack's breakdown when the study of the case is deducted.
+      packPrice: { en: 'Pack price', fr: 'Prix du forfait' } as T,
+      studyDeducted: { en: 'Study of the case, deducted', fr: 'Étude du cas, déduite' } as T,
+      packLeft: { en: 'Left to pay on the pack', fr: 'Reste à payer sur le forfait' } as T,
       payAllTitle: { en: 'Pay everything at once', fr: 'Tout payer en une fois' } as T,
       // "<before> <count> <middle> <sum> <after>"
       payAllBefore: { en: 'You have', fr: 'Vous avez' } as T,
@@ -1129,6 +1135,10 @@ export const commerceDomainDict = {
     payDialog: {
       title: { en: 'Pay treatment fee', fr: 'Payer les honoraires de traitement' } as T,
       orderCode: { en: 'Order {code}', fr: 'Commande {code}' } as T,
+      deductedFromPack: {
+        en: 'This study (excl. tax) will be deducted from the price of this case’s pack.',
+        fr: 'Cette étude (hors TVA) sera déduite du prix du forfait de ce cas.',
+      } as T,
       // The headline: fee (+ CBCT) TTC + droit de timbre - retenue.
       amountToPay: { en: 'Amount to pay', fr: 'Montant à payer' } as T,
       // Breakdown lines shown when the order carries a CBCT supplement
@@ -2045,8 +2055,8 @@ export const commerceDomainDict = {
       studySection: { en: 'The preliminary study', fr: 'L’étude préalable' } as T,
       studyRow: { en: 'Study and 3D treatment plan', fr: 'Étude et plan de traitement 3D' } as T,
       studyRowHint: {
-        en: 'Treatment fee, paid on the order',
-        fr: 'Honoraires de traitement, réglés sur la commande',
+        en: 'Treatment fee, paid on the order, deducted from the pack',
+        fr: 'Honoraires de traitement, réglés sur la commande, déduits du forfait',
       } as T,
       dicomRow: { en: 'DICOM files supplement', fr: 'Supplément fichiers DICOM' } as T,
       dicomRowHint: {
@@ -2055,11 +2065,11 @@ export const commerceDomainDict = {
       } as T,
       /** « + 50,000 TND HT » — {amount} is the whole amount with its basis. */
       plus: { en: '+ {amount}', fr: '+ {amount}' } as T,
-      // The dark band. Not the « déduite » sentence: the study is paid on
-      // the order and the pack quote is priced without it.
+      // The dark band: the pack quote deducts the study (owner decision
+      // 2026-12-14, backend study-deduction.rules.ts), an offered one too.
       band: {
-        en: 'The study is paid on the order, before your 3D treatment plan is prepared. It comes on top of the pack price.',
-        fr: 'L’étude est réglée sur la commande, avant la préparation de votre plan de traitement 3D. Elle s’ajoute au prix du forfait.',
+        en: 'The study is paid on the order, before your 3D treatment plan is prepared. Its full amount, CBCT included, is then deducted from the pack price, even when the study is offered.',
+        fr: 'L’étude est réglée sur la commande, avant la préparation de votre plan de traitement 3D. Son montant, CBCT compris, est ensuite intégralement déduit du prix du forfait, même lorsque l’étude vous est offerte.',
       } as T,
       loadError: {
         en: 'The study fees could not be loaded.',
@@ -2079,25 +2089,28 @@ export const commerceDomainDict = {
       } as T,
     },
     card: {
-      title: { en: 'Estimated total per case', fr: 'Total estimé d’un cas' } as T,
+      title: { en: 'Pack after the study', fr: 'Forfait, étude déduite' } as T,
       /** {study} is « 300,000 TND HT ». */
       caption: {
-        en: 'Pack + study ({study}) · stamp duty not included',
-        fr: 'Forfait + étude ({study}) · hors droit de timbre',
+        en: 'The study ({study}) paid on the order is deducted · stamp duty not included',
+        fr: 'L’étude ({study}) réglée à la commande est déduite · hors droit de timbre',
       } as T,
       captionNoStudy: {
-        en: 'Pack · stamp duty not included',
-        fr: 'Forfait · hors droit de timbre',
+        en: 'A CBCT supplement paid on the order is deducted · stamp duty not included',
+        fr: 'Un supplément CBCT réglé à la commande est déduit · hors droit de timbre',
       } as T,
-      /** The optional row under the totals; its amounts sit on the right. */
+      /** The optional row under the amounts; its amount sits on the right. */
       cbctIf: { en: 'If you attach a CBCT', fr: 'Si vous joignez un CBCT' } as T,
+      /** « − 50,000 TND HT » — {amount} is the whole amount with its basis. */
+      minus: { en: '− {amount}', fr: '− {amount}' } as T,
       detailsShow: { en: 'How it adds up', fr: 'Détail du calcul' } as T,
       detailsHide: { en: 'Hide the details', fr: 'Masquer le détail' } as T,
       linePack: { en: 'Pack', fr: 'Forfait' } as T,
-      lineStudy: { en: 'Study and 3D plan', fr: 'Étude et plan 3D' } as T,
-      lineTotal: { en: 'Estimated total', fr: 'Total estimé' } as T,
-      lineCbct: { en: 'CBCT supplement, if attached', fr: 'Supplément CBCT, si joint' } as T,
-      lineTotalCbct: { en: 'Total with a CBCT', fr: 'Total avec CBCT' } as T,
+      lineStudy: { en: 'Study deducted', fr: 'Étude déduite' } as T,
+      lineRest: { en: 'Left to pay, excl. tax', fr: 'Reste à payer HT' } as T,
+      lineTotal: { en: 'Left to pay on the pack', fr: 'Reste à payer sur le forfait' } as T,
+      lineCbct: { en: 'CBCT supplement deducted, if attached', fr: 'Supplément CBCT déduit, si joint' } as T,
+      lineTotalCbct: { en: 'Left to pay with a CBCT', fr: 'Reste à payer avec un CBCT' } as T,
     },
   },
 };

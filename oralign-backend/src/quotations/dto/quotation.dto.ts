@@ -258,6 +258,12 @@ export class QuotationResponseDto {
 
   @ApiPropertyOptional({
     description:
+      'The study (fee + CBCT, HT) taken off the pack price, frozen when the pack was attached (Decimal string). null: nothing deducted.',
+  })
+  studyDeductionHt?: string | null;
+
+  @ApiPropertyOptional({
+    description:
       'Pack quotes: the TTC the plan covers (Decimal string). Legacy quotes: null.',
   })
   totalPrice?: string | null;

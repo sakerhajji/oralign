@@ -950,6 +950,15 @@ export class QuotationPdfService implements OnModuleDestroy {
         kind: 'discount',
       });
     }
+    // After the remise, like the server takes it off (attachPack).
+    const studyDeduction = this.toNumber(quote.studyDeductionHt, 0);
+    if (studyDeduction > 0) {
+      rows.push({
+        label: labels.studyDeduction,
+        amount: -studyDeduction,
+        kind: 'discount',
+      });
+    }
     return rows;
   }
 

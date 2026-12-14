@@ -1,4 +1,4 @@
-import { OrderStatus, OrderType, UserRole } from '@prisma/client';
+import { OrderStatus, OrderType, Prisma, UserRole } from '@prisma/client';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { OrderAccessPolicy } from '../../common/access/order-access.policy';
@@ -29,13 +29,15 @@ const draft = {
   status: OrderStatus.draft,
   submittedAt: null,
   useCbctWithScans: false,
+  studyFeeHt: null as Prisma.Decimal | null,
   files: [],
   doctor: { fullName: 'Dr Test' },
   patient: { fullName: 'Patient' },
 };
 
-function makeService(gifted: boolean) {
-  const updated = { ...draft, status: OrderStatus.submitted, tag: 'updated' };
+function makeService(gifted: boolean, order: Partial<typeof draft> = {}) {
+  const current = { ...draft, ...order };
+  const updated = { ...current, status: OrderStatus.submitted, tag: 'updated' };
   const reread = { ...updated, tag: 'reread' };
   const tx = {
     // The doctor's row, locked by the dormant-account check: not dormant.
@@ -45,6 +47,12 @@ function makeService(gifted: boolean) {
       findUniqueOrThrow: jest.fn().mockResolvedValue(reread),
     },
     orderAuditLog: { create: jest.fn().mockResolvedValue({}) },
+    // The study fee in the settings today: 300 HT.
+    companyBillingSettings: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ defaultTreatmentFee: new Prisma.Decimal(300) }),
+    },
   };
   const prisma = {
     $transaction: jest.fn((run: (client: typeof tx) => unknown) => run(tx)),
@@ -59,7 +67,9 @@ function makeService(gifted: boolean) {
     } as unknown as OrderAuditService,
     { applyOnSubmit } as unknown as WelcomeGiftService,
   );
-  jest.spyOn(service, 'findAccessibleOrder').mockResolvedValue(draft as never);
+  jest
+    .spyOn(service, 'findAccessibleOrder')
+    .mockResolvedValue(current as never);
   return { service, tx, applyOnSubmit };
 }
 
@@ -112,5 +122,33 @@ describe('OrderService.submitOrder — welcome gift wiring', () => {
       service.submitOrder('o-1', { termsAccepted: false }, doctor),
     ).rejects.toMatchObject({ statusCode: 400 });
     expect(applyOnSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe('OrderService.submitOrder — the study value is frozen', () => {
+  const studyFeeWritten = (tx: ReturnType<typeof makeService>['tx']) =>
+    (
+      tx.dentalOrder.update.mock.calls[0][0] as {
+        data: { studyFeeHt: Prisma.Decimal };
+      }
+    ).data.studyFeeHt.toFixed(3);
+
+  it('writes the study fee of the settings with the submission', async () => {
+    const { service, tx } = makeService(false);
+
+    await service.submitOrder('o-1', { termsAccepted: true }, doctor);
+
+    expect(studyFeeWritten(tx)).toBe('300.000');
+  });
+
+  it('keeps the value of a case sent back to draft and submitted again', async () => {
+    const { service, tx } = makeService(false, {
+      studyFeeHt: new Prisma.Decimal(250),
+    });
+
+    await service.submitOrder('o-1', { termsAccepted: true }, doctor);
+
+    expect(studyFeeWritten(tx)).toBe('250.000');
+    expect(tx.companyBillingSettings.findFirst).not.toHaveBeenCalled();
   });
 });

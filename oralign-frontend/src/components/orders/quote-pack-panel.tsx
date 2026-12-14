@@ -544,6 +544,40 @@ function PackSummary({
   );
 }
 
+/**
+ * The doctor's pack breakdown when the study of the case was deducted
+ * (owner decision 2026-12-14): the pack's initial price, the remise, the
+ * study taken off and what is left HT. The TTC sits in PackSummary above.
+ */
+function StudyDeductionBreakdown({ quote }: { quote: Quotation }) {
+  const { t } = useT();
+  const deduction = toDec(quote.studyDeductionHt);
+  if (!(deduction > 0)) return null;
+  const ht = (amount: number) =>
+    t('taxBasis.htAmount', { amount: money(amount, quote.currency) });
+  const rows: { label: string; value: string; strong?: boolean }[] = [
+    { label: t('quoteUi.doctor.packPrice'), value: ht(quote.treatmentFees) },
+    ...(quote.discountAmount > 0
+      ? [{ label: t('quoteEditor.discount'), value: `− ${ht(quote.discountAmount)}` }]
+      : []),
+    { label: t('quoteUi.doctor.studyDeducted'), value: `− ${ht(deduction)}` },
+    { label: t('quoteUi.doctor.packLeft'), value: ht(toDec(quote.subTotalHt)), strong: true },
+  ];
+  return (
+    <dl className="mt-2 space-y-1 border-t pt-2 text-sm">
+      {rows.map((row) => (
+        <div
+          key={row.label}
+          className={cn('flex items-baseline justify-between gap-3', row.strong && 'font-medium')}
+        >
+          <dt className={cn('min-w-0', !row.strong && 'text-muted-foreground')}>{row.label}</dt>
+          <dd className="shrink-0 tabular-nums">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 // ═══════════════════════════════════════════════════════════════════════
 // Admin — Plan builder (full_payment OR installments with N tranches)
 // ═══════════════════════════════════════════════════════════════════════
@@ -2448,6 +2482,7 @@ function DoctorPlanView({
       <Card size="sm">
         <CardContent>
           <PackSummary quote={quote} price={quote.totalPrice} />
+          <StudyDeductionBreakdown quote={quote} />
           {plan.count > 0 && plan.stamps > 0 ? (
             <dl className="mt-2 space-y-1 border-t pt-2 text-sm">
               <div className="flex items-baseline justify-between gap-3">

@@ -851,6 +851,15 @@ model DentalOrder {
   cbctFeeAmount                 Decimal?                  @db.Decimal(12, 3)
   cbctFeeCurrency               String?
 
+  // ── Study value, frozen at submission (2026-12-14) ─────────────
+  // CompanyBillingSettings.defaultTreatmentFee (HT) when the case left
+  // draft. With cbctFeeAmount it is the study's INITIAL value, which a
+  // pack quote of this case deducts (Quotation.studyDeductionHt), gift
+  // or not: see quotations/study-deduction.rules.ts. Never re-priced.
+  // NULL on drafts and children; migration 20261214000000 filled the
+  // cases submitted before.
+  studyFeeHt                    Decimal?                  @db.Decimal(12, 3)
+
   // ── Welcome gift (once per doctor mark) ─────────────────────────
   // Stamped by WelcomeGiftService on the next case a doctor submits
   // while their mark is clear (User.welcomeGiftUsedAt NULL): the
@@ -2215,6 +2224,14 @@ model Quotation {
   // reward. Null means no loyalty reward was actually applied.
   loyaltySourceYear       Int?
   loyaltySourceQuarter    Int?
+
+  // ── Study deduction (2026-12-14) ─────────────────────────────────
+  // The study's initial value (order studyFeeHt + CBCT) taken off the pack
+  // price, HT, frozen when the pack is attached and capped at the pack
+  // after the loyalty remise. Totals: net HT = fees - discountAmount -
+  // studyDeductionHt. NULL = nothing deducted (packless quote, child
+  // order, quote priced before the rule, study worth 0).
+  studyDeductionHt        Decimal?         @db.Decimal(12, 3)
 
   // ── Payment plan + status ───────────────────────────────────────
   paymentMode           PaymentMode?

@@ -833,6 +833,50 @@ describe('QuotationService.update — quote priced HT (pricesIncludeTax false)',
       totalTtc: 1190,
     });
   });
+
+  it('keeps the study deducted when the admin edits the money (no second deduction)', async () => {
+    // Pack 2 000 HT, study 300 deducted -> 1 700 HT -> 2 023 TTC.
+    const { service, db } = world({
+      quote: htPackQuote({
+        treatmentFees: 2000,
+        subTotalHt: 1700,
+        tvaAmount: 323,
+        totalTtc: 2023,
+        totalPrice: D('2023.000'),
+        remainingAmount: D('2023.000'),
+        studyDeductionHt: D('300.000'),
+      }),
+    });
+
+    await service.update('q-1', { deliveryFees: 50 }, admin);
+
+    // 2 000 + 50 delivery - 300 study = 1 750 HT @ 19 % -> 2 082.5 TTC.
+    expect(updateData(db)).toMatchObject({
+      treatmentFees: 2000,
+      deliveryFees: 50,
+      subTotalHt: 1750,
+      tvaAmount: 332.5,
+      totalTtc: 2082.5,
+    });
+    expect(updateData(db)).not.toHaveProperty('studyDeductionHt');
+  });
+});
+
+describe('QuotationService.computeHtTotals — study deducted after the remise', () => {
+  it('takes the study off the pack once the remise is applied', () => {
+    // 2 000 - 200 remise - 300 study = 1 500 HT @ 19 %.
+    expect(QuotationService.computeHtTotals(2000, 0, 0, 200, 19, 300)).toEqual(
+      { subTotalHt: 1500, tvaAmount: 285, totalTtc: 1785 },
+    );
+  });
+
+  it('never takes the pack below 0', () => {
+    expect(QuotationService.computeHtTotals(250, 0, 0, 0, 19, 300)).toEqual({
+      subTotalHt: 0,
+      tvaAmount: 0,
+      totalTtc: 0,
+    });
+  });
 });
 
 describe('QuotationService.cancel — delete while no money was received', () => {

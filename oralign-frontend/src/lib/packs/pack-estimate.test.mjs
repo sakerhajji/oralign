@@ -1,11 +1,10 @@
 // Run: node --test src/lib/packs/pack-estimate.test.mjs
 // (Node >= 22.18 strips the TypeScript types of the imported modules.)
 //
-// « Total estimé » of a case on the practitioner's pack catalogue: the
-// pack (HT) plus the study paid on the order (HT), each taxed on its own
-// and summed like the server; the CBCT supplement as an option. The study
-// is NOT deducted from the pack: attachPack prices the quote from the pack
-// price alone, so the estimate adds it on top.
+// The pack once the study is deducted, on the practitioner's pack
+// catalogue: the study paid on the order (HT, CBCT included when one is
+// attached) comes off the pack price, and what is left is taxed on its own,
+// like attachPack prices the quote (owner decision 2026-12-14).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { previewExclusiveSplit } from '../billing/tax-split.ts';
@@ -33,46 +32,42 @@ const estimate = (over = {}) =>
   });
 
 describe('estimatePackCase', () => {
-  it('adds the study on top of the pack, each taxed on its own', () => {
-    const e = estimate();
-    assert.deepEqual(
-      e.lines.map((l) => [l.code, l.ht, l.tva, l.ttc]),
-      [
-        ['pack', 1690, 321.1, 2011.1],
-        ['study', 300, 57, 357],
-      ],
-    );
-    assert.deepEqual(e.total, { ht: 1990, tva: 378.1, ttc: 2368.1 });
+  it('deducts the study from the pack and taxes what is left', () => {
+    const e = estimate({ packHt: 2000 });
+    assert.equal(e.studyHt, 300);
+    assert.deepEqual(e.rest, { code: 'rest', ht: 1700, tva: 323, ttc: 2023 });
+    assert.deepEqual(e.pack, { code: 'pack', ht: 2000, tva: 380, ttc: 2380 });
   });
 
-  it('gives the CBCT supplement and the total with it', () => {
-    const e = estimate();
-    assert.deepEqual(e.withCbct.line, { code: 'cbct', ht: 50, tva: 9.5, ttc: 59.5 });
-    assert.deepEqual(e.withCbct.total, { ht: 2040, tva: 387.6, ttc: 2427.6 });
-  });
-
-  it('sums the line TTCs, never the TVA of the sum (half-up per line)', () => {
-    // 0,350 + 0,350 at 19 %: 0,417 + 0,417 = 0,834 (the sum taxed once is 0,833).
-    const e = estimate({ packHt: 0.35, settings: settings({ defaultTreatmentFee: 0.35 }) });
-    assert.equal(e.total.ttc, 0.834);
-    assert.equal(e.total.tva, 0.134);
+  it('deducts the CBCT supplement too when one is attached', () => {
+    const e = estimate({ packHt: 2000 });
+    assert.equal(e.withCbct.cbctHt, 50);
+    assert.deepEqual(e.withCbct.rest, { code: 'rest', ht: 1650, tva: 313.5, ttc: 1963.5 });
   });
 
   it('keeps the TTC the API sent for the pack', () => {
     const e = estimate({ packHt: 845, packTtc: 1005.55 });
-    assert.deepEqual(e.lines[0], { code: 'pack', ht: 845, tva: 160.55, ttc: 1005.55 });
-    assert.equal(e.total.ttc, 1362.55);
+    assert.deepEqual(e.pack, { code: 'pack', ht: 845, tva: 160.55, ttc: 1005.55 });
+    assert.equal(e.rest.ht, 545);
   });
 
   it('ignores a sent pack TTC below the HT and prices it instead', () => {
     const e = estimate({ packHt: 1000, packTtc: 10 });
-    assert.equal(e.lines[0].ttc, 1190);
+    assert.equal(e.pack.ttc, 1190);
   });
 
   it('works on 3-decimal rates and amounts without float drift', () => {
     const e = estimate({ packHt: 3190, tvaRate: 7.5, settings: settings({ defaultTreatmentFee: 280.5 }) });
-    // 3 190 → 239,250 TVA; 280,5 → 21,0375 → 21,038 (half-up).
-    assert.deepEqual(e.total, { ht: 3470.5, tva: 260.288, ttc: 3730.788 });
+    // 3 190 - 280,5 = 2 909,5 -> TVA 218,2125 -> 218,213 (half-up).
+    assert.deepEqual(e.rest, { code: 'rest', ht: 2909.5, tva: 218.213, ttc: 3127.713 });
+  });
+
+  it('never takes the pack below 0', () => {
+    const e = estimate({ packHt: 320 });
+    assert.equal(e.studyHt, 300);
+    assert.equal(e.rest.ht, 20);
+    assert.equal(e.withCbct.cbctHt, 20);
+    assert.deepEqual(e.withCbct.rest, { code: 'rest', ht: 0, tva: 0, ttc: 0 });
   });
 
   it('leaves the CBCT out when the supplement is disabled or not priced', () => {
@@ -83,8 +78,8 @@ describe('estimatePackCase', () => {
 
   it('reads string amounts like the API Decimals', () => {
     const e = estimate({ settings: settings({ defaultTreatmentFee: '300.000', cbctSupplementFee: '50.000' }) });
-    assert.equal(e.total.ht, 1990);
-    assert.equal(e.withCbct.total.ht, 2040);
+    assert.equal(e.rest.ht, 1390);
+    assert.equal(e.withCbct.rest.ht, 1340);
   });
 
   it('has no estimate for an arch the pack does not offer', () => {
@@ -92,7 +87,7 @@ describe('estimatePackCase', () => {
     assert.equal(estimate({ packHt: undefined }), null);
   });
 
-  it('has no estimate when nothing comes on top of the pack', () => {
+  it('has no estimate when there is nothing to deduct', () => {
     assert.equal(
       estimate({ settings: settings({ defaultTreatmentFee: 0, cbctSupplementEnabled: false }) }),
       null,
@@ -100,14 +95,14 @@ describe('estimatePackCase', () => {
     assert.equal(estimate({ settings: null }), null);
   });
 
-  it('keeps the pack alone when only the CBCT supplement is priced', () => {
+  it('deducts only the CBCT when the study is not priced', () => {
     const e = estimate({ settings: settings({ defaultTreatmentFee: 0 }) });
-    assert.deepEqual(e.lines.map((l) => l.code), ['pack']);
-    assert.equal(e.total.ttc, 2011.1);
-    assert.equal(e.withCbct.total.ttc, 2070.6);
+    assert.equal(e.studyHt, 0);
+    assert.equal(e.rest.ht, 1690);
+    assert.equal(e.withCbct.rest.ht, 1640);
   });
 
-  it('never sums across currencies', () => {
+  it('never mixes currencies', () => {
     assert.equal(estimate({ packCurrency: 'EUR' }), null);
     // Blank currencies read as the merchant default, case-insensitively.
     assert.notEqual(estimate({ packCurrency: 'tnd' }), null);
@@ -116,13 +111,13 @@ describe('estimatePackCase', () => {
 
   it('gives HT only when no TVA rate is known', () => {
     const e = estimate({ tvaRate: null, packTtc: 2011.1 });
-    assert.deepEqual(e.total, { ht: 1990, tva: null, ttc: null });
-    assert.deepEqual(e.withCbct.total, { ht: 2040, tva: null, ttc: null });
+    assert.deepEqual(e.rest, { code: 'rest', ht: 1390, tva: null, ttc: null });
+    assert.deepEqual(e.withCbct.rest, { code: 'rest', ht: 1340, tva: null, ttc: null });
   });
 
   it('reads a 0 % rate as a rate (TTC = HT)', () => {
     const e = estimate({ tvaRate: 0 });
-    assert.deepEqual(e.total, { ht: 1990, tva: 0, ttc: 1990 });
+    assert.deepEqual(e.rest, { code: 'rest', ht: 1390, tva: 0, ttc: 1390 });
   });
 });
 
@@ -153,7 +148,7 @@ describe('caseFeeLines / hasCaseFees', () => {
 });
 
 describe('packEstimate copy', () => {
-  it('exists in both app languages and never claims the study is deducted', async () => {
+  it('exists in both app languages', async () => {
     const { commerceDomainDict } = await import('../i18n/dict.commerce-domain.ts');
     const leaves = [];
     const walk = (node, path) => {
@@ -168,12 +163,14 @@ describe('packEstimate copy', () => {
     for (const [path, leaf] of leaves) {
       assert.deepEqual(Object.keys(leaf).sort(), ['en', 'fr'], path);
       assert.ok(leaf.fr.trim() && leaf.en.trim(), path);
-      assert.doesNotMatch(leaf.fr, /déduit/i, path);
-      assert.doesNotMatch(leaf.en, /deduct/i, path);
     }
-    // The band says what the code does: paid on the order, on top of the pack.
+  });
+
+  it('says what the code does: the study is deducted, never added on top', async () => {
+    const { commerceDomainDict } = await import('../i18n/dict.commerce-domain.ts');
     const band = commerceDomainDict.packEstimate.overview.band;
-    assert.match(band.fr, /s’ajoute au prix du forfait/);
-    assert.match(band.en, /on top of the pack price/);
+    assert.match(band.fr, /déduit du prix du forfait/);
+    assert.match(band.en, /deducted from the pack price/);
+    assert.doesNotMatch(JSON.stringify(commerceDomainDict.packEstimate), /s’ajoute|on top of the pack/);
   });
 });

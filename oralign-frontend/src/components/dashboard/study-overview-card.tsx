@@ -19,10 +19,10 @@ import { formatPrice } from '@/lib/utils/currency';
  * why to attach a cone beam, and what the study costs from the live
  * settings (the fee and the CBCT supplement, HT with their TTC).
  *
- * The dark band says the study is paid on the order, then deducted from
- * the pack price, CBCT included, even an offered one (owner decision
- * 2026-12-14; the quote does it, backend study-deduction.rules.ts). Each
- * pack card then shows what is left to pay on it.
+ * The dark band says the study is deducted in full from the pack price,
+ * CBCT included, even an offered one (owner decision 2026-12-14; the quote
+ * does it, backend study-deduction.rules.ts), its second sentence in gold
+ * italics (owner's mock-up).
  *
  * Phone first: the cone-beam reasons fold behind « Pourquoi ? » below
  * `md`; from `lg` the text and the prices sit side by side.
@@ -121,8 +121,11 @@ export function StudyOverviewCard() {
         ) : null}
 
         {fees.study ? (
-          <p className="rounded-lg bg-foreground px-4 py-3 text-sm leading-relaxed font-semibold text-background lg:col-span-2">
-            {t('packEstimate.overview.band')}
+          <p className="rounded-lg bg-foreground px-4 py-3 text-sm leading-relaxed text-background lg:col-span-2">
+            {t('packEstimate.overview.band')}{' '}
+            <em className="text-amber-300 dark:text-amber-700">
+              {t('packEstimate.overview.bandEmphasis')}
+            </em>
           </p>
         ) : null}
 

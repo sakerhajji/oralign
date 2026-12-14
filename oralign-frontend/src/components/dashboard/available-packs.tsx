@@ -33,7 +33,6 @@ import {
   type PackFactKind,
   type PickText,
 } from './pack-card-facts';
-import { PackCaseEstimate } from './pack-case-estimate';
 
 // A wrapping row rather than a grid: a row that is not full (one or two
 // packs, or the last packs of the list) sits in the middle of the page
@@ -52,8 +51,8 @@ const FACT_ICON: Record<PackFactKind, LucideIcon> = {
  * Read-only: the pack of a case is the one an admin attaches to its quote,
  * so the cards carry no call to action. Prices are HT (owner decision
  * 2026-12-03): each shows its TTC underneath, the TVA being added at
- * payment. Under the prices, « Total estimé d'un cas » adds the study paid
- * on the order (and the CBCT supplement as an option): pack-case-estimate.
+ * payment. The study deducted from the pack is said once, in the dark band
+ * of study-overview-card above the list.
  */
 export function AvailablePacks() {
   const { data, isPending, isError, isFetching, refetch } =
@@ -147,18 +146,14 @@ function PackCard({ pack }: { pack: AvailablePack }) {
   const description =
     packCardDescription(pack, pick) ?? t('dashboard.packs.defaultDescription');
   const facts = packCardFacts(pack, pick);
-  const archLabels = {
-    two: t('quoteUi.attachPack.twoArches'),
-    single: t('quoteUi.attachPack.singleArch'),
-  };
   const archPrices = [
     {
-      label: archLabels.two,
+      label: t('quoteUi.attachPack.twoArches'),
       amount: pack.priceTwoArches,
       ttc: pack.priceTwoArches == null ? null : ttcOf(pack.priceTwoArches, pack.priceTwoArchesTtc),
     },
     {
-      label: archLabels.single,
+      label: t('quoteUi.attachPack.singleArch'),
       amount: pack.priceSingleArch,
       ttc:
         pack.priceSingleArch == null ? null : ttcOf(pack.priceSingleArch, pack.priceSingleArchTtc),
@@ -221,13 +216,6 @@ function PackCard({ pack }: { pack: AvailablePack }) {
             ))}
           </dl>
         </div>
-
-        <PackCaseEstimate
-          pack={pack}
-          tvaRate={tvaRate}
-          defaults={billingDefaults}
-          archLabels={archLabels}
-        />
 
         {facts.length > 0 ? (
           <ul aria-label={t('dashboard.packs.featuresLabel')} className="space-y-2">

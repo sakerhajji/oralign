@@ -2030,13 +2030,12 @@ export const commerceDomainDict = {
       } as T,
     },
   },
-  // ─── Doctor pack page: the study and the « Total estimé » ──────────
+  // ─── Doctor pack page: the study ───────────────────────────────────
   // (app/dashboard/packs/packs-content.tsx DoctorPacksCatalogue,
-  // components/dashboard/study-overview-card.tsx and pack-case-estimate.tsx,
-  // lib/packs/pack-estimate.ts).
-  // The study (the honoraires de traitement of the order) is NOT deducted
-  // from the pack price by the code: attachPack prices the quote from the
-  // pack alone. So the copy says it comes on top; never « déduite ».
+  // components/dashboard/study-overview-card.tsx, lib/packs/pack-estimate.ts).
+  // The study (the honoraires de traitement of the order, CBCT included) is
+  // deducted from the pack price on the quote, even an offered one (owner
+  // decision 2026-12-14, backend study-deduction.rules.ts). Never « s’ajoute ».
   packEstimate: {
     overview: {
       title: { en: 'Study and treatment packs', fr: 'Étude et forfaits de traitement' } as T,
@@ -2065,11 +2064,15 @@ export const commerceDomainDict = {
       } as T,
       /** « + 50,000 TND HT » — {amount} is the whole amount with its basis. */
       plus: { en: '+ {amount}', fr: '+ {amount}' } as T,
-      // The dark band: the pack quote deducts the study (owner decision
-      // 2026-12-14, backend study-deduction.rules.ts), an offered one too.
+      // The dark band (owner's copy, 2026-12-14): the statement, then the
+      // emphasis in gold italics.
       band: {
-        en: 'The study is paid on the order, before your 3D treatment plan is prepared. Its full amount, CBCT included, is then deducted from the pack price, even when the study is offered.',
-        fr: 'L’étude est réglée sur la commande, avant la préparation de votre plan de traitement 3D. Son montant, CBCT compris, est ensuite intégralement déduit du prix du forfait, même lorsque l’étude vous est offerte.',
+        en: 'The study is deducted in full from the pack price.',
+        fr: 'L’étude est intégralement déduite du prix du forfait.',
+      } as T,
+      bandEmphasis: {
+        en: 'It costs you nothing once the case is approved.',
+        fr: 'Elle ne vous coûte rien dès lors que le cas est validé.',
       } as T,
       loadError: {
         en: 'The study fees could not be loaded.',
@@ -2087,30 +2090,6 @@ export const commerceDomainDict = {
         en: 'So is the CBCT supplement, if you request it.',
         fr: 'Le supplément CBCT aussi, s’il est demandé.',
       } as T,
-    },
-    card: {
-      title: { en: 'Pack after the study', fr: 'Forfait, étude déduite' } as T,
-      /** {study} is « 300,000 TND HT ». */
-      caption: {
-        en: 'The study ({study}) paid on the order is deducted · stamp duty not included',
-        fr: 'L’étude ({study}) réglée à la commande est déduite · hors droit de timbre',
-      } as T,
-      captionNoStudy: {
-        en: 'A CBCT supplement paid on the order is deducted · stamp duty not included',
-        fr: 'Un supplément CBCT réglé à la commande est déduit · hors droit de timbre',
-      } as T,
-      /** The optional row under the amounts; its amount sits on the right. */
-      cbctIf: { en: 'If you attach a CBCT', fr: 'Si vous joignez un CBCT' } as T,
-      /** « − 50,000 TND HT » — {amount} is the whole amount with its basis. */
-      minus: { en: '− {amount}', fr: '− {amount}' } as T,
-      detailsShow: { en: 'How it adds up', fr: 'Détail du calcul' } as T,
-      detailsHide: { en: 'Hide the details', fr: 'Masquer le détail' } as T,
-      linePack: { en: 'Pack', fr: 'Forfait' } as T,
-      lineStudy: { en: 'Study deducted', fr: 'Étude déduite' } as T,
-      lineRest: { en: 'Left to pay, excl. tax', fr: 'Reste à payer HT' } as T,
-      lineTotal: { en: 'Left to pay on the pack', fr: 'Reste à payer sur le forfait' } as T,
-      lineCbct: { en: 'CBCT supplement deducted, if attached', fr: 'Supplément CBCT déduit, si joint' } as T,
-      lineTotalCbct: { en: 'Left to pay with a CBCT', fr: 'Reste à payer avec un CBCT' } as T,
     },
   },
 };

@@ -19,10 +19,10 @@ import { formatPrice } from '@/lib/utils/currency';
  * why to attach a cone beam, and what the study costs from the live
  * settings (the fee and the CBCT supplement, HT with their TTC).
  *
- * The dark band says the study is deducted in full from the pack price,
- * CBCT included, even an offered one (owner decision 2026-12-14; the quote
- * does it, backend study-deduction.rules.ts), its second sentence in gold
- * italics (owner's mock-up).
+ * The dark band, a news ticker (owner's request), says the study is
+ * deducted in full from the pack price, CBCT included, even an offered one
+ * (owner decision 2026-12-14; the quote does it, backend
+ * study-deduction.rules.ts), its second sentence in gold italics.
  *
  * Phone first: the cone-beam reasons fold behind « Pourquoi ? » below
  * `md`; from `lg` the text and the prices sit side by side.
@@ -121,12 +121,7 @@ export function StudyOverviewCard() {
         ) : null}
 
         {fees.study ? (
-          <p className="rounded-lg bg-foreground px-4 py-3 text-sm leading-relaxed text-background lg:col-span-2">
-            {t('packEstimate.overview.band')}{' '}
-            <em className="text-amber-300 dark:text-amber-700">
-              {t('packEstimate.overview.bandEmphasis')}
-            </em>
-          </p>
+          <StudyDeductionTicker className="lg:col-span-2" />
         ) : null}
 
         {gift?.eligible ? (
@@ -142,6 +137,54 @@ export function StudyOverviewCard() {
         ) : null}
       </div>
     </section>
+  );
+}
+
+/**
+ * The study deduction as a news ticker: the message scrolls from right to
+ * left in a seamless loop (globals.css `.news-ticker`) and pauses under the
+ * pointer. Screen readers get the static sentence once (the moving copies
+ * are aria-hidden); with reduced motion that static sentence is shown
+ * instead of the ticker.
+ */
+function StudyDeductionTicker({ className }: { className?: string }) {
+  const { t } = useT();
+  const message = (
+    <>
+      {t('packEstimate.overview.band')}{' '}
+      <em className="text-amber-300 dark:text-amber-700">
+        {t('packEstimate.overview.bandEmphasis')}
+      </em>
+    </>
+  );
+  return (
+    <div
+      className={cn(
+        'news-ticker overflow-hidden rounded-lg bg-foreground text-base leading-relaxed text-background sm:text-lg',
+        'mask-x-from-95% mask-x-to-100% motion-reduce:mask-none',
+        className,
+      )}
+    >
+      <p className="sr-only motion-reduce:not-sr-only">
+        <span className="block px-4 py-3">{message}</span>
+      </p>
+      {/* Two identical halves: the track slides by one half, then loops. */}
+      <div aria-hidden="true" className="news-ticker-track flex w-max motion-reduce:hidden">
+        {[0, 1].map((half) => (
+          <div key={half} className="flex shrink-0">
+            {[0, 1].map((repeat) => (
+              <span
+                key={repeat}
+                className="flex shrink-0 items-center gap-8 py-3 pe-8 whitespace-nowrap"
+              >
+                <span>{message}</span>
+                <span className="size-1.5 rounded-full bg-amber-300 dark:bg-amber-700" />
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

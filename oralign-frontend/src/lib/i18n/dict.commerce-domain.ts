@@ -2064,15 +2064,15 @@ export const commerceDomainDict = {
       } as T,
       /** « + 50,000 TND HT » — {amount} is the whole amount with its basis. */
       plus: { en: '+ {amount}', fr: '+ {amount}' } as T,
-      // The dark band (owner's copy, 2026-12-14): the statement, then the
-      // emphasis in gold italics.
+      // The dark news-ticker band (owner's copy, 2026-12-14): the statement,
+      // then the emphasis in gold italics.
       band: {
-        en: 'The study is deducted in full from the pack price.',
-        fr: 'L’étude est intégralement déduite du prix du forfait.',
+        en: 'The cost of the study is deducted in full from the pack price.',
+        fr: 'Le coût de l’étude est intégralement déduit du prix du forfait.',
       } as T,
       bandEmphasis: {
         en: 'It costs you nothing once the case is approved.',
-        fr: 'Elle ne vous coûte rien dès lors que le cas est validé.',
+        fr: 'Il ne vous coûte rien dès lors que le cas est validé.',
       } as T,
       loadError: {
         en: 'The study fees could not be loaded.',

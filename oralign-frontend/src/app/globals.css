@@ -553,3 +553,26 @@
 [data-slot="sidebar"][data-mobile="true"] {
   --sidebar-width: min(18rem, calc(100vw - 3.5rem)) !important;
 }
+
+/* ─── News ticker (study-overview-card band) ─────────────────────────────────
+   Two identical copies side by side slide by half the track, so the loop has
+   no seam. Paused under the pointer or keyboard focus; with reduced motion
+   the component shows the static sentence instead (motion-reduce:*).
+   ─────────────────────────────────────────────────────────────────────────── */
+@keyframes newsTicker {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+.news-ticker-track {
+  animation: newsTicker 45s linear infinite;
+}
+
+.news-ticker:hover .news-ticker-track,
+.news-ticker:focus-within .news-ticker-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .news-ticker-track { animation: none; }
+}

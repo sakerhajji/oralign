@@ -101,7 +101,7 @@ describe('packEstimate copy', () => {
   it('says what the code does: the study is deducted, never added on top', async () => {
     const { commerceDomainDict } = await import('../i18n/dict.commerce-domain.ts');
     const { band } = commerceDomainDict.packEstimate.overview;
-    assert.match(band.fr, /intégralement déduite du prix du forfait/);
+    assert.equal(band.fr, 'Le coût de l’étude est intégralement déduit du prix du forfait.');
     assert.match(band.en, /deducted in full from the pack price/);
     assert.doesNotMatch(JSON.stringify(commerceDomainDict.packEstimate), /s’ajoute|on top of the pack/);
   });
@@ -109,7 +109,7 @@ describe('packEstimate copy', () => {
   it('frees the study once the case is validated, not launched (owner copy)', async () => {
     const { commerceDomainDict } = await import('../i18n/dict.commerce-domain.ts');
     const { bandEmphasis } = commerceDomainDict.packEstimate.overview;
-    assert.equal(bandEmphasis.fr, 'Elle ne vous coûte rien dès lors que le cas est validé.');
+    assert.equal(bandEmphasis.fr, 'Il ne vous coûte rien dès lors que le cas est validé.');
     assert.doesNotMatch(bandEmphasis.fr, /lancé/);
     assert.match(bandEmphasis.en, /approved/);
   });

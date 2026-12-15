@@ -51,11 +51,15 @@ function EventRow({ group, cancelled }: { group: DeclarationGroup; cancelled: bo
 
       <div className="min-w-0 space-y-1">
         <p className={cn('text-sm', cancelled && 'text-muted-foreground line-through')}>
-          <span className="font-medium">{t(`production.acts.${head.type}`)}</span>
-          <span className="text-muted-foreground"> · </span>
+          {/* A no-break space keeps each "·" at the end of a line, never at the start;
+              the steps never split ("Étapes" / "1 à 6"). */}
+          <span className="font-semibold">{t(`production.acts.${head.type}`)}</span>
+          <span className="text-muted-foreground">{'\u00a0· '}</span>
           {t(`production.arches.${arch}`)}
-          <span className="text-muted-foreground"> · </span>
-          <span className="tabular-nums">{stepsText(head.stepFrom, head.stepTo, t)}</span>
+          <span className="text-muted-foreground">{'\u00a0· '}</span>
+          <span className="whitespace-nowrap tabular-nums">
+            {stepsText(head.stepFrom, head.stepTo, t)}
+          </span>
         </p>
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <Link
@@ -66,7 +70,9 @@ function EventRow({ group, cancelled }: { group: DeclarationGroup; cancelled: bo
             <BreakableCode code={head.order.orderCode} />
           </Link>
           <span className="max-w-full truncate">{head.order.patientName}</span>
-          <span aria-hidden="true">·</span>
+        </p>
+        {/* Who, and to whom it went: a line of its own, so no line starts with "·". */}
+        <p className="text-xs text-muted-foreground">
           {head.origin === 'legacy_batch' ? (
             <span>{t('productionAdmin.rows.legacy')}</span>
           ) : (
@@ -74,7 +80,7 @@ function EventRow({ group, cancelled }: { group: DeclarationGroup; cancelled: bo
           )}
           {recipient ? (
             <>
-              <span aria-hidden="true">·</span>
+              <span aria-hidden="true">{'\u00a0· '}</span>
               <span>
                 {head.deliveredToName
                   ? t('productionAdmin.rows.deliveredToNamed', {

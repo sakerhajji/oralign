@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { CircleAlert, Factory, RotateCw } from 'lucide-react';
+import { CircleAlert, Factory, RotateCw, TriangleAlert } from 'lucide-react';
 import { OrderKindBadge } from '@/components/dashboard/order-kind-badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -281,7 +281,11 @@ export function AuthorLabel({
   );
 }
 
-/** Confirmed warnings of an entry, as quiet amber tags. */
+/**
+ * Confirmed warnings of an entry, as amber tags: an icon and the warning's
+ * name in 12 px, dark amber on light amber (AA), wrapping on a phone
+ * rather than running out of the card.
+ */
 export function WarningTags({ warnings }: { warnings: ProductionWarningCode[] }) {
   const { t } = useT();
   if (warnings.length === 0) return null;
@@ -290,9 +294,10 @@ export function WarningTags({ warnings }: { warnings: ProductionWarningCode[] })
       {warnings.map((code) => (
         <li
           key={code}
-          className="inline-flex h-5 flex-none items-center rounded-sm bg-amber-50 px-1.5 text-[11px] font-medium whitespace-nowrap text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-900"
+          className="inline-flex max-w-full min-h-6 items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900 ring-1 ring-amber-300/70 dark:bg-amber-950/40 dark:text-amber-200 dark:ring-amber-800"
         >
-          {t(`production.warnings.${code}.title`)}
+          <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">{t(`production.warnings.${code}.title`)}</span>
         </li>
       ))}
     </ul>

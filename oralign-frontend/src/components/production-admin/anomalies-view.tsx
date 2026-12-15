@@ -330,10 +330,11 @@ function AnomalyRow({
             <BreakableCode code={item.orderCode} />
           </span>
           <span className="min-w-0 truncate">{item.patientName}</span>
-          {facts.length > 0 ? (
-            <span className="text-muted-foreground tabular-nums">· {facts.join(' · ')}</span>
-          ) : null}
         </p>
+        {/* Arch and steps on their own line: never a line that starts with "·". */}
+        {facts.length > 0 ? (
+          <p className="text-sm text-muted-foreground tabular-nums">{facts.join(' · ')}</p>
+        ) : null}
         <WarningTags warnings={item.warnings} />
         {errorKind ? <p className="text-sm">{t(`productionAdmin.notices.errors.${errorKind}`)}</p> : null}
         {detail ? (

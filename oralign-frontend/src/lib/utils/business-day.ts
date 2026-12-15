@@ -140,6 +140,8 @@ export type CalendarDayStyle =
   | 'full'
   /** "6 nov." / "Nov 6" */
   | 'dayMonth'
+  /** "jeu. 6" / "Thu 6": a day inside a month already named */
+  | 'weekdayDay'
   /** "6" */
   | 'day';
 
@@ -147,6 +149,7 @@ const DAY_STYLES: Record<CalendarDayStyle, Intl.DateTimeFormatOptions> = {
   weekday: { weekday: 'short', day: 'numeric', month: 'short' },
   full: { day: 'numeric', month: 'short', year: 'numeric' },
   dayMonth: { day: 'numeric', month: 'short' },
+  weekdayDay: { weekday: 'short', day: 'numeric' },
   day: { day: 'numeric' },
 };
 

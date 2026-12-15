@@ -26,9 +26,11 @@ import {
   formatCalendarDay,
 } from '@/lib/utils/business-day';
 import { formatCount, stepListText } from './format';
+import { noticeErrorKind } from './notice-groups';
 import {
   BlockError,
   BlockMessage,
+  BreakableCode,
   caseSheetHref,
   orderHref,
   Panel,
@@ -307,6 +309,9 @@ function AnomalyRow({
   const { t, lang } = useT();
   const noticeStatus = NOTICE_STATUS_OF[item.kind];
   const detail = item.detail ? detailText(item, item.detail, t, lang) : null;
+  // A failed notice: the provider's error in words when we know it (as on
+  // the Notifications view), its raw text kept under it.
+  const errorKind = item.kind === 'notice_failed' ? noticeErrorKind(item.detail) : null;
   const facts = [
     item.arch ? t(`production.arches.${item.arch}`) : null,
     item.steps && item.steps.length > 0 ? stepListText(item.steps, t) : null,
@@ -321,14 +326,27 @@ function AnomalyRow({
     >
       <div className="min-w-0 space-y-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-medium tabular-nums">{item.orderCode}</span>
+          <span className="min-w-0 font-semibold tabular-nums [overflow-wrap:anywhere]">
+            <BreakableCode code={item.orderCode} />
+          </span>
           <span className="min-w-0 truncate">{item.patientName}</span>
           {facts.length > 0 ? (
             <span className="text-muted-foreground tabular-nums">· {facts.join(' · ')}</span>
           ) : null}
         </p>
         <WarningTags warnings={item.warnings} />
-        {detail ? <p className="text-xs break-words text-muted-foreground">{detail}</p> : null}
+        {errorKind ? <p className="text-sm">{t(`productionAdmin.notices.errors.${errorKind}`)}</p> : null}
+        {detail ? (
+          <p
+            className={cn(
+              'text-xs break-words text-muted-foreground',
+              errorKind && 'line-clamp-2',
+            )}
+            title={errorKind ? (item.detail ?? undefined) : undefined}
+          >
+            {detail}
+          </p>
+        ) : null}
         <p className="text-xs text-muted-foreground tabular-nums">
           <time dateTime={item.at}>
             {formatBusinessDayShort(item.at, lang, today)} · {formatBusinessTime(item.at, lang)}

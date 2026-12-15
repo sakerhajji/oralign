@@ -30,7 +30,8 @@ export interface ActsRow {
 
 /**
  * Who / which case / which day × the four acts, as quantities. Fixed
- * column widths (the label column takes the rest and truncates), figures
+ * column widths (the label column takes the rest: a case code wraps
+ * between its words rather than lose its date, a name truncates), figures
  * right-aligned in tabular digits. On a phone the act columns narrow to
  * their abbreviations ("Mod.", "Therm.") so the table fits without
  * scrolling sideways. `cap` shows the first rows only, with "Afficher les
@@ -97,7 +98,7 @@ export function ActsTable({
         <TableBody>
           {shown.map((row) => (
             <TableRow key={row.key} className={cn(row.muted && 'text-muted-foreground')}>
-              <TableCell className="truncate pl-4">{row.label}</TableCell>
+              <TableCell className="pl-4 whitespace-normal">{row.label}</TableCell>
               {ACTS.map((act) => (
                 <TableCell key={act} className="px-1 text-right last:pr-4 sm:px-2">
                   <Count value={row.acts[act].quantity} />

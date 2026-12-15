@@ -190,6 +190,30 @@ export function Dash({ label }: { label?: string }) {
   );
 }
 
+/**
+ * An order code (Patient_Name_20261125) may break after each "_", so a
+ * long one wraps between its words, never inside the date; a single part
+ * longer than the column still breaks anywhere (with [overflow-wrap:anywhere]
+ * on the element that holds it).
+ */
+export function BreakableCode({ code }: { code: string }) {
+  const parts = code.split('_');
+  return (
+    <>
+      {parts.map((part, index) => (
+        <span key={index}>
+          {part}
+          {index < parts.length - 1 ? (
+            <>
+              _<wbr />
+            </>
+          ) : null}
+        </span>
+      ))}
+    </>
+  );
+}
+
 /** Reference (to the case sheet), kind of a supplemental request, patient. */
 export function CaseCell({
   order,
@@ -208,10 +232,10 @@ export function CaseCell({
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <Link
           href={caseSheetHref(order.orderId)}
-          className="shrink-0 rounded-sm font-medium tabular-nums underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="min-w-0 rounded-sm font-semibold tabular-nums [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           aria-label={t('productionAdmin.rows.openSheet', { code: order.orderCode })}
         >
-          {order.orderCode}
+          <BreakableCode code={order.orderCode} />
         </Link>
         <OrderKindBadge order={order} />
       </div>

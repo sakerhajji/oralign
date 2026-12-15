@@ -93,6 +93,9 @@ function RecapBody({
   const days = recapDays(summary, today);
   const cancelledTotal = days.reduce((sum, entry) => sum + entry.cancelled, 0);
   const nothing = summary.byDay.length === 0 && summary.cancelled.length === 0;
+  // A phone's day column holds "mar. 15" (the month is in the period line);
+  // a period across months keeps the month ("15 déc.").
+  const phoneDay = summary.from.slice(0, 7) === summary.to.slice(0, 7) ? 'weekdayDay' : 'dayMonth';
 
   if (nothing) {
     return (
@@ -130,8 +133,11 @@ function RecapBody({
             rows={days.map((entry) => ({
               key: entry.day,
               label: (
-                <time dateTime={entry.day} className="tabular-nums">
-                  {formatCalendarDay(entry.day, lang, 'weekday')}
+                <time dateTime={entry.day} className="tabular-nums whitespace-nowrap">
+                  <span className="sm:hidden">{formatCalendarDay(entry.day, lang, phoneDay)}</span>
+                  <span className="hidden sm:inline">
+                    {formatCalendarDay(entry.day, lang, 'weekday')}
+                  </span>
                 </time>
               ),
               acts: entry.acts,

@@ -8,7 +8,7 @@ import type { ProductionEventWithOrder } from '@/lib/types/production';
 import { cn } from '@/lib/utils';
 import { formatBusinessDay, formatBusinessTime } from '@/lib/utils/business-day';
 import { formatCount, groupDeclarations, stepsText, type DeclarationGroup } from './format';
-import { AuthorLabel, caseSheetHref, WarningTags } from './parts';
+import { AuthorLabel, BreakableCode, caseSheetHref, WarningTags } from './parts';
 
 /**
  * Entries as two-line rows: when, the act on which arch and steps, how
@@ -60,10 +60,10 @@ function EventRow({ group, cancelled }: { group: DeclarationGroup; cancelled: bo
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <Link
             href={caseSheetHref(head.order.orderId)}
-            className="rounded-sm font-medium text-foreground tabular-nums underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="min-w-0 rounded-sm font-semibold text-foreground tabular-nums [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             aria-label={t('productionAdmin.rows.openSheet', { code: head.order.orderCode })}
           >
-            {head.order.orderCode}
+            <BreakableCode code={head.order.orderCode} />
           </Link>
           <span className="max-w-full truncate">{head.order.patientName}</span>
           <span aria-hidden="true">·</span>

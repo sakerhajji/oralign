@@ -47,7 +47,7 @@ import { cn } from '@/lib/utils';
 import { formatBusinessDayShort, formatBusinessTime } from '@/lib/utils/business-day';
 import { pastEndPage } from './format';
 import { groupNotices, noticeErrorKind, type NoticeGroup } from './notice-groups';
-import { BlockError, BlockMessage, caseSheetHref } from './parts';
+import { BlockError, BlockMessage, BreakableCode, caseSheetHref } from './parts';
 import type { NoticeFilter, NoticeFilters } from './pilotage-state';
 
 /** The filters, the statuses that need a hand first. */
@@ -392,29 +392,6 @@ function NoticeState({
 }
 
 // ─── Actions ────────────────────────────────────────────────────────
-
-/**
- * An order code (Patient_Name_20261125) may break after each "_", so a
- * long one wraps between its words, never inside the date; a single part
- * longer than the column still breaks anywhere.
- */
-function BreakableCode({ code }: { code: string }) {
-  const parts = code.split('_');
-  return (
-    <>
-      {parts.map((part, index) => (
-        <span key={index}>
-          {part}
-          {index < parts.length - 1 ? (
-            <>
-              _<wbr />
-            </>
-          ) : null}
-        </span>
-      ))}
-    </>
-  );
-}
 
 /**
  * Each row owns its mutation, so two rows resent one after the other each

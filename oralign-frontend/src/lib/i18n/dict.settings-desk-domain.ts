@@ -26,8 +26,8 @@ export const settingsDeskDomainDict = {
     marketing: {
       title: { en: 'Marketing', fr: 'Marketing' } as T,
       subtitle: {
-        en: 'Measurement and advertising tags loaded on the public website. They never run in the app, on the sign-in pages or on patient links.',
-        fr: 'Balises de mesure et de publicité chargées sur le site public. Elles ne tournent jamais dans l’application, sur les pages de connexion ni sur les liens patients.',
+        en: 'Measurement and advertising tags loaded on the showcase website only. They never run in the app, on the sign-in pages, on patient links or on the QR page.',
+        fr: 'Balises de mesure et de publicité chargées sur le site vitrine uniquement. Elles ne tournent jamais dans l’application, sur les pages de connexion, sur les liens patients ni sur la page QR.',
       } as T,
       adminsOnly: {
         en: 'Only administrators can change the marketing settings.',

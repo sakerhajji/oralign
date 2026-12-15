@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CONSENT_MAX_AGE_MS, parseConsent } from './consent.ts';
-import { MARKETING_PROVIDERS, isTrackedPath, isValidTagId, normalizeTagId, safeTags } from './providers.ts';
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { MARKETING_PROVIDERS, SHOWCASE_SEGMENTS, isTrackedPath, isValidTagId, normalizeTagId, safeTags } from './providers.ts';
 import { tagSnippets } from './load-tags.ts';
 
 const NOW = 1_800_000_000_000;
@@ -20,13 +22,27 @@ describe('cookie consent', () => {
 });
 
 describe('marketing tags', () => {
-  it('never loads on the app, the auth pages or a patient plan link', () => {
-    for (const path of ['/dashboard', '/dashboard/orders/1', '/account/marketing', '/login', '/signup', '/reset-password', '/verify-email', '/auth/verify-email', '/created_for_you/abc', '/onboarding/profile', '/payment/return']) {
+  it('loads on the showcase website only', () => {
+    for (const path of ['/dashboard', '/dashboard/orders/1', '/account/marketing', '/login', '/signup', '/reset-password', '/verify-email', '/auth/verify-email', '/created_for_you/abc', '/onboarding/profile', '/payment/return', '/qr', '/401', '/403', '/dashboards-are-not-a-prefix', '/prixx', '/fr/prix']) {
       assert.equal(isTrackedPath(path), false, path);
     }
-    for (const path of ['/', '/prix', '/blog/un-article', '/en', '/ar/prix', '/trouver-un-praticien', '/qr', '/dashboards-are-not-a-prefix']) {
+    for (const path of ['/', '/prix', '/PRIX', '/blog/un-article', '/en', '/ar/prix', '/en/find-a-dentist/ville/tunis', '/trouver-un-praticien', '/trouver-un-praticien/ville/sfax', '/prix?ref=fb', '/contact#form']) {
       assert.equal(isTrackedPath(path), true, path);
     }
+  });
+
+  it('every showcase page folder is tracked, no other app folder is', () => {
+    const app = fileURLToPath(new URL('../../app/', import.meta.url));
+    const routes = (dir) => readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('('))
+      .map((d) => d.name);
+    for (const name of routes(app + '(showcase)')) {
+      assert.ok(SHOWCASE_SEGMENTS.includes(name), `add "${name}" to SHOWCASE_SEGMENTS`);
+    }
+    for (const name of routes(app).filter((n) => !n.startsWith('['))) {
+      assert.equal(isTrackedPath('/' + name), false, name);
+    }
+    assert.equal(isTrackedPath('/qr'), false);
   });
 
   it('drops any ID that does not match its pattern before it reaches a script', () => {

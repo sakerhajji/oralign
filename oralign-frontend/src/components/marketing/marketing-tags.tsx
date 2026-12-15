@@ -23,8 +23,8 @@ const UNKNOWN = '\u0000unknown';
  * The public site's marketing tags (Paramètres → Marketing), mounted
  * once in the root layout.
  *
- * - Public pages only (isTrackedPath): the app, the auth pages and the
- *   patient plan links never load a tag.
+ * - Showcase website only (isTrackedPath, an allowlist): the app, the
+ *   auth pages, the patient plan links and /qr never load a tag.
  * - With "consent required" on (the default), nothing loads before the
  *   visitor accepts the cookie banner; either choice is kept 6 months.
  * - Leaving the public site for a private page once tags are loaded is a

@@ -74,28 +74,40 @@ export function safeTags(tags: unknown): MarketingTags {
 }
 
 /**
- * Pages that never load a tag: the signed-in app and every page whose
- * URL can carry a token, an e-mail or a patient's plan (a pixel reports
- * the full URL to its vendor).
+ * The showcase website is the only place a tag ever loads (owner's rule):
+ * a page is tracked when its first path segment is a showcase page. An
+ * allowlist, so a new app route can never pick up a pixel by mistake.
+ * Not tracked: the signed-in app, the auth pages, the patient plan links,
+ * the printed-QR welcome (/qr), the error pages (a pixel reports the full
+ * URL, which can carry a token, an e-mail or a patient's plan).
+ *
+ * Keep in step with src/app/(showcase) and the /en, /ar trees: the test
+ * in consent.test.mjs fails when a showcase folder is missing here.
  */
-const PRIVATE_PREFIXES = [
-  '/dashboard',
-  '/account',
-  '/onboarding',
-  '/payment',
-  '/production',
-  '/created_for_you',
-  '/auth',
-  '/login',
-  '/signup',
-  '/forgot-password',
-  '/reset-password',
-  '/verify-email',
-  '/401',
-  '/403',
+export const SHOWCASE_SEGMENTS: readonly string[] = [
+  'aligneurs-adolescents',
+  'blog',
+  'cas',
+  'communaute',
+  'conditions-utilisation',
+  'conditions-vente',
+  'contact',
+  'guide',
+  'mentions-legales',
+  'oralign-ou-invisalign',
+  'politique-confidentialite',
+  'praticiens',
+  'prix',
+  'qui-sommes-nous',
+  'reclamations-remboursements',
+  'shop',
+  'trouver-un-praticien',
+  // The English and Arabic trees (app/[lang]).
+  'en',
+  'ar',
 ];
 
 export function isTrackedPath(pathname: string): boolean {
-  const path = pathname.toLowerCase();
-  return !PRIVATE_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+  const first = pathname.toLowerCase().split(/[?#]/, 1)[0].split('/').filter(Boolean)[0];
+  return first === undefined || SHOWCASE_SEGMENTS.includes(first);
 }

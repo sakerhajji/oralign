@@ -2,7 +2,19 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo } from 'react';
-import { Loader2, RotateCw, Trash2 } from 'lucide-react';
+import {
+  Bell,
+  CircleCheck,
+  CircleMinus,
+  CircleX,
+  Clock,
+  Loader2,
+  Mail,
+  RotateCw,
+  Send,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
 import { ListPagination } from '@/components/shared/list-pagination';
 import {
   AlertDialog,
@@ -24,35 +36,49 @@ import {
   useRetryProductionNotice,
 } from '@/lib/hooks/use-production-admin';
 import { useT } from '@/lib/i18n/lang-context';
-import {
-  PRODUCTION_NOTICE_STATUSES,
-  type ProductionNoticesParams,
-  type ProductionNoticeStatus,
-  type ProductionNoticeView,
+import type {
+  ProductionNoticeChannel,
+  ProductionNoticesParams,
+  ProductionNoticeStatus,
+  ProductionNoticeView,
 } from '@/lib/types/production';
 import { NOTICE_MAX_ATTEMPTS, PAGE_SIZE } from '@/lib/production/limits';
 import { cn } from '@/lib/utils';
 import { formatBusinessDayShort, formatBusinessTime } from '@/lib/utils/business-day';
 import { pastEndPage } from './format';
-import { BlockError, BlockMessage, CARD, caseSheetHref } from './parts';
+import { groupNotices, noticeErrorKind, type NoticeGroup } from './notice-groups';
+import { BlockError, BlockMessage, caseSheetHref } from './parts';
 import type { NoticeFilter, NoticeFilters } from './pilotage-state';
 
-const STATUS_CLASS: Record<ProductionNoticeStatus, string> = {
-  pending: 'bg-muted text-foreground',
-  sending: 'bg-sky-50 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300',
-  sent: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
-  failed: 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300',
-  skipped: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
+/** The filters, the statuses that need a hand first. */
+const FILTERS: readonly NoticeFilter[] = ['all', 'failed', 'skipped', 'pending', 'sending', 'sent'];
+
+/** Each status reads by its colour and its icon, never by the colour alone. */
+const STATUS_LOOK: Record<ProductionNoticeStatus, { icon: LucideIcon; className: string }> = {
+  pending: { icon: Clock, className: 'text-foreground/70' },
+  sending: { icon: Send, className: 'text-foreground/80' },
+  sent: { icon: CircleCheck, className: 'text-emerald-700 dark:text-emerald-400' },
+  failed: { icon: CircleX, className: 'text-red-700 dark:text-red-400' },
+  skipped: { icon: CircleMinus, className: 'text-amber-700 dark:text-amber-400' },
 };
 
+const CHANNEL_ICON: Record<ProductionNoticeChannel, LucideIcon> = { in_app: Bell, email: Mail };
+
 /**
- * "Notifications": the outbox of the practitioner notices (one row per
- * channel and delivery, plus the corrections of cancelled deliveries).
- * A status filter, the attempts and the last error, and "Relancer" on the
- * rows the server would accept again (failed, or skipped because e-mail
- * was not set up or the practitioner had no address). "Supprimer" on
- * every row, after a confirmation. Rows on their way are polled until
- * they settle.
+ * The block of one delivery: a card on a phone, a row of one shared panel
+ * from 56rem of desk width, where the order sits on the left of its
+ * channels (the columns line up with the header row).
+ */
+const GROUP_GRID = '@4xl/main:grid-cols-[13rem_minmax(0,1fr)]';
+const LINE_GRID = '@xl/main:grid-cols-[12rem_minmax(0,1fr)_auto]';
+
+/**
+ * "Notifications": what each delivery told the practitioner, one block per
+ * delivery (or correction) with its channels, in the app and by e-mail.
+ * Every channel says where it stands in words (sent when, due when, tried
+ * how many times, why it failed in plain words with the raw error under
+ * it), with "Relancer" where the server would accept it again and
+ * "Supprimer" after a confirmation. A status filter, the problems first.
  */
 export function NoticesView({
   filters,
@@ -85,7 +111,8 @@ export function NoticesView({
   }, [lastPage, onPage]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-3">
+      <p className="max-w-3xl text-sm text-muted-foreground">{t('productionAdmin.notices.intro')}</p>
       {/* The padding keeps the focus rings inside the phone scroller. */}
       <div className="no-scrollbar -mx-4 -my-1 overflow-x-auto px-4 py-1 lg:mx-0 lg:px-0">
         <ToggleGroup
@@ -100,7 +127,7 @@ export function NoticesView({
           aria-label={t('productionAdmin.notices.statusAria')}
           className="w-max"
         >
-          {(['all', ...PRODUCTION_NOTICE_STATUSES] as const).map((status) => (
+          {FILTERS.map((status) => (
             <ToggleGroupItem
               key={status}
               value={status}
@@ -141,8 +168,7 @@ export function NoticesView({
             aria-busy={busy || undefined}
             className={cn('flex flex-col gap-3 transition-opacity duration-150', busy && 'opacity-60')}
           >
-            <NoticesTable notices={page.data} today={today} />
-            <NoticeCards notices={page.data} today={today} />
+            <NoticeList notices={page.data} today={today} />
             <ListPagination
               page={page.page}
               totalPages={page.totalPages}
@@ -173,7 +199,199 @@ export function NoticesView({
   );
 }
 
-// ─── Cells ──────────────────────────────────────────────────────────
+/** "15 déc. à 11:10" / "Dec 15, 11:10" (the year when it is not this one). */
+function useWhen(today: string) {
+  const { t, lang } = useT();
+  return (iso: string) =>
+    t('productionAdmin.notices.dateAt', {
+      day: formatBusinessDayShort(iso, lang, today),
+      time: formatBusinessTime(iso, lang),
+    });
+}
+
+// ─── List ───────────────────────────────────────────────────────────
+
+/**
+ * Cards on a phone; one panel with a header row from 56rem of desk width.
+ * The page's notices come in pairs (one per channel): grouping them by
+ * delivery halves the list and keeps each delivery's story in one place.
+ */
+function NoticeList({ notices, today }: { notices: ProductionNoticeView[]; today: string }) {
+  const { t } = useT();
+  const groups = useMemo(() => groupNotices(notices), [notices]);
+  return (
+    <div className="flex min-w-0 flex-col @4xl/main:rounded-xl @4xl/main:bg-card @4xl/main:ring-1 @4xl/main:ring-foreground/10">
+      <div
+        aria-hidden="true"
+        className={cn(
+          'hidden h-10 items-center gap-x-4 border-b px-4 text-xs text-muted-foreground @4xl/main:grid',
+          '@4xl/main:grid-cols-[13rem_12rem_minmax(0,1fr)]',
+        )}
+      >
+        <span>{t('productionAdmin.notices.colOrder')}</span>
+        <span>{t('productionAdmin.notices.colChannel')}</span>
+        <span>{t('productionAdmin.notices.colStatus')}</span>
+      </div>
+      <ul
+        aria-label={t('productionAdmin.notices.listAria')}
+        className="flex flex-col gap-3 @4xl/main:gap-0 @4xl/main:divide-y"
+      >
+        {groups.map((group) => (
+          <GroupItem key={group.key} group={group} today={today} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function GroupItem({ group, today }: { group: NoticeGroup; today: string }) {
+  const { t } = useT();
+  const when = useWhen(today);
+  return (
+    <li
+      className={cn(
+        'min-w-0 rounded-xl bg-card text-sm ring-1 ring-foreground/10',
+        '@4xl/main:grid @4xl/main:gap-x-4 @4xl/main:rounded-none @4xl/main:bg-transparent @4xl/main:px-4 @4xl/main:ring-0',
+        GROUP_GRID,
+      )}
+    >
+      <div className="min-w-0 border-b px-4 py-3 @4xl/main:border-0 @4xl/main:px-0">
+        {/* Codes carry the patient's name: long, so they wrap between their words. */}
+        <Link
+          href={caseSheetHref(group.orderId)}
+          className="rounded-sm font-semibold [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          aria-label={t('productionAdmin.rows.openSheet', { code: group.orderCode })}
+        >
+          <BreakableCode code={group.orderCode} />
+        </Link>
+        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+          {t(`productionAdmin.notices.kinds.${group.kind}`)} · {when(group.createdAt)}
+        </p>
+      </div>
+      <div className="min-w-0 divide-y divide-border/70">
+        {group.notices.map((notice) => (
+          <ChannelLine key={notice.id} notice={notice} today={today} />
+        ))}
+      </div>
+    </li>
+  );
+}
+
+/**
+ * One channel of a delivery. Phone: the channel and its buttons on top,
+ * where it stands under them. From 36rem: channel · status · buttons.
+ */
+function ChannelLine({ notice, today }: { notice: ProductionNoticeView; today: string }) {
+  return (
+    <div
+      className={cn(
+        'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3',
+        '@xl/main:items-start @xl/main:gap-x-4 @4xl/main:px-0',
+        LINE_GRID,
+      )}
+    >
+      <ChannelLabel notice={notice} />
+      <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 @xl/main:col-start-3 @xl/main:-my-1.5">
+        <RetryButton notice={notice} />
+        <DeleteButton notice={notice} />
+      </div>
+      <NoticeState
+        notice={notice}
+        today={today}
+        className="col-span-2 row-start-2 pl-6 @xl/main:col-span-1 @xl/main:col-start-2 @xl/main:row-start-1 @xl/main:pl-0"
+      />
+    </div>
+  );
+}
+
+function ChannelLabel({ notice }: { notice: ProductionNoticeView }) {
+  const { t } = useT();
+  const Icon = CHANNEL_ICON[notice.channel];
+  return (
+    <div className="col-start-1 row-start-1 flex min-w-0 items-start gap-2">
+      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <div className="min-w-0">
+        <p>{t(`productionAdmin.notices.channels.${notice.channel}`)}</p>
+        {/* An in-app notice's "address" is the practitioner's account id: nothing to read. */}
+        {notice.channel === 'email' && notice.recipientAddress ? (
+          <p className="truncate text-xs text-muted-foreground" title={notice.recipientAddress}>
+            {t('productionAdmin.notices.to', { address: notice.recipientAddress })}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Where a channel stands: the status with its icon and the one time that
+ * matters for it, then why it did not leave (the skip reason, or the send
+ * error in plain words over the raw text the server kept).
+ */
+function NoticeState({
+  notice,
+  today,
+  className,
+}: {
+  notice: ProductionNoticeView;
+  today: string;
+  className?: string;
+}) {
+  const { t } = useT();
+  const when = useWhen(today);
+  const look = STATUS_LOOK[notice.status];
+  const Icon = look.icon;
+
+  let meta: string | null = null;
+  if (notice.status === 'sent' && notice.sentAt) meta = when(notice.sentAt);
+  else if (notice.status === 'pending') {
+    meta = t('productionAdmin.notices.due', { date: when(notice.notBefore) });
+  } else if (notice.status === 'failed') {
+    meta =
+      notice.attempts >= NOTICE_MAX_ATTEMPTS
+        ? t('productionAdmin.notices.givenUp', { count: notice.attempts })
+        : t('productionAdmin.notices.retryAt', {
+            count: notice.attempts,
+            max: NOTICE_MAX_ATTEMPTS,
+            date: when(notice.notBefore),
+          });
+  }
+
+  const reasonKey = `productionAdmin.notices.skipReasons.${notice.skipReason ?? ''}`;
+  const reasonText = notice.skipReason ? t(reasonKey) : null;
+  const reason = reasonText === reasonKey ? notice.skipReason : reasonText;
+  const error = notice.status !== 'sent' ? notice.lastError : null;
+  const errorKind = noticeErrorKind(error);
+
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-1', className)}>
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className={cn('inline-flex items-center gap-1.5 font-semibold', look.className)}>
+          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          {t(`productionAdmin.notices.statuses.${notice.status}`)}
+        </span>
+        {meta ? (
+          <span className="text-xs text-muted-foreground tabular-nums">{meta}</span>
+        ) : null}
+      </p>
+      {reason ? <p>{reason}</p> : null}
+      {error && errorKind ? <p>{t(`productionAdmin.notices.errors.${errorKind}`)}</p> : null}
+      {error ? (
+        <p
+          className={cn(
+            'break-words',
+            errorKind ? 'line-clamp-2 text-xs text-muted-foreground' : 'line-clamp-3',
+          )}
+          title={error}
+        >
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+// ─── Actions ────────────────────────────────────────────────────────
 
 /**
  * An order code (Patient_Name_20261125) may break after each "_", so a
@@ -198,106 +416,11 @@ function BreakableCode({ code }: { code: string }) {
   );
 }
 
-function OrderCell({ notice }: { notice: ProductionNoticeView }) {
-  const { t } = useT();
-  return (
-    <div className="min-w-0">
-      {/* Codes carry the patient's name: long, so they wrap, never run over the next column. */}
-      <Link
-        href={caseSheetHref(notice.orderId)}
-        className="rounded-sm font-medium tabular-nums [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        aria-label={t('productionAdmin.rows.openSheet', { code: notice.orderCode })}
-      >
-        <BreakableCode code={notice.orderCode} />
-      </Link>
-      <p className="text-xs text-muted-foreground">{t(`productionAdmin.notices.kinds.${notice.kind}`)}</p>
-    </div>
-  );
-}
-
-function StatusCell({
-  notice,
-  align = 'start',
-}: {
-  notice: ProductionNoticeView;
-  /** `end` in a card, where the status sits on the right of the order. */
-  align?: 'start' | 'end';
-}) {
-  const { t } = useT();
-  const reasonKey = `productionAdmin.notices.skipReasons.${notice.skipReason ?? ''}`;
-  const reason = notice.skipReason ? t(reasonKey) : null;
-  return (
-    <div
-      className={cn(
-        'flex min-w-0 flex-col gap-1',
-        align === 'end' ? 'items-end text-right' : 'items-start',
-      )}
-    >
-      <span
-        className={cn(
-          'inline-flex h-5 flex-none items-center rounded-full px-2 text-xs font-medium whitespace-nowrap',
-          STATUS_CLASS[notice.status],
-        )}
-      >
-        {t(`productionAdmin.notices.statuses.${notice.status}`)}
-      </span>
-      {reason ? (
-        <span className="text-xs text-muted-foreground">
-          {reason === reasonKey ? notice.skipReason : reason}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-function ChannelCell({ notice }: { notice: ProductionNoticeView }) {
-  const { t } = useT();
-  return (
-    <div className="min-w-0">
-      <p>{t(`productionAdmin.notices.channels.${notice.channel}`)}</p>
-      {/* An in-app notice's "address" is the practitioner's account id: nothing to read. */}
-      {notice.channel === 'email' && notice.recipientAddress ? (
-        <p className="truncate text-xs text-muted-foreground" title={notice.recipientAddress}>
-          {t('productionAdmin.notices.to', { address: notice.recipientAddress })}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function DatesCell({ notice, today }: { notice: ProductionNoticeView; today: string }) {
-  const { t, lang } = useT();
-  const when = (iso: string) =>
-    `${formatBusinessDayShort(iso, lang, today)} · ${formatBusinessTime(iso, lang)}`;
-  const waiting = notice.status === 'pending' || notice.status === 'failed';
-  return (
-    <div className="flex flex-col gap-0.5 text-xs tabular-nums">
-      <span className="text-muted-foreground">
-        {t('productionAdmin.notices.created', { date: when(notice.createdAt) })}
-      </span>
-      {notice.sentAt ? (
-        <span>{t('productionAdmin.notices.sent', { date: when(notice.sentAt) })}</span>
-      ) : waiting ? (
-        <span>{t('productionAdmin.notices.due', { date: when(notice.notBefore) })}</span>
-      ) : null}
-    </div>
-  );
-}
-
-function ErrorText({ notice }: { notice: ProductionNoticeView }) {
-  if (!notice.lastError) return <span className="text-muted-foreground" aria-hidden="true">—</span>;
-  return (
-    <span className="line-clamp-2 text-xs break-words text-muted-foreground" title={notice.lastError}>
-      {notice.lastError}
-    </span>
-  );
-}
-
 /**
  * Each row owns its mutation, so two rows resent one after the other each
  * keep their own "Relance…" state.
  */
-function RetryCell({ notice }: { notice: ProductionNoticeView }) {
+function RetryButton({ notice }: { notice: ProductionNoticeView }) {
   const { t } = useT();
   const retry = useRetryProductionNotice();
   if (!notice.retryable && !retry.isPending) return null;
@@ -328,7 +451,7 @@ function RetryCell({ notice }: { notice: ProductionNoticeView }) {
  * Supprimer, for any status, after a confirmation that says what happens
  * to the practitioner. The row leaves the list at once (optimistic).
  */
-function DeleteCell({ notice }: { notice: ProductionNoticeView }) {
+function DeleteButton({ notice }: { notice: ProductionNoticeView }) {
   const { t } = useT();
   const remove = useDeleteProductionNotice();
   const channel = t(`productionAdmin.notices.channels.${notice.channel}`);
@@ -360,7 +483,7 @@ function DeleteCell({ notice }: { notice: ProductionNoticeView }) {
         <AlertDialogHeader>
           <AlertDialogTitle>{t('productionAdmin.notices.deleteTitle')}</AlertDialogTitle>
           <AlertDialogDescription>
-            <span className="block font-medium text-foreground [overflow-wrap:anywhere]">
+            <span className="block font-semibold text-foreground [overflow-wrap:anywhere]">
               {notice.orderCode} · {channel}
             </span>
             {t(`productionAdmin.notices.${body}`)}
@@ -377,152 +500,45 @@ function DeleteCell({ notice }: { notice: ProductionNoticeView }) {
   );
 }
 
-function Attempts({ notice }: { notice: ProductionNoticeView }) {
-  const { t } = useT();
-  return (
-    <span className={cn('tabular-nums', notice.attempts === 0 && 'text-muted-foreground')}>
-      {t('productionAdmin.notices.attempts', { count: notice.attempts, max: NOTICE_MAX_ATTEMPTS })}
-    </span>
-  );
-}
+// ─── Skeleton ───────────────────────────────────────────────────────
 
-// ─── Table (xl and up) ──────────────────────────────────────────────
-
-function NoticesTable({ notices, today }: { notices: ProductionNoticeView[]; today: string }) {
-  const { t } = useT();
-  const head = 'h-10 px-2 text-left text-xs font-normal text-muted-foreground';
-  return (
-    // Both layouts are rendered and CSS picks one: no flash while a media query settles.
-    <div className={cn(CARD, 'hidden overflow-x-auto xl:block')}>
-      <table className="w-full min-w-[64rem] table-fixed text-sm">
-        <colgroup>
-          <col className="w-[13rem]" />
-          <col className="w-[11rem]" />
-          <col className="w-[11rem]" />
-          <col className="w-[5.5rem]" />
-          <col />
-          <col className="w-[11rem]" />
-          <col className="w-[10.5rem]" />
-        </colgroup>
-        <thead className="border-b">
-          <tr>
-            <th scope="col" className={cn(head, 'pl-4')}>
-              {t('productionAdmin.notices.colOrder')}
-            </th>
-            <th scope="col" className={head}>
-              {t('productionAdmin.notices.colChannel')}
-            </th>
-            <th scope="col" className={head}>
-              {t('productionAdmin.notices.colStatus')}
-            </th>
-            <th scope="col" className={cn(head, 'text-right')}>
-              {t('productionAdmin.notices.colAttempts')}
-            </th>
-            <th scope="col" className={head}>
-              {t('productionAdmin.notices.colDetail')}
-            </th>
-            <th scope="col" className={head}>
-              {t('productionAdmin.notices.colDates')}
-            </th>
-            <th scope="col" className={cn(head, 'pr-4')}>
-              <span className="sr-only">{t('productionAdmin.notices.colAction')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {notices.map((notice) => (
-            <tr key={notice.id} className="border-b align-top last:border-0 hover:bg-muted/40">
-              <td className="py-3 pr-2 pl-4">
-                <OrderCell notice={notice} />
-              </td>
-              <td className="px-2 py-3">
-                <ChannelCell notice={notice} />
-              </td>
-              <td className="px-2 py-3">
-                <StatusCell notice={notice} />
-              </td>
-              <td className="px-2 py-3 text-right">
-                <Attempts notice={notice} />
-              </td>
-              <td className="px-2 py-3">
-                <ErrorText notice={notice} />
-              </td>
-              <td className="px-2 py-3">
-                <DatesCell notice={notice} today={today} />
-              </td>
-              <td className="py-2 pr-4 pl-2">
-                <div className="flex items-center justify-end gap-1">
-                  <RetryCell notice={notice} />
-                  <DeleteCell notice={notice} />
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-// ─── Cards (below xl) ───────────────────────────────────────────────
-
-function NoticeCards({ notices, today }: { notices: ProductionNoticeView[]; today: string }) {
-  const { t } = useT();
-  return (
-    <ul className="grid gap-3 md:grid-cols-2 xl:hidden">
-      {notices.map((notice) => (
-        <li key={notice.id} className={cn(CARD, 'flex flex-col gap-3 p-4 text-sm')}>
-          <div className="flex items-start justify-between gap-3">
-            <OrderCell notice={notice} />
-            <StatusCell notice={notice} align="end" />
-          </div>
-          <div className="flex items-start justify-between gap-3">
-            <ChannelCell notice={notice} />
-            <span className="shrink-0 text-xs">
-              <span className="text-muted-foreground">{t('productionAdmin.notices.colAttempts')} </span>
-              <Attempts notice={notice} />
-            </span>
-          </div>
-          {notice.lastError ? <ErrorText notice={notice} /> : null}
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <DatesCell notice={notice} today={today} />
-            <div className="ml-auto flex items-center gap-1">
-              <RetryCell notice={notice} />
-              <DeleteCell notice={notice} />
-            </div>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
+/** The list's own shape in grey: cards on a phone, the panel on a desk. */
 function NoticesSkeleton() {
   return (
-    <div className="flex flex-col gap-3" aria-busy="true">
-      <div className={cn(CARD, 'hidden overflow-hidden xl:block')} aria-hidden="true">
-        <div className="border-b px-4 py-3">
-          <Skeleton className="h-4 w-full max-w-xl" />
-        </div>
-        {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="flex items-center gap-6 border-b px-4 py-3 last:border-0">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-5 w-20 rounded-full" />
-            <Skeleton className="h-4 flex-1" />
-            <Skeleton className="h-4 w-32" />
-          </div>
-        ))}
+    <div
+      className="flex flex-col gap-3 @4xl/main:gap-0 @4xl/main:divide-y @4xl/main:rounded-xl @4xl/main:bg-card @4xl/main:ring-1 @4xl/main:ring-foreground/10"
+      aria-busy="true"
+    >
+      <div className="hidden h-10 items-center px-4 @4xl/main:flex" aria-hidden="true">
+        <Skeleton className="h-3 w-full max-w-md" />
       </div>
-      <div className="grid gap-3 md:grid-cols-2 xl:hidden" aria-hidden="true">
-        {Array.from({ length: 4 }, (_, index) => (
-          <div key={index} className={cn(CARD, 'space-y-2 p-4')}>
-            <Skeleton className="h-4 w-24" />
+      {Array.from({ length: 4 }, (_, index) => (
+        <div
+          key={index}
+          aria-hidden="true"
+          className={cn(
+            'rounded-xl bg-card ring-1 ring-foreground/10',
+            '@4xl/main:grid @4xl/main:gap-x-4 @4xl/main:rounded-none @4xl/main:bg-transparent @4xl/main:px-4 @4xl/main:ring-0',
+            GROUP_GRID,
+          )}
+        >
+          <div className="space-y-2 border-b px-4 py-3 @4xl/main:border-0 @4xl/main:px-0">
             <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-28" />
           </div>
-        ))}
-      </div>
+          <div className="divide-y divide-border/70">
+            {[0, 1].map((line) => (
+              <div
+                key={line}
+                className={cn('grid gap-2 px-4 py-3 @xl/main:gap-x-4 @4xl/main:px-0', LINE_GRID)}
+              >
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-4 w-48" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

@@ -539,8 +539,9 @@ describe('editor copy', () => {
       'pinAria',
       'pinnedHint',
       'unpinnedHint',
-      'pinHint',
-      'pinHintAmounts',
+      'amountPinnedChip',
+      'stepsPinnedChip',
+      'unpinAria',
       'errPinnedOver',
       'errNoSteps',
       'errUncovered',
@@ -551,6 +552,8 @@ describe('editor copy', () => {
     }
     assert.match(plan.pinnedHint.fr, /^Ligne fixée — les autres s’ajustent/);
     assert.match(plan.pinAria.fr, /\{n\}/);
+    assert.match(plan.unpinAria.fr, /\{n\}/);
+    assert.match(plan.unpinAria.en, /\{n\}/);
     assert.match(plan.errPinnedOver.en, /\{sum\}.*\{total\}/);
     assert.match(plan.errUncovered.fr, /\{steps\}/);
     assert.match(plan.errUncovered.en, /\{steps\}/);

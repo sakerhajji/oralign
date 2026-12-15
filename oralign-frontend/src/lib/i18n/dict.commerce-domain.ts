@@ -416,16 +416,12 @@ export const commerceDomainDict = {
       en: 'The total cannot be lower than the {paid} already paid.',
       fr: 'Le total ne peut pas être inférieur aux {paid} déjà réglés.',
     } as T,
-    planSavesQuote: {
-      en: 'The quote is saved with its new total first, then the plan.',
-      fr: 'Le devis est d’abord enregistré avec son nouveau total, puis le plan.',
-    } as T,
     saveBeforePlan: {
       en: 'Save before setting the payment plan.',
       fr: 'Enregistrez avant de définir le plan de paiement.',
     } as T,
     // The quote's own save, told apart from « Enregistrer le plan ».
-    saveQuote: { en: 'Save quote', fr: 'Enregistrer le devis' } as T,
+    saveQuote: { en: 'Save', fr: 'Enregistrer' } as T,
     planStep: { en: 'Payment', fr: 'Paiement' } as T,
     planStepDesc: {
       en: 'Collect {total} at once or in tranches. Each paid tranche unlocks its aligners.',
@@ -458,7 +454,10 @@ export const commerceDomainDict = {
     created: { en: 'created {date}', fr: 'créé le {date}' } as T,
     sentOn: { en: 'Sent {date}', fr: 'Envoyé le {date}' } as T,
     noPack: { en: 'No pack yet', fr: 'Aucun pack' } as T,
-    unsaved: { en: 'Unsaved changes', fr: 'Modifications non enregistrées' } as T,
+    unsaved: { en: 'Not saved', fr: 'Non enregistré' } as T,
+    // Phone bar: the total opens its breakdown in a bottom sheet.
+    totalsTitle: { en: 'Total breakdown', fr: 'Détail du total' } as T,
+    totalsOpenAria: { en: 'Total {value}: see the breakdown', fr: 'Total {value} : voir le détail' } as T,
     downloadPdf: { en: 'Download PDF', fr: 'Télécharger le PDF' } as T,
     sendNeedsPack: {
       en: 'Choose a pack to send the quote.',
@@ -504,10 +503,6 @@ export const commerceDomainDict = {
     withholdingEstimatePartial: {
       en: '{count} of {total} payments reach the threshold.',
       fr: '{count} paiements sur {total} atteignent le seuil.',
-    } as T,
-    previewNote: {
-      en: 'Preview: save to apply.',
-      fr: 'Aperçu : enregistrez pour appliquer.',
     } as T,
     // Refusals of a save / re-plan, by the error code the API sends.
     errors: {
@@ -595,18 +590,21 @@ export const commerceDomainDict = {
         en: 'total into tranches. Each tranche unlocks a range of treatment steps once it’s paid. Amounts are calculated for you — fine-tune any row if you need to.',
         fr: 'en échéances. Chaque échéance débloque une plage d’étapes de traitement une fois payée. Les montants sont calculés automatiquement — ajustez chaque ligne si nécessaire.',
       } as T,
-      payInFull: { en: 'Pay in full', fr: 'Paiement intégral' } as T,
-      splitTranches: { en: 'Split into tranches', fr: 'Fractionner en échéances' } as T,
+      payInFull: { en: 'In one payment', fr: 'En une fois' } as T,
+      splitTranches: { en: 'In several payments', fr: 'En plusieurs fois' } as T,
       trancheCount: { en: 'Number of tranches', fr: 'Nombre d’échéances' } as T,
       // Title of one row's card on phones.
       rowTitle: { en: 'Tranche #{n}', fr: 'Échéance n° {n}' } as T,
       oneFewerAria: { en: 'One fewer tranche', fr: 'Une échéance de moins' } as T,
       oneMoreAria: { en: 'One more tranche', fr: 'Une échéance de plus' } as T,
-      splitEvenly: { en: 'Split evenly', fr: 'Répartir équitablement' } as T,
+      splitEvenly: { en: 'Equal parts', fr: 'Parts égales' } as T,
       colAmount: { en: 'Amount ({currency})', fr: 'Montant ({currency})' } as T,
-      colSteps: { en: 'Steps unlocked', fr: 'Étapes débloquées' } as T,
-      colAvailableFrom: { en: 'Available from', fr: 'Disponible à partir du' } as T,
-      colDueDate: { en: 'Due date', fr: 'Date d’échéance' } as T,
+      colSteps: { en: 'Aligners unlocked', fr: 'Aligneurs débloqués' } as T,
+      colAvailableFrom: { en: 'Payable from', fr: 'Payable à partir du' } as T,
+      colDueDate: { en: 'Pay by (optional)', fr: 'À payer avant le (facultatif)' } as T,
+      // A phone row, folded: « Aligneurs 1 → 16 · dès le 15 déc. 2026 ».
+      rowSteps: { en: 'Aligners {from} → {to}', fr: 'Aligneurs {from} → {to}' } as T,
+      rowFrom: { en: 'from {date}', fr: 'dès le {date}' } as T,
       firstStepAria: {
         en: 'Tranche {n} first step',
         fr: 'Échéance {n} — première étape',
@@ -642,8 +640,6 @@ export const commerceDomainDict = {
         fr: 'Le paiement fractionné nécessite au moins deux échéances.',
       } as T,
       saveBtn: { en: 'Save plan', fr: 'Enregistrer le plan' } as T,
-      // First plan with an unsaved remise: one click saves the quote, then the plan.
-      saveWithQuoteBtn: { en: 'Save the quote and the plan', fr: 'Enregistrer le devis et le plan' } as T,
       // Editing a plan that already has paid installments.
       // Paid and cancelled rows: a re-plan keeps both, batches included.
       keptRowsTitle: {
@@ -668,17 +664,13 @@ export const commerceDomainDict = {
         en: 'Adjusted automatically — click to pin it.',
         fr: 'Ajustée automatiquement — cliquez pour la fixer.',
       } as T,
-      pinHint: {
-        en: 'An edited row is pinned (lock); the others adjust to the total and the remaining steps. The lock frees it.',
-        fr: 'Une ligne modifiée est fixée (cadenas) ; les autres s’ajustent au total et aux étapes restantes. Le cadenas la libère.',
+      // Under a phone row whose amount (or range) was typed; tapping frees it.
+      amountPinnedChip: { en: 'Amount fixed', fr: 'Montant fixé' } as T,
+      stepsPinnedChip: { en: 'Aligners fixed', fr: 'Aligneurs fixés' } as T,
+      unpinAria: {
+        en: 'Free tranche {n}: it adjusts to the total again',
+        fr: 'Libérer l’échéance {n} : elle s’ajuste de nouveau au total',
       } as T,
-      // Packs without a step ceiling: only the amounts adjust.
-      pinHintAmounts: {
-        en: 'A row whose amount you edit is pinned (lock); the others adjust to the total. The lock frees it.',
-        fr: 'Une ligne dont vous modifiez le montant est fixée (cadenas) ; les autres s’ajustent au total. Le cadenas la libère.',
-      } as T,
-      // After a phone row's title while the row is pinned: « Échéance n° 2 · fixée ».
-      pinnedTag: { en: 'pinned', fr: 'fixée' } as T,
       errPinnedOver: {
         en: 'The pinned amounts ({sum}) exceed the total ({total}): free a row or split evenly.',
         fr: 'Les montants fixés ({sum}) dépassent le total ({total}) : libérez une ligne ou répartissez équitablement.',

@@ -133,7 +133,7 @@ import {
   previewPaymentCharge,
   previewPlanStamps,
 } from '@/lib/billing/tax-split';
-import { formatTimestampDay } from '@/lib/utils/calendar-date';
+import { formatCalendarDate, formatTimestampDay } from '@/lib/utils/calendar-date';
 import { formatAmount, formatPrice } from '@/lib/utils/currency';
 import {
   Dialog,
@@ -176,6 +176,7 @@ import {
   Unlock,
   Upload,
   Wallet,
+  X,
   XCircle,
 } from 'lucide-react';
 
@@ -216,8 +217,23 @@ interface Props {
    * first plan is built on it at once instead of on the saved total.
    */
   pendingTotal?: number;
-  /** Saves the quote's pending edits; resolves with the saved quote. */
-  onSaveQuote?: () => Promise<Quotation | undefined>;
+  /**
+   * Admin quote editor: the first plan (no installment yet) has no save
+   * of its own. It hands its draft to the editor's single « Enregistrer »,
+   * which stores the quote, then the plan. null when it leaves the page.
+   */
+  onPlanDraft?: (draft: PlanDraft | null) => void;
+}
+
+/** The first plan, as the quote editor's single save stores it. */
+export interface PlanDraft {
+  /** The first thing that keeps it from being saved, or null. */
+  error: string | null;
+  /**
+   * Stores the plan. `saved`: the quote as the save just before returned
+   * it, whose total (the server's rounding) the rows follow if it moved.
+   */
+  save: (saved?: Quotation) => Promise<unknown>;
 }
 
 /** The quote editor's unsaved state, as the plan editor needs it. */
@@ -225,7 +241,7 @@ interface PendingQuote {
   quoteDirty?: boolean;
   totalDirty?: boolean;
   pendingTotal?: number;
-  onSaveQuote?: () => Promise<Quotation | undefined>;
+  onPlanDraft?: (draft: PlanDraft | null) => void;
 }
 
 // ─── Money helpers ────────────────────────────────────────────────────
@@ -294,7 +310,7 @@ export function QuotePackPanel({
   quoteDirty = false,
   totalDirty = false,
   pendingTotal,
-  onSaveQuote,
+  onPlanDraft,
 }: Props) {
   const isAdmin = role === UserRole.ADMIN || role === UserRole.SUPER_ADMIN;
   const isDoctor = role === UserRole.DENTIST;
@@ -335,7 +351,7 @@ export function QuotePackPanel({
                 quoteDirty={quoteDirty}
                 totalDirty={totalDirty}
                 pendingTotal={pendingTotal}
-                onSaveQuote={onSaveQuote}
+                onPlanDraft={onPlanDraft}
               />
             ) : (
               <AdminPlanView
@@ -756,7 +772,7 @@ function PlanBuilderCard({
   quoteDirty = false,
   totalDirty = false,
   pendingTotal,
-  onSaveQuote,
+  onPlanDraft,
 }: PendingQuote & {
   quote: Quotation;
   /** Current plan, when re-planning. */
@@ -765,7 +781,7 @@ function PlanBuilderCard({
   /** Re-planning only: leaves the editor (after a save or on Cancel). */
   onClose?: () => void;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const maxSteps = quote.maxStepsPerArch ?? 0;
   const isUnlimited = !!quote.isUnlimitedSteps;
   const configure = useConfigurePaymentPlan();
@@ -782,13 +798,14 @@ function PlanBuilderCard({
   const keptRows = kept.rows;
   const keptRanges = kept.ranges;
   const hasKept = keptRows.length > 0;
-  // First plan with an unsaved total (a remise being typed): the rows are
-  // built on the total the quote is about to get, and « Enregistrer le
-  // plan » saves the quote first, then the plan. Re-planning keeps the
-  // older rule (the quote's save rebalances the open installments).
-  const chainsQuoteSave = totalDirty && !!onSaveQuote && installments.length === 0;
+  // The first plan, inside the quote editor: no save of its own, the
+  // editor's « Enregistrer » stores the quote, then this plan. Its rows
+  // follow the total the unsaved edits give (a remise being typed).
+  // Re-planning keeps its own Annuler / Enregistrer and the older rule
+  // (the quote is saved first; that save rebalances the open rows).
+  const inEditor = !!onPlanDraft && installments.length === 0 && !onClose;
   const targetTotal =
-    chainsQuoteSave && pendingTotal !== undefined ? pendingTotal : toDec(quote.totalPrice);
+    inEditor && totalDirty && pendingTotal !== undefined ? pendingTotal : toDec(quote.totalPrice);
   // What the new rows must add up to, in millimes (the rebalance) and TND.
   const millimesLeft = (grandTotal: number) =>
     Math.max(0, Math.round(grandTotal * 1000) - Math.round(kept.sum * 1000));
@@ -884,8 +901,9 @@ function PlanBuilderCard({
   const count = rows.length;
   // Pins only mean something with other rows to adjust.
   const showPins = count >= 2;
-  const anyPinned = rows.some(isPinned);
-  const pinHintId = `plan-pin-hint-${quote.id}`;
+  const anyPinned = showPins && rows.some(isPinned);
+  // Phone: the one tranche whose fields are open (none at first).
+  const [openRow, setOpenRow] = useState<number | null>(null);
   const saveFirstId = `plan-save-first-${quote.id}`;
   // Display number of a new row: after the highest kept installment, as
   // the server numbers it (a cancelled row keeps its number).
@@ -973,54 +991,54 @@ function PlanBuilderCard({
 
   const balanced = Math.abs(validation.sum - total) <= 0.001;
 
-  const [savingQuote, setSavingQuote] = useState(false);
+  // The rows as the server takes them.
+  const planDto = (planRows: DraftRow[]) => ({
+    // With installments kept (paid or cancelled), the quote stays an
+    // installment plan even when the rest is one new row (the server
+    // accepts one or more new rows in that case).
+    paymentMode: hasKept ? PaymentMode.INSTALLMENTS : mode,
+    installments: planRows.map((r) => ({
+      amount: Number(r.amount),
+      availableFrom: r.availableFrom ? new Date(r.availableFrom).toISOString() : undefined,
+      dueDate: r.dueDate ? new Date(r.dueDate).toISOString() : undefined,
+      batch: {
+        fromStep: Number(r.fromStep),
+        toStep: Number(r.toStep),
+      },
+    })),
+  });
 
-  const submit = async () => {
-    if (validation.errors.length > 0) {
-      toast.error(validation.errors[0]);
+  // In the editor: the draft the single « Enregistrer » stores, handed
+  // over on every change (the editor keeps the latest), withdrawn when
+  // the card leaves. The editor saves the quote first and passes the
+  // saved quote: should the server round its new total a millime away
+  // from the preview, the rows follow it before they are sent.
+  const firstError = validation.errors[0] ?? null;
+  const saveInEditor = async (saved?: Quotation) => {
+    let planRows = rows;
+    const savedMillimes = saved ? millimesLeft(toDec(saved.totalPrice)) : totalMillimes;
+    if (savedMillimes !== totalMillimes) {
+      planRows = resizeRows(rows, rows.length, savedMillimes, kept, blankRow);
+      setRows(planRows);
+    }
+    return configure.mutateAsync({ quotationId: quote.id, dto: planDto(planRows), quiet: true });
+  };
+  useEffect(() => {
+    if (inEditor) onPlanDraft?.({ error: firstError, save: saveInEditor });
+  });
+  useEffect(() => {
+    if (!inEditor) return undefined;
+    return () => onPlanDraft?.(null);
+  }, [inEditor, onPlanDraft]);
+
+  // Re-planning: the plan's own « Enregistrer le plan ».
+  const submit = () => {
+    if (firstError) {
+      toast.error(firstError);
       return;
     }
-    let planRows = rows;
-    if (chainsQuoteSave && onSaveQuote) {
-      let saved: Quotation | undefined;
-      setSavingQuote(true);
-      try {
-        saved = await onSaveQuote();
-      } catch {
-        // The quote's save says why (toast or the inline warning).
-        return;
-      } finally {
-        setSavingQuote(false);
-      }
-      // The server rounds the new total itself: should it land a millime
-      // away from the preview, the rows follow it before they are sent.
-      const savedMillimes = saved ? millimesLeft(toDec(saved.totalPrice)) : totalMillimes;
-      if (savedMillimes !== totalMillimes) {
-        planRows = resizeRows(rows, rows.length, savedMillimes, kept, blankRow);
-        setRows(planRows);
-      }
-    }
     configure.mutate(
-      {
-        quotationId: quote.id,
-        dto: {
-          // With installments kept (paid or cancelled), the quote stays an
-          // installment plan even when the rest is one new row (the server
-          // accepts one or more new rows in that case).
-          paymentMode: hasKept ? PaymentMode.INSTALLMENTS : mode,
-          installments: planRows.map((r) => ({
-            amount: Number(r.amount),
-            availableFrom: r.availableFrom
-              ? new Date(r.availableFrom).toISOString()
-              : undefined,
-            dueDate: r.dueDate ? new Date(r.dueDate).toISOString() : undefined,
-            batch: {
-              fromStep: Number(r.fromStep),
-              toStep: Number(r.toStep),
-            },
-          })),
-        },
-      },
+      { quotationId: quote.id, dto: planDto(rows) },
       { onSuccess: () => onClose?.() },
     );
   };
@@ -1138,27 +1156,11 @@ function PlanBuilderCard({
           </div>
         ) : null}
 
-        {/* How the rows adjust — the locks' description, visible on touch too. */}
-        {showPins ? (
-          <p
-            id={pinHintId}
-            className="flex items-start gap-2 text-sm text-muted-foreground sm:text-xs"
-          >
-            <Lock
-              className={cn('mt-0.5 size-4 shrink-0 sm:size-3.5', anyPinned && 'text-foreground')}
-              aria-hidden="true"
-            />
-            <span>
-              {kept.stepless ? t('quoteUi.plan.pinHintAmounts') : t('quoteUi.plan.pinHint')}
-            </span>
-          </p>
-        ) : null}
-
         <div className={cn('hidden overflow-hidden rounded-lg border md:block', TABLE_HEAD)}>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className={showPins ? 'w-20' : 'w-10'}>#</TableHead>
+                <TableHead className={anyPinned ? 'w-20' : 'w-10'}>#</TableHead>
                 <TableHead className="text-right">
                   {t('quoteUi.plan.colAmount', { currency: quote.currency })}
                 </TableHead>
@@ -1173,11 +1175,12 @@ function PlanBuilderCard({
                   <TableCell className="font-medium text-muted-foreground tabular-nums">
                     <div className="flex items-center gap-1">
                       <span className="min-w-5">{rowNumber(i)}</span>
-                      {showPins ? (
+                      {/* A typed amount or range fixes its row; the lock
+                          shows it and frees it (its tooltip says so). */}
+                      {showPins && isPinned(row) ? (
                         <PlanPinButton
-                          pinned={isPinned(row)}
+                          pinned
                           n={rowNumber(i)}
-                          describedBy={pinHintId}
                           disabled={configure.isPending}
                           onToggle={() => togglePinned(i)}
                         />
@@ -1261,120 +1264,167 @@ function PlanBuilderCard({
           </Table>
         </div>
 
-        {/* Phone: one divided row per tranche, edge to edge in the card. */}
+        {/* Phone: one line per tranche (amount, aligners, date), edge to
+            edge in the card; a tap opens its fields, one row at a time.
+            The rows are built for the admin: most saves never open one. */}
         <div className="-mx-5 divide-y border-y md:hidden">
-          {rows.map((row, i) => (
-            <div key={i} className="px-5 py-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <p className="text-sm font-semibold">
-                  {t('quoteUi.plan.rowTitle', { n: rowNumber(i) })}
-                  {showPins && isPinned(row) ? (
-                    <span className="font-normal text-muted-foreground">
-                      {' · '}
-                      {t('quoteUi.plan.pinnedTag')}
+          {rows.map((row, i) => {
+            const n = rowNumber(i);
+            const open = openRow === i;
+            const panelId = `plan-row-${quote.id}-${i}`;
+            const amount = Number(row.amount);
+            const steps =
+              row.fromStep.trim() && row.toStep.trim()
+                ? t('quoteUi.plan.rowSteps', { from: row.fromStep, to: row.toStep })
+                : null;
+            const from = row.availableFrom
+              ? t('quoteUi.plan.rowFrom', { date: formatCalendarDate(row.availableFrom, lang) })
+              : null;
+            const pinned = showPins && isPinned(row);
+            return (
+              <div key={i}>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={panelId}
+                  onClick={() => setOpenRow(open ? null : i)}
+                  className="flex min-h-16 w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">
+                      {t('quoteUi.plan.rowTitle', { n })}
                     </span>
-                  ) : null}
-                </p>
-                {showPins ? (
-                  <PlanPinButton
-                    pinned={isPinned(row)}
-                    n={rowNumber(i)}
-                    describedBy={pinHintId}
-                    disabled={configure.isPending}
-                    onToggle={() => togglePinned(i)}
-                  />
-                ) : null}
-              </div>
-
-              <div className="grid gap-4">
-                <div className="grid gap-1.5">
-                  <Label htmlFor={`plan-amount-${i}`}>
-                    {t('quoteUi.plan.colAmount', { currency: quote.currency })}
-                  </Label>
-                  <Input
-                    id={`plan-amount-${i}`}
-                    type="number"
-                    step="0.001"
-                    min={0.001}
-                    value={row.amount}
-                    onChange={(e) => setAmount(i, e.target.value)}
+                    {/* Each part wraps whole: the date never splits. */}
+                    {steps || from ? (
+                      <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
+                        {steps ? <span className="whitespace-nowrap">{steps}</span> : null}
+                        {steps && from ? ' · ' : null}
+                        {from ? <span className="whitespace-nowrap">{from}</span> : null}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="shrink-0 text-right text-sm font-semibold whitespace-nowrap tabular-nums">
+                    {Number.isFinite(amount) && amount > 0 ? money(amount, quote.currency) : '—'}
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
                     className={cn(
-                      'text-right font-medium tabular-nums',
-                      FIELD,
-                      NO_SPINNER,
-                      row.amountPinned && showPins && PINNED_FIELD,
+                      'size-4 shrink-0 text-muted-foreground transition-transform',
+                      open && 'rotate-180',
                     )}
                   />
-                </div>
+                </button>
 
-                <div className="grid gap-1.5">
-                  <Label>{t('quoteUi.plan.colSteps')}</Label>
-                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      value={row.fromStep}
-                      onChange={(e) =>
-                        setStepBound(i, { fromStep: e.target.value })
-                      }
-                      className={cn(
-                        'tabular-nums',
-                        FIELD,
-                        NO_SPINNER,
-                        row.stepsPinned && showPins && PINNED_FIELD,
-                      )}
-                      aria-label={t('quoteUi.plan.firstStepAria', { n: rowNumber(i) })}
-                    />
-                    <span aria-hidden="true" className="text-muted-foreground">→</span>
-                    <Input
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      value={row.toStep}
-                      onChange={(e) => setStepBound(i, { toStep: e.target.value })}
-                      className={cn(
-                        'tabular-nums',
-                        FIELD,
-                        NO_SPINNER,
-                        row.stepsPinned && showPins && PINNED_FIELD,
-                      )}
-                      aria-label={t('quoteUi.plan.lastStepAria', { n: rowNumber(i) })}
-                    />
+                {/* A typed amount or range fixes the row: said here, and
+                    freed with the cross. */}
+                {pinned ? (
+                  <div className="-mt-1 px-5 pb-3">
+                    <button
+                      type="button"
+                      onClick={() => togglePinned(i)}
+                      disabled={configure.isPending}
+                      aria-label={t('quoteUi.plan.unpinAria', { n })}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-muted px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/70 disabled:opacity-50 pointer-coarse:min-h-10"
+                    >
+                      <Lock aria-hidden="true" className="size-3.5" />
+                      {row.amountPinned
+                        ? t('quoteUi.plan.amountPinnedChip')
+                        : t('quoteUi.plan.stepsPinnedChip')}
+                      <X aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                    </button>
                   </div>
-                </div>
+                ) : null}
 
-                <div className="grid gap-4 min-[420px]:grid-cols-2 min-[420px]:gap-3">
-                  <div className="grid content-end gap-1.5">
-                    <Label htmlFor={`plan-available-${i}`} className="leading-snug">
-                      {t('quoteUi.plan.colAvailableFrom')}
-                    </Label>
-                    <Input
-                      id={`plan-available-${i}`}
-                      type="date"
-                      value={row.availableFrom}
-                      onChange={(e) =>
-                        updateRow(i, { availableFrom: e.target.value })
-                      }
-                      className={cn('tabular-nums', FIELD)}
-                    />
+                {open ? (
+                  <div id={panelId} className="grid gap-4 px-5 pt-1 pb-5">
+                    <div className="grid gap-1.5">
+                      <Label htmlFor={`plan-amount-${i}`}>
+                        {t('quoteUi.plan.colAmount', { currency: quote.currency })}
+                      </Label>
+                      <Input
+                        id={`plan-amount-${i}`}
+                        type="number"
+                        inputMode="decimal"
+                        step="0.001"
+                        min={0.001}
+                        value={row.amount}
+                        onChange={(e) => setAmount(i, e.target.value)}
+                        onFocus={(e) => e.currentTarget.select()}
+                        className={cn(
+                          'text-right font-medium tabular-nums',
+                          FIELD,
+                          NO_SPINNER,
+                          row.amountPinned && showPins && PINNED_FIELD,
+                        )}
+                      />
+                    </div>
+
+                    <div className="grid gap-1.5">
+                      <Label>{t('quoteUi.plan.colSteps')}</Label>
+                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          value={row.fromStep}
+                          onChange={(e) => setStepBound(i, { fromStep: e.target.value })}
+                          className={cn(
+                            'tabular-nums',
+                            FIELD,
+                            NO_SPINNER,
+                            row.stepsPinned && showPins && PINNED_FIELD,
+                          )}
+                          aria-label={t('quoteUi.plan.firstStepAria', { n })}
+                        />
+                        <span aria-hidden="true" className="text-muted-foreground">→</span>
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          value={row.toStep}
+                          onChange={(e) => setStepBound(i, { toStep: e.target.value })}
+                          className={cn(
+                            'tabular-nums',
+                            FIELD,
+                            NO_SPINNER,
+                            row.stepsPinned && showPins && PINNED_FIELD,
+                          )}
+                          aria-label={t('quoteUi.plan.lastStepAria', { n })}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 min-[420px]:grid-cols-2 min-[420px]:gap-3">
+                      <div className="grid content-end gap-1.5">
+                        <Label htmlFor={`plan-available-${i}`} className="leading-snug">
+                          {t('quoteUi.plan.colAvailableFrom')}
+                        </Label>
+                        <Input
+                          id={`plan-available-${i}`}
+                          type="date"
+                          value={row.availableFrom}
+                          onChange={(e) => updateRow(i, { availableFrom: e.target.value })}
+                          className={cn('tabular-nums', FIELD)}
+                        />
+                      </div>
+                      <div className="grid content-end gap-1.5">
+                        <Label htmlFor={`plan-due-${i}`} className="leading-snug">
+                          {t('quoteUi.plan.colDueDate')}
+                        </Label>
+                        <Input
+                          id={`plan-due-${i}`}
+                          type="date"
+                          value={row.dueDate}
+                          onChange={(e) => updateRow(i, { dueDate: e.target.value })}
+                          className={cn('tabular-nums', FIELD)}
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className="grid content-end gap-1.5">
-                    <Label htmlFor={`plan-due-${i}`} className="leading-snug">
-                      {t('quoteUi.plan.colDueDate')}
-                    </Label>
-                    <Input
-                      id={`plan-due-${i}`}
-                      type="date"
-                      value={row.dueDate}
-                      onChange={(e) => updateRow(i, { dueDate: e.target.value })}
-                      className={cn('tabular-nums', FIELD)}
-                    />
-                  </div>
-                </div>
+                ) : null}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Balance: a quiet check when Σ matches the target, a warning with
@@ -1427,57 +1477,51 @@ function PlanBuilderCard({
           </ul>
         ) : null}
 
-        <div className="grid gap-2">
-          {/* Why the save waits (re-planning), or what it also saves (first
-              plan: the quote's new total goes first), right above it. */}
-          {chainsQuoteSave ? (
-            <p id={saveFirstId} className="text-sm text-muted-foreground sm:text-right sm:text-xs">
-              {t('quoteEditor.planSavesQuote')}
-            </p>
-          ) : totalDirty ? (
-            <p
-              id={saveFirstId}
-              className="text-sm text-amber-700 sm:text-right sm:text-xs dark:text-amber-400"
-            >
-              {t('quoteEditor.saveBeforePlan')}
-            </p>
-          ) : null}
-          {/* Phone: the primary on top, Annuler under it. */}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            {onClose ? (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={onClose}
-                disabled={configure.isPending}
-                className={cn(TERTIARY, TAP)}
+        {/* In the editor the page's single « Enregistrer » stores the
+            plan. Re-planning keeps its own Annuler / Enregistrer. */}
+        {inEditor ? null : (
+          <div className="grid gap-2">
+            {/* Why the save waits, right above it. */}
+            {totalDirty ? (
+              <p
+                id={saveFirstId}
+                className="text-sm text-amber-700 sm:text-right sm:text-xs dark:text-amber-400"
               >
-                {t('common.cancel')}
-              </Button>
+                {t('quoteEditor.saveBeforePlan')}
+              </p>
             ) : null}
-            {/* With unsaved quote edits the quote's own save leads: this
-                one steps back, and waits for it when the total changed.
-                Saving the plan reloads the quote, which would silently drop
-                an unsaved delivery fee or discount: the quote goes first. */}
-            <Button
-              variant={quoteDirty && !chainsQuoteSave ? 'outline' : 'default'}
-              onClick={() => void submit()}
-              disabled={
-                savingQuote ||
-                configure.isPending ||
-                validation.errors.length > 0 ||
-                (totalDirty && !chainsQuoteSave)
-              }
-              aria-describedby={totalDirty ? saveFirstId : undefined}
-              className={cn('w-full sm:w-auto', TAP)}
-            >
-              {savingQuote || configure.isPending ? (
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            {/* Phone: the primary on top, Annuler under it. */}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              {onClose ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={onClose}
+                  disabled={configure.isPending}
+                  className={cn(TERTIARY, TAP)}
+                >
+                  {t('common.cancel')}
+                </Button>
               ) : null}
-              {chainsQuoteSave ? t('quoteUi.plan.saveWithQuoteBtn') : t('quoteUi.plan.saveBtn')}
-            </Button>
+              {/* With unsaved quote edits the quote's own save leads: this
+                  one steps back, and waits for it when the total changed.
+                  Saving the plan reloads the quote, which would silently
+                  drop an unsaved delivery fee or discount. */}
+              <Button
+                variant={quoteDirty ? 'outline' : 'default'}
+                onClick={submit}
+                disabled={configure.isPending || validation.errors.length > 0 || totalDirty}
+                aria-describedby={totalDirty ? saveFirstId : undefined}
+                className={cn('w-full sm:w-auto', TAP)}
+              >
+                {configure.isPending ? (
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+                ) : null}
+                {t('quoteUi.plan.saveBtn')}
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </QuoteStep>
   );

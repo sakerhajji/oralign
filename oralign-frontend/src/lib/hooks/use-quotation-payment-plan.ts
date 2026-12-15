@@ -109,16 +109,17 @@ export function useAttachPackToQuotation(): UseMutationResult<
 export function useConfigurePaymentPlan(): UseMutationResult<
   Quotation,
   Error,
-  { quotationId: string; dto: ConfigurePaymentPlanDto }
+  // quiet: no success toast (the quote editor's single save says it once).
+  { quotationId: string; dto: ConfigurePaymentPlanDto; quiet?: boolean }
 > {
   const queryClient = useQueryClient();
   const { t } = useT();
   return useMutation({
     mutationFn: ({ quotationId, dto }) =>
       quotationPaymentPlanService.configurePaymentPlan(quotationId, dto),
-    onSuccess: (quote) => {
+    onSuccess: (quote, { quiet }) => {
       invalidatePaymentPlan(queryClient, quote);
-      toast.success(t('toasts.quotationPaymentPlan.planConfigured'));
+      if (!quiet) toast.success(t('toasts.quotationPaymentPlan.planConfigured'));
     },
     onError: (err) => toastQuoteError(err, t),
   });

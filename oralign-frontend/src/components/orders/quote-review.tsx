@@ -1,8 +1,8 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { toast } from '@/lib/toast';
-import { Download, Globe, Loader2, Send, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Globe, Loader2, Send, Trash2 } from 'lucide-react';
 import {
   PackChoiceFields,
   useResolvedPackChoice,
@@ -23,6 +23,13 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/ui/drawer';
 import { DecimalInput } from '@/components/ui/decimal-input';
 import {
   DiscountField,
@@ -76,7 +83,7 @@ import {
   UserRole,
 } from '@/lib/types';
 import { formatRate, PriceIncludesTaxNote } from '@/components/payments/withholding';
-import { QuotePackPanel } from './quote-pack-panel';
+import { QuotePackPanel, type PlanDraft } from './quote-pack-panel';
 import {
   estimateQuoteRetenue,
   quotePaymentBases,
@@ -594,8 +601,27 @@ function AdminLayout({
   );
   const belowPaid = hasPack && received > 0 && minusMoney(newTtc, received) < 0;
 
+  // The first plan (a pack, no installment yet) has no save of its own:
+  // it hands its draft here and the page's single « Enregistrer » stores
+  // it after the quote. Its error (if any) keeps it from being saved.
+  const planDraftRef = useRef<PlanDraft | null>(null);
+  const [planDraft, setPlanDraft] = useState<{ error: string | null } | null>(null);
+  const onPlanDraft = useCallback((draft: PlanDraft | null) => {
+    planDraftRef.current = draft;
+    setPlanDraft((current) =>
+      draft === null
+        ? null
+        : current && current.error === draft.error
+          ? current
+          : { error: draft.error },
+    );
+  }, []);
+  // Something on the page is not stored yet: a quote edit, or a first
+  // plan (it is not stored until saved, even untouched).
+  const unsaved = dirty || (editable && planDraft !== null);
+
   // Resolves with the saved quote (undefined: nothing to save).
-  const saveDraft = async (): Promise<Quotation | undefined> => {
+  const saveDraft = async (quiet = false): Promise<Quotation | undefined> => {
     if (!dirty) return undefined;
     // The inline warning explains it; the server would refuse it anyway.
     if (belowPaid) throw new Error('QUOTE_TOTAL_BELOW_PAID');
@@ -626,6 +652,7 @@ function AdminLayout({
       : {};
     return update.mutateAsync({
       id: quote.id,
+      quiet,
       dto: {
         ...money,
         language: form.language !== quote.language ? form.language : undefined,
@@ -636,33 +663,74 @@ function AdminLayout({
     });
   };
 
+  // The page's one save: the quote's edits, then the first plan (built
+  // on the new total, which the saved quote confirms). One toast for both.
+  const [savingAll, setSavingAll] = useState(false);
+  const saveAll = async (): Promise<void> => {
+    // Taken now: the quote's save reloads the editor under this call.
+    const plan = planDraftRef.current;
+    if (plan?.error) {
+      toast.error(plan.error);
+      throw new Error('PLAN_INVALID');
+    }
+    if (!plan) {
+      await saveDraft();
+      return;
+    }
+    setSavingAll(true);
+    try {
+      const saved = await saveDraft(true);
+      await plan.save(saved);
+      toast.success(t('toasts.quotations.updated'));
+    } finally {
+      setSavingAll(false);
+    }
+  };
+
   const isDraft = quote.status === QuotationStatus.DRAFT;
-  const busy = update.isPending || generate.isPending || send.isPending;
+  const saving = update.isPending || savingAll;
+  const busy = saving || generate.isPending || send.isPending;
   const figures = quoteFigures(quote, totalDirty, newTotal, defaultTvaRate);
   const leftToPay = Math.max(0, minusMoney(figures.ttc, received));
 
-  // Sending needs a pack and a plan. A pending total change is saved
-  // first (run), and the server rebalances the unpaid installments.
+  // Sending needs a pack and a plan: a saved one, or the first plan on
+  // the page (saved with the rest first, see run), unless it has an error.
   const sendBlocker = !hasPack
     ? t('quoteEditor.sendNeedsPack')
-    : !quote.paymentMode
-      ? t('quoteEditor.sendNeedsPlan')
-      : null;
+    : planDraft?.error
+      ? planDraft.error
+      : !quote.paymentMode && !planDraft
+        ? t('quoteEditor.sendNeedsPlan')
+        : null;
 
   const run = async (action: () => Promise<unknown>) => {
     try {
-      if (editable) await saveDraft();
+      if (editable) await saveAll();
       await action();
     } catch {
       /* the mutation hooks toast their own errors */
     }
   };
+  const save = () => saveAll().catch(() => undefined);
 
   // Phone: the summary sits under every step, so its main action is
-  // repeated in a bar kept at the bottom of the screen. Unsaved edits
+  // repeated in a bar kept at the bottom of the screen. Anything unsaved
   // first (Enregistrer), else a draft ready to go (Envoyer au praticien).
   const barAction: SummaryBarAction =
-    editable && dirty ? 'save' : isDraft && !sendBlocker ? 'send' : null;
+    editable && unsaved ? 'save' : isDraft && !sendBlocker ? 'send' : null;
+  // The totals, in the summary and in the phone bar's sheet.
+  const totals = (
+    <QuoteTotals
+      quote={quote}
+      form={form}
+      figures={figures}
+      received={received}
+      leftToPay={leftToPay}
+      defaultTvaRate={defaultTvaRate}
+      stampDuty={stampDuty}
+      liveRetenue={liveRetenue}
+    />
+  );
 
   return (
     <div>
@@ -704,10 +772,10 @@ function AdminLayout({
               orderCode={orderCode}
               quoteDirty={dirty}
               totalDirty={totalDirty}
-              // A remise being typed: the first plan is built on the new
-              // TTC total, and its save stores the quote first.
+              // A remise being typed: the first plan follows the new TTC
+              // total at once; the page's « Enregistrer » stores both.
               pendingTotal={totalDirty ? figures.ttc : undefined}
-              onSaveQuote={saveDraft}
+              onPlanDraft={onPlanDraft}
             />
           ) : (
             <QuoteStep
@@ -727,23 +795,17 @@ function AdminLayout({
           form={form}
           onLanguageChange={(language) => patch({ language })}
           editable={editable}
-          dirty={dirty}
-          totalDirty={totalDirty}
+          unsaved={unsaved}
           belowPaid={belowPaid}
-          received={received}
-          figures={figures}
-          leftToPay={leftToPay}
-          defaultTvaRate={defaultTvaRate}
-          stampDuty={stampDuty}
-          liveRetenue={liveRetenue}
-          saving={update.isPending}
+          totals={totals}
+          saving={saving}
           busy={busy}
           send={send}
           generate={generate}
           sendBlocker={sendBlocker}
           barAction={barAction}
           run={run}
-          saveDraft={saveDraft}
+          save={save}
         />
       </div>
 
@@ -757,14 +819,15 @@ function AdminLayout({
                 ? formatPrice(figures.ttc, quote.currency)
                 : '—'
           }
+          details={hasPack ? totals : null}
         >
           {barAction === 'save' ? (
             <Button
-              onClick={() => saveDraft().catch(() => undefined)}
+              onClick={save}
               disabled={busy || belowPaid}
               className={cn(TAP, BAR_BUTTON)}
             >
-              {update.isPending ? (
+              {saving ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
               ) : null}
               {t('quoteEditor.saveQuote')}
@@ -797,24 +860,64 @@ function AdminLayout({
  * last child it stays at the bottom of the screen while the editor is
  * on screen, then settles under the summary, so nothing hides behind it.
  * Hidden from md up (the sidebar is fixed there, the summary in view).
+ *
+ * The figure opens the totals in a bottom sheet (`details`): the summary
+ * that carries them sits under every step, a long scroll away.
  */
 function SummaryBar({
   label,
   value,
+  details,
   children,
 }: {
   label: string;
   value: string;
+  details: ReactNode;
   children: ReactNode;
 }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const figure = (
+    <>
+      <span className="block text-xs text-muted-foreground">{label}</span>
+      <span className="block text-base font-semibold whitespace-nowrap tabular-nums">
+        {value}
+      </span>
+    </>
+  );
   return (
     <div className="sticky bottom-0 z-20 -mx-4 mt-4 flex items-center justify-between gap-3 border-t bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">
       {/* The figure never shrinks under the button: the button wraps. */}
-      <div className="shrink-0">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="text-base font-semibold whitespace-nowrap tabular-nums">{value}</p>
-      </div>
+      {details ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
+          aria-label={t('quoteEditor.totalsOpenAria', { value })}
+          className="-my-1 -ml-2 flex min-h-12 shrink-0 items-center gap-1.5 rounded-md px-2 text-left transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <span>{figure}</span>
+          <ChevronUp aria-hidden="true" className="size-4 text-muted-foreground" />
+        </button>
+      ) : (
+        <div className="shrink-0">{figure}</div>
+      )}
       {children}
+      {details ? (
+        <Drawer open={open} onOpenChange={setOpen}>
+          <DrawerContent>
+            <DrawerHeader className="group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left">
+              <DrawerTitle>{t('quoteEditor.totalsTitle')}</DrawerTitle>
+              <DrawerDescription className="sr-only">
+                {t('quoteEditor.totalsOpenAria', { value })}
+              </DrawerDescription>
+            </DrawerHeader>
+            <div className="overflow-y-auto px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+              {details}
+            </div>
+          </DrawerContent>
+        </Drawer>
+      ) : null}
     </div>
   );
 }
@@ -887,11 +990,11 @@ function AdjustmentsStep({
                 paid: formatPrice(received, quote.currency),
               })}
             </p>
-          ) : totalDirty ? (
-            <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
-              {quote.paymentMode
-                ? t('quoteEditor.adjustRebalances')
-                : t('quoteEditor.saveBeforePlan')}
+          ) : totalDirty && quote.paymentMode ? (
+            // A saved plan follows the new total on the server's side; a
+            // first plan follows it here, at once (nothing to say).
+            <p className="mt-3 text-xs text-muted-foreground">
+              {t('quoteEditor.adjustRebalances')}
             </p>
           ) : null}
         </>
@@ -1013,15 +1116,9 @@ function QuoteSummary({
   form,
   onLanguageChange,
   editable,
-  dirty,
-  totalDirty,
+  unsaved,
   belowPaid,
-  received,
-  figures,
-  leftToPay,
-  defaultTvaRate,
-  stampDuty,
-  liveRetenue,
+  totals,
   saving,
   busy,
   send,
@@ -1029,7 +1126,7 @@ function QuoteSummary({
   sendBlocker,
   barAction,
   run,
-  saveDraft,
+  save,
 }: {
   quote: Quotation;
   orderId: string;
@@ -1038,18 +1135,11 @@ function QuoteSummary({
   form: QuoteForm;
   onLanguageChange: (language: DevisLanguage) => void;
   editable: boolean;
-  dirty: boolean;
-  totalDirty: boolean;
+  /** A quote edit, or a first plan, not stored yet. */
+  unsaved: boolean;
   belowPaid: boolean;
-  /** Settled so far: cash + retenue. */
-  received: number;
-  /** The split shown: stored, or previewed on the edited total. */
-  figures: QuoteFigures;
-  /** TTC total minus what was received. */
-  leftToPay: number;
-  defaultTvaRate: number;
-  stampDuty: number;
-  liveRetenue: QuoteRetenueRule | null;
+  /** The totals block (also shown in the phone bar's sheet). */
+  totals: ReactNode;
   saving: boolean;
   /** A save, a send or a PDF render in flight. */
   busy: boolean;
@@ -1061,7 +1151,8 @@ function QuoteSummary({
   barAction: SummaryBarAction;
   /** Saves pending edits first, then runs the action. */
   run: (action: () => Promise<unknown>) => Promise<void>;
-  saveDraft: () => Promise<unknown>;
+  /** The page's single save: the quote, then a first plan. */
+  save: () => void;
 }) {
   const { t, lang } = useT();
   const recall = useRevertQuotationToDraft();
@@ -1081,45 +1172,10 @@ function QuoteSummary({
   // language and notes edits here, so re-rendering it in another
   // language stays one click away.
   const renderable = hasPack || toAmount(quote.totalTtc) > 0;
-
-  const money = (amount: number) => formatPrice(amount, quote.currency);
-  const arch = quote.archType ?? ArchType.TWO_ARCHES;
-  // An HT-priced quote says so on its HT lines (pack, delivery, remise).
-  const htQuote = isHtPricedQuote(quote);
-  const htLabel = (label: string) => (htQuote ? t('taxBasis.htLabel', { label }) : label);
-  const packLine = hasPack
-    ? htLabel(
-        `${quote.pack ? packName(quote.pack, lang) : (quote.packName ?? '')} · ${archLabel(arch, t)}`,
-      )
-    : t('quoteEditor.noPack');
-
-  // Every payment of the plan gets its own facture, so one droit de timbre
-  // each, added on top of the devis (which carries none). The plan view
-  // reads the same installments query.
-  const installments = useInstallments(quote.id, hasPack && !!quote.paymentMode);
-  const paymentCount = (installments.data ?? []).filter(
-    (inst) => inst.status !== InstallmentStatus.CANCELLED,
-  ).length;
-  const plan = previewPlanStamps(figures.ttc, paymentCount, stampDuty);
-  // « Retenue si appliquée » (spec §4), as the devis prints it: the rule
-  // the sent devis froze (a draft: the live one), each planned payment its
-  // own base (no plan yet: the total). An estimate, the practitioner opts
-  // in at each payment.
-  const retenue = hasPack
-    ? estimateQuoteRetenue(
-        quotePaymentBases(
-          (installments.data ?? [])
-            .filter((inst) => inst.status !== InstallmentStatus.CANCELLED)
-            .map((inst) => inst.amount),
-          figures.ttc,
-        ),
-        quoteRetenueRule(quote.companySnapshot, liveRetenue, isDraft),
-      )
-    : null;
-  const toPay = plan.count > 0 && plan.stamps > 0 ? plan.total : figures.ttc;
-  // One figure stands out: what is left once something was received,
-  // the total otherwise.
-  const leadsWithLeft = received > 0;
+  // One save for the whole page, shown while something is not stored:
+  // it leads (Envoyer then saves nothing new), with « Non enregistré »
+  // under it, the one place that says so.
+  const showSave = editable && unsaved;
 
   const statusHint = isDraft
     ? t('quoteUi.review.footerDraft')
@@ -1128,21 +1184,6 @@ function QuoteSummary({
       : quote.status === QuotationStatus.APPROVED
         ? t('quoteUi.review.footerApproved')
         : t('quoteUi.review.footerLocked');
-
-  // Only while there is something to save. On a draft « Envoyer » is the
-  // primary action; on a sent or approved quote saving is the only one
-  // that changes data.
-  const saveButton = dirty ? (
-    <Button
-      variant={isDraft ? 'outline' : 'default'}
-      onClick={() => saveDraft().catch(() => undefined)}
-      disabled={busy || belowPaid}
-      className={cn(TAP, barAction === 'save' && 'max-md:hidden')}
-    >
-      {saving ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
-      {t('quoteEditor.saveQuote')}
-    </Button>
-  ) : null;
 
   const downloadPdf = async () => {
     try {
@@ -1182,121 +1223,7 @@ function QuoteSummary({
           </div>
         </div>
 
-        <dl className="space-y-2 border-t p-5 text-sm">
-          <SummaryRow label={packLine} value={hasPack ? money(quote.treatmentFees) : '—'} />
-          {form.deliveryFees > 0 ? (
-            <SummaryRow
-              label={htLabel(t('quoteEditor.deliveryFees'))}
-              value={money(form.deliveryFees)}
-            />
-          ) : null}
-          {form.discountAmount > 0 ? (
-            <SummaryRow
-              label={discountLabel(
-                htLabel(t('quoteEditor.discount')),
-                form.discountMode,
-                form.discountPercent,
-                lang,
-              )}
-              value={`− ${money(form.discountAmount)}`}
-            />
-          ) : null}
-          {toAmount(quote.studyDeductionHt) > 0 ? (
-            <SummaryRow
-              label={htLabel(t('quoteEditor.studyDeduction'))}
-              value={`− ${money(toAmount(quote.studyDeductionHt))}`}
-            />
-          ) : null}
-          {hasPack ? (
-            <>
-              <div className="space-y-2 border-t pt-3">
-                <SummaryRow label={t('quoteEditor.totalHt')} value={money(figures.ht)} />
-                <SummaryRow
-                  label={t('quoteEditor.tvaLine', { rate: formatRate(figures.rate, lang) })}
-                  value={money(figures.tva)}
-                />
-                {figures.stamp > 0 ? (
-                  <SummaryRow label={t('quoteEditor.stampLine')} value={money(figures.stamp)} />
-                ) : null}
-              </div>
-              <div className="border-t pt-3">
-                <TotalRow
-                  label={t('quoteEditor.totalTtc')}
-                  value={money(figures.ttc)}
-                  lead={!leadsWithLeft}
-                />
-                {plan.count > 0 && plan.stamps > 0 ? (
-                  <div className="mt-2 space-y-2">
-                    <SummaryRow
-                      label={
-                        plan.count > 1
-                          ? t('withholdingUi.stampTimes', {
-                              count: plan.count,
-                              stamp: formatAmount(plan.stampEach),
-                            })
-                          : t('withholdingUi.stamp')
-                      }
-                      value={`+ ${money(plan.stamps)}`}
-                    />
-                    <TotalRow
-                      label={t('withholdingUi.totalWithStamps')}
-                      value={money(plan.total)}
-                    />
-                  </div>
-                ) : null}
-                <PriceIncludesTaxNote
-                  className="mt-1"
-                  basis={htQuote ? 'ht' : 'ttc'}
-                  tvaRate={figures.rate > 0 ? figures.rate : defaultTvaRate}
-                  stamp={stampDuty}
-                  currency={quote.currency}
-                />
-                {totalDirty ? (
-                  <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-                    {t('quoteEditor.previewNote')}
-                  </p>
-                ) : null}
-              </div>
-              {retenue ? (
-                <div className="space-y-2 border-t pt-3">
-                  <SummaryRow
-                    label={t('quoteEditor.withholdingIfApplied', {
-                      rate: formatRate(retenue.rate, lang),
-                    })}
-                    value={`− ${money(retenue.amount)}`}
-                  />
-                  <SummaryRow
-                    label={t('quoteEditor.netIfWithholding')}
-                    value={money(minusMoney(toPay, retenue.amount))}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {retenue.threshold
-                      ? t('quoteEditor.withholdingEstimateNote', {
-                          threshold: money(retenue.threshold),
-                        })
-                      : t('quoteEditor.withholdingEstimateNoteAll')}
-                    {retenue.eligiblePayments < retenue.payments
-                      ? ` ${t('quoteEditor.withholdingEstimatePartial', {
-                          count: retenue.eligiblePayments,
-                          total: retenue.payments,
-                        })}`
-                      : null}
-                  </p>
-                </div>
-              ) : null}
-              {received > 0 ? (
-                <div className="space-y-2 border-t pt-3">
-                  <SummaryRow label={t('quoteEditor.alreadyPaid')} value={money(received)} />
-                  <TotalRow label={t('quoteEditor.leftToPay')} value={money(leftToPay)} lead />
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <div className="border-t pt-3">
-              <TotalRow label={t('quoteEditor.totalTtc')} value="—" lead />
-            </div>
-          )}
-        </dl>
+        <div className="border-t p-5">{totals}</div>
 
         <div className="grid gap-2 border-t p-5">
           <Label htmlFor={languageId}>{t('quoteEditor.pdfLanguage')}</Label>
@@ -1313,9 +1240,29 @@ function QuoteSummary({
         </div>
 
         <div className="grid gap-2 border-t p-5">
+          {showSave ? (
+            // The phone bar carries this one on a phone.
+            <div className={cn('grid gap-1.5', barAction === 'save' && 'max-md:hidden')}>
+              <Button
+                onClick={save}
+                disabled={busy || belowPaid}
+                className={cn('w-full', TAP)}
+              >
+                {saving ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
+                {t('quoteEditor.saveQuote')}
+              </Button>
+              <p className="flex items-center justify-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                {t('quoteEditor.unsaved')}
+              </p>
+            </div>
+          ) : null}
           {isDraft ? (
             <>
+              {/* Saves what is pending first (run): with something unsaved
+                  it steps back behind « Enregistrer ». */}
               <Button
+                variant={showSave ? 'outline' : 'default'}
                 onClick={() => run(() => send.mutateAsync(quote.id))}
                 disabled={!!sendBlocker || busy || belowPaid}
                 className={cn('w-full', TAP, barAction === 'send' && 'max-md:hidden')}
@@ -1333,22 +1280,19 @@ function QuoteSummary({
             </>
           ) : null}
           {editable ? (
-            <div className="grid gap-2 md:grid-cols-2">
-              {saveButton}
-              <Button
-                variant="outline"
-                onClick={() =>
-                  run(() => generate.mutateAsync({ id: quote.id, lang: form.language }))
-                }
-                disabled={busy || !renderable || belowPaid}
-                className={cn(TAP, !saveButton && 'md:col-span-2')}
-              >
-                {generate.isPending ? (
-                  <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-                ) : null}
-                {hasPdf ? t('quoteUi.review.regeneratePdf') : t('quoteUi.review.generatePdf')}
-              </Button>
-            </div>
+            <Button
+              variant="outline"
+              onClick={() =>
+                run(() => generate.mutateAsync({ id: quote.id, lang: form.language }))
+              }
+              disabled={busy || !renderable || belowPaid}
+              className={cn('w-full', TAP)}
+            >
+              {generate.isPending ? (
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+              ) : null}
+              {hasPdf ? t('quoteUi.review.regeneratePdf') : t('quoteUi.review.generatePdf')}
+            </Button>
           ) : (
             <Button
               variant="outline"
@@ -1394,19 +1338,219 @@ function QuoteSummary({
               {t('quoteEditor.downloadPdf')}
             </Button>
           ) : null}
-          <p
-            className={cn(
-              'pt-1 text-xs',
-              dirty ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground',
-            )}
-          >
-            {dirty ? t('quoteEditor.unsaved') : statusHint}
-          </p>
+          {showSave ? null : (
+            <p className="pt-1 text-xs text-muted-foreground">{statusHint}</p>
+          )}
         </div>
       </div>
 
       {canDelete ? <DeleteQuoteButton quote={quote} orderId={orderId} /> : null}
     </aside>
+  );
+}
+
+/**
+ * The quote's figures: pack and adjustments (HT on an HT quote), the HT /
+ * TVA / TTC split, the stamps the plan adds, what was received and is
+ * left, and the retenue estimate folded to one line. The summary and the
+ * phone bar's sheet both show it.
+ */
+function QuoteTotals({
+  quote,
+  form,
+  figures,
+  received,
+  leftToPay,
+  defaultTvaRate,
+  stampDuty,
+  liveRetenue,
+}: {
+  quote: Quotation;
+  form: QuoteForm;
+  /** The split shown: stored, or previewed on the edited total. */
+  figures: QuoteFigures;
+  /** Settled so far: cash + retenue. */
+  received: number;
+  /** TTC total minus what was received. */
+  leftToPay: number;
+  defaultTvaRate: number;
+  stampDuty: number;
+  liveRetenue: QuoteRetenueRule | null;
+}) {
+  const { t, lang } = useT();
+  const isDraft = quote.status === QuotationStatus.DRAFT;
+  const hasPack = !!quote.packId;
+  const money = (amount: number) => formatPrice(amount, quote.currency);
+  const arch = quote.archType ?? ArchType.TWO_ARCHES;
+  // An HT-priced quote says so on its HT lines (pack, delivery, remise).
+  const htQuote = isHtPricedQuote(quote);
+  const htLabel = (label: string) => (htQuote ? t('taxBasis.htLabel', { label }) : label);
+  const packLine = hasPack
+    ? htLabel(
+        `${quote.pack ? packName(quote.pack, lang) : (quote.packName ?? '')} · ${archLabel(arch, t)}`,
+      )
+    : t('quoteEditor.noPack');
+
+  // Every payment of the plan gets its own facture, so one droit de timbre
+  // each, added on top of the devis (which carries none). The plan view
+  // reads the same installments query.
+  const installments = useInstallments(quote.id, hasPack && !!quote.paymentMode);
+  const paymentCount = (installments.data ?? []).filter(
+    (inst) => inst.status !== InstallmentStatus.CANCELLED,
+  ).length;
+  const plan = previewPlanStamps(figures.ttc, paymentCount, stampDuty);
+  // « Retenue si appliquée » (spec §4), as the devis prints it: the rule
+  // the sent devis froze (a draft: the live one), each planned payment its
+  // own base (no plan yet: the total). An estimate, the practitioner opts
+  // in at each payment.
+  const retenue = hasPack
+    ? estimateQuoteRetenue(
+        quotePaymentBases(
+          (installments.data ?? [])
+            .filter((inst) => inst.status !== InstallmentStatus.CANCELLED)
+            .map((inst) => inst.amount),
+          figures.ttc,
+        ),
+        quoteRetenueRule(quote.companySnapshot, liveRetenue, isDraft),
+      )
+    : null;
+  const toPay = plan.count > 0 && plan.stamps > 0 ? plan.total : figures.ttc;
+  // One figure stands out: what is left once something was received,
+  // the total otherwise.
+  const leadsWithLeft = received > 0;
+
+  return (
+    <div className="space-y-3 text-sm">
+      <dl className="space-y-2">
+        <SummaryRow label={packLine} value={hasPack ? money(quote.treatmentFees) : '—'} />
+        {form.deliveryFees > 0 ? (
+          <SummaryRow
+            label={htLabel(t('quoteEditor.deliveryFees'))}
+            value={money(form.deliveryFees)}
+          />
+        ) : null}
+        {form.discountAmount > 0 ? (
+          <SummaryRow
+            label={discountLabel(
+              htLabel(t('quoteEditor.discount')),
+              form.discountMode,
+              form.discountPercent,
+              lang,
+            )}
+            value={`− ${money(form.discountAmount)}`}
+          />
+        ) : null}
+        {toAmount(quote.studyDeductionHt) > 0 ? (
+          <SummaryRow
+            label={htLabel(t('quoteEditor.studyDeduction'))}
+            value={`− ${money(toAmount(quote.studyDeductionHt))}`}
+          />
+        ) : null}
+        {hasPack ? (
+          <>
+            <div className="space-y-2 border-t pt-3">
+              <SummaryRow label={t('quoteEditor.totalHt')} value={money(figures.ht)} />
+              <SummaryRow
+                label={t('quoteEditor.tvaLine', { rate: formatRate(figures.rate, lang) })}
+                value={money(figures.tva)}
+              />
+              {figures.stamp > 0 ? (
+                <SummaryRow label={t('quoteEditor.stampLine')} value={money(figures.stamp)} />
+              ) : null}
+            </div>
+            <div className="border-t pt-3">
+              <TotalRow
+                label={t('quoteEditor.totalTtc')}
+                value={money(figures.ttc)}
+                lead={!leadsWithLeft}
+              />
+              {plan.count > 0 && plan.stamps > 0 ? (
+                <div className="mt-2 space-y-2">
+                  <SummaryRow
+                    label={
+                      plan.count > 1
+                        ? t('withholdingUi.stampTimes', {
+                            count: plan.count,
+                            stamp: formatAmount(plan.stampEach),
+                          })
+                        : t('withholdingUi.stamp')
+                    }
+                    value={`+ ${money(plan.stamps)}`}
+                  />
+                  <TotalRow
+                    label={t('withholdingUi.totalWithStamps')}
+                    value={money(plan.total)}
+                  />
+                </div>
+              ) : null}
+            </div>
+            {received > 0 ? (
+              <div className="space-y-2 border-t pt-3">
+                <SummaryRow label={t('quoteEditor.alreadyPaid')} value={money(received)} />
+                <TotalRow label={t('quoteEditor.leftToPay')} value={money(leftToPay)} lead />
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="border-t pt-3">
+            <TotalRow label={t('quoteEditor.totalTtc')} value="—" lead />
+          </div>
+        )}
+      </dl>
+
+      {hasPack ? (
+        <PriceIncludesTaxNote
+          basis={htQuote ? 'ht' : 'ttc'}
+          tvaRate={figures.rate > 0 ? figures.rate : defaultTvaRate}
+          stamp={stampDuty}
+          currency={quote.currency}
+        />
+      ) : null}
+
+      {/* The retenue the devis prints (spec §4), folded to its line: the
+          net and how it is estimated open under it. */}
+      {retenue ? (
+        <details className="group border-t pt-2">
+          <summary className="-mx-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-md px-2 transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:min-h-9 [&::-webkit-details-marker]:hidden">
+            <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+              <span className="text-pretty">
+                {keepBracketsTogether(
+                  t('quoteEditor.withholdingIfApplied', { rate: formatRate(retenue.rate, lang) }),
+                )}
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className="size-4 shrink-0 transition-transform group-open:rotate-180"
+              />
+            </span>
+            <span className="shrink-0 whitespace-nowrap tabular-nums">
+              − {money(retenue.amount)}
+            </span>
+          </summary>
+          <div className="space-y-2 pt-1 pb-1">
+            <dl>
+              <SummaryRow
+                label={t('quoteEditor.netIfWithholding')}
+                value={money(minusMoney(toPay, retenue.amount))}
+              />
+            </dl>
+            <p className="text-xs text-muted-foreground">
+              {retenue.threshold
+                ? t('quoteEditor.withholdingEstimateNote', {
+                    threshold: money(retenue.threshold),
+                  })
+                : t('quoteEditor.withholdingEstimateNoteAll')}
+              {retenue.eligiblePayments < retenue.payments
+                ? ` ${t('quoteEditor.withholdingEstimatePartial', {
+                    count: retenue.eligiblePayments,
+                    total: retenue.payments,
+                  })}`
+                : null}
+            </p>
+          </div>
+        </details>
+      ) : null}
+    </div>
   );
 }
 

@@ -133,15 +133,17 @@ export function useCreateQuotation(): UseMutationResult<
 export function useUpdateQuotation(): UseMutationResult<
   Quotation,
   Error,
-  { id: string; dto: UpsertQuotationDto }
+  // quiet: no success toast (the quote editor says it once for the quote
+  // and its plan, saved one after the other).
+  { id: string; dto: UpsertQuotationDto; quiet?: boolean }
 > {
   const queryClient = useQueryClient();
   const { t } = useT();
   return useMutation({
     mutationFn: ({ id, dto }) => quotationsService.update(id, dto),
-    onSuccess: (quote) => {
+    onSuccess: (quote, { quiet }) => {
       invalidateQuotation(queryClient, quote);
-      toast.success(t('toasts.quotations.updated'));
+      if (!quiet) toast.success(t('toasts.quotations.updated'));
     },
     onError: (err) => toastQuoteError(err, t),
   });

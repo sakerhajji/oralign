@@ -211,12 +211,21 @@ interface Props {
    */
   quoteDirty?: boolean;
   totalDirty?: boolean;
+  /**
+   * The TTC total the unsaved edits give (a remise being typed): the
+   * first plan is built on it at once instead of on the saved total.
+   */
+  pendingTotal?: number;
+  /** Saves the quote's pending edits; resolves with the saved quote. */
+  onSaveQuote?: () => Promise<Quotation | undefined>;
 }
 
 /** The quote editor's unsaved state, as the plan editor needs it. */
 interface PendingQuote {
   quoteDirty?: boolean;
   totalDirty?: boolean;
+  pendingTotal?: number;
+  onSaveQuote?: () => Promise<Quotation | undefined>;
 }
 
 // ─── Money helpers ────────────────────────────────────────────────────
@@ -284,6 +293,8 @@ export function QuotePackPanel({
   orderCode,
   quoteDirty = false,
   totalDirty = false,
+  pendingTotal,
+  onSaveQuote,
 }: Props) {
   const isAdmin = role === UserRole.ADMIN || role === UserRole.SUPER_ADMIN;
   const isDoctor = role === UserRole.DENTIST;
@@ -323,6 +334,8 @@ export function QuotePackPanel({
                 quote={quote}
                 quoteDirty={quoteDirty}
                 totalDirty={totalDirty}
+                pendingTotal={pendingTotal}
+                onSaveQuote={onSaveQuote}
               />
             ) : (
               <AdminPlanView
@@ -742,6 +755,8 @@ function PlanBuilderCard({
   onClose,
   quoteDirty = false,
   totalDirty = false,
+  pendingTotal,
+  onSaveQuote,
 }: PendingQuote & {
   quote: Quotation;
   /** Current plan, when re-planning. */
@@ -767,11 +782,17 @@ function PlanBuilderCard({
   const keptRows = kept.rows;
   const keptRanges = kept.ranges;
   const hasKept = keptRows.length > 0;
+  // First plan with an unsaved total (a remise being typed): the rows are
+  // built on the total the quote is about to get, and « Enregistrer le
+  // plan » saves the quote first, then the plan. Re-planning keeps the
+  // older rule (the quote's save rebalances the open installments).
+  const chainsQuoteSave = totalDirty && !!onSaveQuote && installments.length === 0;
+  const targetTotal =
+    chainsQuoteSave && pendingTotal !== undefined ? pendingTotal : toDec(quote.totalPrice);
   // What the new rows must add up to, in millimes (the rebalance) and TND.
-  const totalMillimes = Math.max(
-    0,
-    Math.round(toDec(quote.totalPrice) * 1000) - Math.round(kept.sum * 1000),
-  );
+  const millimesLeft = (grandTotal: number) =>
+    Math.max(0, Math.round(grandTotal * 1000) - Math.round(kept.sum * 1000));
+  const totalMillimes = millimesLeft(targetTotal);
   const total = totalMillimes / 1000;
 
   // A tranche maps to a distinct step batch, so a limited pack can't have
@@ -952,10 +973,32 @@ function PlanBuilderCard({
 
   const balanced = Math.abs(validation.sum - total) <= 0.001;
 
-  const submit = () => {
+  const [savingQuote, setSavingQuote] = useState(false);
+
+  const submit = async () => {
     if (validation.errors.length > 0) {
       toast.error(validation.errors[0]);
       return;
+    }
+    let planRows = rows;
+    if (chainsQuoteSave && onSaveQuote) {
+      let saved: Quotation | undefined;
+      setSavingQuote(true);
+      try {
+        saved = await onSaveQuote();
+      } catch {
+        // The quote's save says why (toast or the inline warning).
+        return;
+      } finally {
+        setSavingQuote(false);
+      }
+      // The server rounds the new total itself: should it land a millime
+      // away from the preview, the rows follow it before they are sent.
+      const savedMillimes = saved ? millimesLeft(toDec(saved.totalPrice)) : totalMillimes;
+      if (savedMillimes !== totalMillimes) {
+        planRows = resizeRows(rows, rows.length, savedMillimes, kept, blankRow);
+        setRows(planRows);
+      }
     }
     configure.mutate(
       {
@@ -965,7 +1008,7 @@ function PlanBuilderCard({
           // installment plan even when the rest is one new row (the server
           // accepts one or more new rows in that case).
           paymentMode: hasKept ? PaymentMode.INSTALLMENTS : mode,
-          installments: rows.map((r) => ({
+          installments: planRows.map((r) => ({
             amount: Number(r.amount),
             availableFrom: r.availableFrom
               ? new Date(r.availableFrom).toISOString()
@@ -1385,8 +1428,13 @@ function PlanBuilderCard({
         ) : null}
 
         <div className="grid gap-2">
-          {/* Why the save waits, right above it. */}
-          {totalDirty ? (
+          {/* Why the save waits (re-planning), or what it also saves (first
+              plan: the quote's new total goes first), right above it. */}
+          {chainsQuoteSave ? (
+            <p id={saveFirstId} className="text-sm text-muted-foreground sm:text-right sm:text-xs">
+              {t('quoteEditor.planSavesQuote')}
+            </p>
+          ) : totalDirty ? (
             <p
               id={saveFirstId}
               className="text-sm text-amber-700 sm:text-right sm:text-xs dark:text-amber-400"
@@ -1412,16 +1460,21 @@ function PlanBuilderCard({
                 Saving the plan reloads the quote, which would silently drop
                 an unsaved delivery fee or discount: the quote goes first. */}
             <Button
-              variant={quoteDirty ? 'outline' : 'default'}
-              onClick={submit}
-              disabled={configure.isPending || validation.errors.length > 0 || totalDirty}
+              variant={quoteDirty && !chainsQuoteSave ? 'outline' : 'default'}
+              onClick={() => void submit()}
+              disabled={
+                savingQuote ||
+                configure.isPending ||
+                validation.errors.length > 0 ||
+                (totalDirty && !chainsQuoteSave)
+              }
               aria-describedby={totalDirty ? saveFirstId : undefined}
               className={cn('w-full sm:w-auto', TAP)}
             >
-              {configure.isPending ? (
+              {savingQuote || configure.isPending ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
               ) : null}
-              {t('quoteUi.plan.saveBtn')}
+              {chainsQuoteSave ? t('quoteUi.plan.saveWithQuoteBtn') : t('quoteUi.plan.saveBtn')}
             </Button>
           </div>
         </div>

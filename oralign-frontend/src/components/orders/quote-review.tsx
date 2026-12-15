@@ -594,8 +594,9 @@ function AdminLayout({
   );
   const belowPaid = hasPack && received > 0 && minusMoney(newTtc, received) < 0;
 
-  const saveDraft = async () => {
-    if (!dirty) return;
+  // Resolves with the saved quote (undefined: nothing to save).
+  const saveDraft = async (): Promise<Quotation | undefined> => {
+    if (!dirty) return undefined;
     // The inline warning explains it; the server would refuse it anyway.
     if (belowPaid) throw new Error('QUOTE_TOTAL_BELOW_PAID');
     // Only what the admin changed travels. Money above all: the server
@@ -623,7 +624,7 @@ function AdminLayout({
           currency: quote.currency,
         }
       : {};
-    await update.mutateAsync({
+    return update.mutateAsync({
       id: quote.id,
       dto: {
         ...money,
@@ -703,6 +704,10 @@ function AdminLayout({
               orderCode={orderCode}
               quoteDirty={dirty}
               totalDirty={totalDirty}
+              // A remise being typed: the first plan is built on the new
+              // TTC total, and its save stores the quote first.
+              pendingTotal={totalDirty ? figures.ttc : undefined}
+              onSaveQuote={saveDraft}
             />
           ) : (
             <QuoteStep
@@ -1056,7 +1061,7 @@ function QuoteSummary({
   barAction: SummaryBarAction;
   /** Saves pending edits first, then runs the action. */
   run: (action: () => Promise<unknown>) => Promise<void>;
-  saveDraft: () => Promise<void>;
+  saveDraft: () => Promise<unknown>;
 }) {
   const { t, lang } = useT();
   const recall = useRevertQuotationToDraft();

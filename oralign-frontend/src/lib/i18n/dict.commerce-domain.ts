@@ -416,6 +416,10 @@ export const commerceDomainDict = {
       en: 'The total cannot be lower than the {paid} already paid.',
       fr: 'Le total ne peut pas être inférieur aux {paid} déjà réglés.',
     } as T,
+    planSavesQuote: {
+      en: 'The quote is saved with its new total first, then the plan.',
+      fr: 'Le devis est d’abord enregistré avec son nouveau total, puis le plan.',
+    } as T,
     saveBeforePlan: {
       en: 'Save before setting the payment plan.',
       fr: 'Enregistrez avant de définir le plan de paiement.',
@@ -638,6 +642,8 @@ export const commerceDomainDict = {
         fr: 'Le paiement fractionné nécessite au moins deux échéances.',
       } as T,
       saveBtn: { en: 'Save plan', fr: 'Enregistrer le plan' } as T,
+      // First plan with an unsaved remise: one click saves the quote, then the plan.
+      saveWithQuoteBtn: { en: 'Save the quote and the plan', fr: 'Enregistrer le devis et le plan' } as T,
       // Editing a plan that already has paid installments.
       // Paid and cancelled rows: a re-plan keeps both, batches included.
       keptRowsTitle: {

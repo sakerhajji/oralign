@@ -308,6 +308,19 @@ export function OrderWizard({
       : null;
   const { t } = useT();
   const [step, setStep] = useState(0);
+  // Every step opens at its top (stepper and heading), whatever moved it:
+  // Continue and Back sit under a long step, so the new one would
+  // otherwise open on its last fields. Compared with the previous step
+  // rather than skipping the first run, so Strict Mode's double effect
+  // never scrolls on mount.
+  const wizardTopRef = useRef<HTMLDivElement>(null);
+  const shownStepRef = useRef(step);
+  useEffect(() => {
+    if (shownStepRef.current === step) return;
+    shownStepRef.current = step;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    wizardTopRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  }, [step]);
   const [patientMode, setPatientMode] = useState<PatientMode>('existing');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   // After Submit succeeds we open the treatment-fee dialog instead of
@@ -1008,7 +1021,7 @@ export function OrderWizard({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1220px] space-y-7">
+    <div ref={wizardTopRef} className="mx-auto w-full max-w-[1220px] scroll-mt-24 space-y-7">
       <WizardStepper
         steps={stepperSteps}
         currentStep={step}

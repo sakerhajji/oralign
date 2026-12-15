@@ -237,7 +237,7 @@ describe('ProductionNoticeStore — outcomes', () => {
       NOW,
     );
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(tx.productionNotice.update).toHaveBeenCalledWith({
+    expect(tx.productionNotice.updateMany).toHaveBeenCalledWith({
       where: { id: 'n-1' },
       data: {
         status: 'sent',

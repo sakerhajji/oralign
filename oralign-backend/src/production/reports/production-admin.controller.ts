@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -139,5 +140,20 @@ export class ProductionAdminController {
     @CurrentUser() user: JwtPayload,
   ): Promise<ProductionNoticeView> {
     return this.notices.retry(id, { userId: user.sub, role: user.role });
+  }
+
+  @Delete('notices/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiParam({ name: 'id', description: 'ProductionNotice id (uuid)' })
+  @ApiOperation({
+    summary: 'Delete a notice from the outbox, whatever its status',
+    description:
+      'A notice not sent yet never goes out; what the practitioner already received stays with them. 404 when the notice does not exist.',
+  })
+  async deleteNotice(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<void> {
+    await this.notices.remove(id, { userId: user.sub, role: user.role });
   }
 }

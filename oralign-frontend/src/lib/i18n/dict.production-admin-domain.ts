@@ -399,6 +399,24 @@ export const productionAdminDomainDict = {
         en: 'Notice resent: it is back in the sending queue.',
         fr: 'Notification relancée : elle repart dans la file d’envoi.',
       } as T,
+      // Supprimer: any notice, any status (admin).
+      delete: { en: 'Delete', fr: 'Supprimer' } as T,
+      deleteAria: { en: 'Delete the {channel} notice of {code}', fr: 'Supprimer la notification {channel} de {code}' } as T,
+      deleteTitle: { en: 'Delete this notice?', fr: 'Supprimer cette notification ?' } as T,
+      deleteBodyUnsent: {
+        en: 'It leaves this list and will never be sent.',
+        fr: 'Elle disparaît de cette liste et ne sera jamais envoyée.',
+      } as T,
+      deleteBodySending: {
+        en: 'It is being sent right now: it may still reach the practitioner. It leaves this list.',
+        fr: 'Elle est en cours d’envoi : elle peut encore arriver chez le praticien. Elle disparaît de cette liste.',
+      } as T,
+      deleteBodySent: {
+        en: 'It leaves this list. What the practitioner already received stays with them.',
+        fr: 'Elle disparaît de cette liste. Ce que le praticien a déjà reçu reste chez lui.',
+      } as T,
+      deleteKeep: { en: 'Keep', fr: 'Garder' } as T,
+      deleted: { en: 'Notice deleted.', fr: 'Notification supprimée.' } as T,
       emptyTitle: { en: 'No notice yet', fr: 'Aucune notification pour l’instant' } as T,
       emptyBody: {
         en: 'Each delivery entered tells the practitioner by e-mail and in the app; those notices show here.',

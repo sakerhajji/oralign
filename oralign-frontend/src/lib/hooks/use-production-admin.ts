@@ -9,7 +9,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { classifyApiError } from '@/lib/api/error';
-import { productionService } from '@/lib/api/production.service';
+import { productionService, readProductionError } from '@/lib/api/production.service';
 import { useT } from '@/lib/i18n/lang-context';
 import { productionErrorCodeText, type Translate } from '@/lib/production/errors';
 import { toast } from '@/lib/toast';
@@ -200,6 +200,47 @@ export function useRetryProductionNotice() {
       toast.success(t('productionAdmin.notices.retried'));
     },
     onError: (error, _noticeId, context) => {
+      for (const [key, data] of context?.snapshots ?? []) queryClient.setQueryData(key, data);
+      toast.error(productionAdminErrorText(error, t), { duration: 9000 });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: lists });
+      void queryClient.invalidateQueries({ queryKey: productionAdminKeys.anomalyLists() });
+    },
+  });
+}
+
+/**
+ * "Supprimer" on any notice (admin). The row leaves the list at once
+ * (optimistic) and comes back if the server refuses. A 404 means it was
+ * already gone (another tab, another admin): the outcome wanted, no error.
+ */
+export function useDeleteProductionNotice() {
+  const queryClient = useQueryClient();
+  const { t } = useT();
+  const lists = productionAdminKeys.noticeLists();
+  return useMutation({
+    mutationFn: (noticeId: string) => productionService.deleteNotice(noticeId),
+    onMutate: async (noticeId: string) => {
+      await queryClient.cancelQueries({ queryKey: lists });
+      const snapshots = queryClient.getQueriesData<ProductionNoticePage>({ queryKey: lists });
+      queryClient.setQueriesData<ProductionNoticePage>({ queryKey: lists }, (page) =>
+        page && page.data.some((notice) => notice.id === noticeId)
+          ? {
+              ...page,
+              data: page.data.filter((notice) => notice.id !== noticeId),
+              total: Math.max(0, page.total - 1),
+            }
+          : page,
+      );
+      return { snapshots };
+    },
+    onSuccess: () => toast.success(t('productionAdmin.notices.deleted')),
+    onError: (error, _noticeId, context) => {
+      if (readProductionError(error).status === 404) {
+        toast.success(t('productionAdmin.notices.deleted'));
+        return;
+      }
       for (const [key, data] of context?.snapshots ?? []) queryClient.setQueryData(key, data);
       toast.error(productionAdminErrorText(error, t), { duration: 9000 });
     },

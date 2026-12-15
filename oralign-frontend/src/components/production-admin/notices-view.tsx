@@ -2,12 +2,24 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo } from 'react';
-import { Loader2, RotateCw } from 'lucide-react';
+import { Loader2, RotateCw, Trash2 } from 'lucide-react';
 import { ListPagination } from '@/components/shared/list-pagination';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
+  useDeleteProductionNotice,
   useProductionNotices,
   useRetryProductionNotice,
 } from '@/lib/hooks/use-production-admin';
@@ -38,8 +50,9 @@ const STATUS_CLASS: Record<ProductionNoticeStatus, string> = {
  * channel and delivery, plus the corrections of cancelled deliveries).
  * A status filter, the attempts and the last error, and "Relancer" on the
  * rows the server would accept again (failed, or skipped because e-mail
- * was not set up or the practitioner had no address). Rows on their way
- * are polled until they settle.
+ * was not set up or the practitioner had no address). "Supprimer" on
+ * every row, after a confirmation. Rows on their way are polled until
+ * they settle.
  */
 export function NoticesView({
   filters,
@@ -162,16 +175,40 @@ export function NoticesView({
 
 // ─── Cells ──────────────────────────────────────────────────────────
 
+/**
+ * An order code (Patient_Name_20261125) may break after each "_", so a
+ * long one wraps between its words, never inside the date; a single part
+ * longer than the column still breaks anywhere.
+ */
+function BreakableCode({ code }: { code: string }) {
+  const parts = code.split('_');
+  return (
+    <>
+      {parts.map((part, index) => (
+        <span key={index}>
+          {part}
+          {index < parts.length - 1 ? (
+            <>
+              _<wbr />
+            </>
+          ) : null}
+        </span>
+      ))}
+    </>
+  );
+}
+
 function OrderCell({ notice }: { notice: ProductionNoticeView }) {
   const { t } = useT();
   return (
-    <div className="shrink-0">
+    <div className="min-w-0">
+      {/* Codes carry the patient's name: long, so they wrap, never run over the next column. */}
       <Link
         href={caseSheetHref(notice.orderId)}
-        className="rounded-sm font-medium whitespace-nowrap tabular-nums underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="rounded-sm font-medium tabular-nums [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         aria-label={t('productionAdmin.rows.openSheet', { code: notice.orderCode })}
       >
-        {notice.orderCode}
+        <BreakableCode code={notice.orderCode} />
       </Link>
       <p className="text-xs text-muted-foreground">{t(`productionAdmin.notices.kinds.${notice.kind}`)}</p>
     </div>
@@ -287,6 +324,59 @@ function RetryCell({ notice }: { notice: ProductionNoticeView }) {
   );
 }
 
+/**
+ * Supprimer, for any status, after a confirmation that says what happens
+ * to the practitioner. The row leaves the list at once (optimistic).
+ */
+function DeleteCell({ notice }: { notice: ProductionNoticeView }) {
+  const { t } = useT();
+  const remove = useDeleteProductionNotice();
+  const channel = t(`productionAdmin.notices.channels.${notice.channel}`);
+  const body =
+    notice.status === 'sent'
+      ? 'deleteBodySent'
+      : notice.status === 'sending'
+        ? 'deleteBodySending'
+        : 'deleteBodyUnsent';
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-11 text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:size-8"
+          disabled={remove.isPending}
+          aria-label={t('productionAdmin.notices.deleteAria', { channel, code: notice.orderCode })}
+          title={t('productionAdmin.notices.delete')}
+        >
+          {remove.isPending ? (
+            <Loader2 className="animate-spin" aria-hidden="true" />
+          ) : (
+            <Trash2 aria-hidden="true" />
+          )}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('productionAdmin.notices.deleteTitle')}</AlertDialogTitle>
+          <AlertDialogDescription>
+            <span className="block font-medium text-foreground [overflow-wrap:anywhere]">
+              {notice.orderCode} · {channel}
+            </span>
+            {t(`productionAdmin.notices.${body}`)}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('productionAdmin.notices.deleteKeep')}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => remove.mutate(notice.id)}>
+            {t('productionAdmin.notices.delete')}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function Attempts({ notice }: { notice: ProductionNoticeView }) {
   const { t } = useT();
   return (
@@ -304,15 +394,15 @@ function NoticesTable({ notices, today }: { notices: ProductionNoticeView[]; tod
   return (
     // Both layouts are rendered and CSS picks one: no flash while a media query settles.
     <div className={cn(CARD, 'hidden overflow-x-auto xl:block')}>
-      <table className="w-full min-w-[58rem] table-fixed text-sm">
+      <table className="w-full min-w-[64rem] table-fixed text-sm">
         <colgroup>
-          <col className="w-[9rem]" />
+          <col className="w-[13rem]" />
           <col className="w-[11rem]" />
           <col className="w-[11rem]" />
           <col className="w-[5.5rem]" />
           <col />
           <col className="w-[11rem]" />
-          <col className="w-[8rem]" />
+          <col className="w-[10.5rem]" />
         </colgroup>
         <thead className="border-b">
           <tr>
@@ -360,8 +450,11 @@ function NoticesTable({ notices, today }: { notices: ProductionNoticeView[]; tod
               <td className="px-2 py-3">
                 <DatesCell notice={notice} today={today} />
               </td>
-              <td className="py-2 pr-4 pl-2 text-right">
-                <RetryCell notice={notice} />
+              <td className="py-2 pr-4 pl-2">
+                <div className="flex items-center justify-end gap-1">
+                  <RetryCell notice={notice} />
+                  <DeleteCell notice={notice} />
+                </div>
               </td>
             </tr>
           ))}
@@ -393,7 +486,10 @@ function NoticeCards({ notices, today }: { notices: ProductionNoticeView[]; toda
           {notice.lastError ? <ErrorText notice={notice} /> : null}
           <div className="flex flex-wrap items-end justify-between gap-3">
             <DatesCell notice={notice} today={today} />
-            <RetryCell notice={notice} />
+            <div className="ml-auto flex items-center gap-1">
+              <RetryCell notice={notice} />
+              <DeleteCell notice={notice} />
+            </div>
           </div>
         </li>
       ))}

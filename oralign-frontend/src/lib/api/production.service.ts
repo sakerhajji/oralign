@@ -336,4 +336,9 @@ export const productionService = {
     );
     return res.data;
   },
+
+  /** DELETE /production/admin/notices/:id (204; 404 when already gone) */
+  deleteNotice: async (noticeId: string): Promise<void> => {
+    await apiClient.delete(`/production/admin/notices/${enc(noticeId)}`);
+  },
 };

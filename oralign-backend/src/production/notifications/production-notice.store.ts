@@ -213,6 +213,8 @@ export class ProductionNoticeStore {
    * The provider accepted: `sent`, and the events' notifiedAt where still
    * empty, atomically. Not guarded on `sending` on purpose: the message
    * went out, so the row must say so even if a stale recovery touched it.
+   * updateMany, not update: an admin may have deleted the row while it was
+   * on its way; the events still record that the practitioner was told.
    */
   async markSent(
     notice: { id: string; eventIds: readonly string[] },
@@ -220,7 +222,7 @@ export class ProductionNoticeStore {
     now: Date,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      await tx.productionNotice.update({
+      await tx.productionNotice.updateMany({
         where: { id: notice.id },
         data: {
           status: ProductionNoticeStatus.sent,

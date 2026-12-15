@@ -75,9 +75,12 @@ function makeService(
   const findMany = jest.fn((_args: unknown) =>
     Promise.resolve(options.rows ?? []),
   );
+  const deleteMany = jest.fn((_args: unknown) =>
+    Promise.resolve({ count: options.updated ?? 1 }),
+  );
   const kick = jest.fn();
   const prisma = {
-    productionNotice: { updateMany, findUnique, count, findMany },
+    productionNotice: { updateMany, findUnique, count, findMany, deleteMany },
   } as unknown as PrismaService;
   const dispatcher = { kick } as unknown as ProductionNoticeDispatcher;
   return {
@@ -86,6 +89,7 @@ function makeService(
     findUnique,
     count,
     findMany,
+    deleteMany,
     kick,
   };
 }
@@ -323,5 +327,29 @@ describe('ProductionNoticesService.retry', () => {
     await expect(mocks.service.retry(ID, admin)).resolves.toMatchObject({
       id: ID,
     });
+  });
+});
+
+describe('ProductionNoticesService.remove', () => {
+  beforeAll(() => {
+    jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+  });
+  afterAll(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('one delete by id, whatever the status, no kick', async () => {
+    const mocks = makeService({ updated: 1 });
+    await expect(mocks.service.remove(ID, admin)).resolves.toBeUndefined();
+    expect(mocks.deleteMany).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteMany).toHaveBeenCalledWith({ where: { id: ID } });
+    expect(mocks.updateMany).not.toHaveBeenCalled();
+    expect(mocks.kick).not.toHaveBeenCalled();
+  });
+
+  it('an unknown id (or one deleted meanwhile): 404', async () => {
+    const mocks = makeService({ updated: 0 });
+    const error = await errorOf(mocks.service.remove(ID, admin));
+    expect(error.statusCode).toBe(404);
   });
 });

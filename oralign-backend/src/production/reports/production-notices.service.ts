@@ -23,9 +23,10 @@ import {
 import { pageOf, pagingOf } from './report-views';
 
 /**
- * GET production/admin/notices and POST production/admin/notices/:id/retry.
- * The outbox itself is ProductionNoticeDispatcher's: this service only
- * lists it and puts a row back in its queue.
+ * GET production/admin/notices, POST production/admin/notices/:id/retry and
+ * DELETE production/admin/notices/:id. The outbox itself is
+ * ProductionNoticeDispatcher's: this service lists it, puts a row back in
+ * its queue, or takes a row out of it.
  */
 @Injectable()
 export class ProductionNoticesService {
@@ -91,6 +92,22 @@ export class ProductionNoticesService {
     this.logger.log(`Notice ${id} queued again by ${caller.userId}`);
     this.kickDispatcher();
     return noticeViewOf(row);
+  }
+
+  /**
+   * The admin deletes any notice, whatever its status (owner, 2026-12-15).
+   * One write. A pending or failed row is never sent; a row the dispatcher
+   * is sending right now may still go out (markSent then writes nothing:
+   * see ProductionNoticeStore). A cancel of the delivery later finds no
+   * notice for that channel, so no correction follows: the admin chose to
+   * forget it. What the practitioner already received stays with them.
+   */
+  async remove(id: string, caller: Caller): Promise<void> {
+    const { count } = await this.prisma.productionNotice.deleteMany({
+      where: { id },
+    });
+    if (count === 0) throw new NotFoundException('Notice not found');
+    this.logger.log(`Notice ${id} deleted by ${caller.userId}`);
   }
 
   /** Fire-and-forget: the row is already queued, the 60 s sweep is the fallback. */

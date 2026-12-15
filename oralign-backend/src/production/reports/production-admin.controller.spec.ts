@@ -22,14 +22,15 @@ function makeController() {
     }),
   );
   const retry = jest.fn(() => Promise.resolve({ id: 'n1' }));
+  const remove = jest.fn(() => Promise.resolve());
   const controller = new ProductionAdminController(
     {} as ProductionSummaryService,
     {} as ProductionProgressReportService,
     {} as ProductionAnomaliesService,
     { build } as unknown as ProductionExportService,
-    { retry } as unknown as ProductionNoticesService,
+    { retry, remove } as unknown as ProductionNoticesService,
   );
-  return { controller, build, retry };
+  return { controller, build, retry, remove };
 }
 
 describe('ProductionAdminController', () => {
@@ -60,6 +61,7 @@ describe('ProductionAdminController', () => {
     expect(pathOf('exportCsv')).toBe('export.csv');
     expect(pathOf('getNotices')).toBe('notices');
     expect(pathOf('retryNotice')).toBe('notices/:id/retry');
+    expect(pathOf('deleteNotice')).toBe('notices/:id');
   });
 
   it('sends the CSV as a UTF-8 attachment under the service file name, never cached', async () => {
@@ -98,6 +100,20 @@ describe('ProductionAdminController', () => {
     } as JwtPayload;
     await controller.retryNotice('n1', user);
     expect(retry).toHaveBeenCalledWith('n1', {
+      userId: 'u-admin',
+      role: UserRole.admin,
+    });
+  });
+
+  it('hands the delete the caller taken from the token, answers nothing', async () => {
+    const { controller, remove } = makeController();
+    const user = {
+      sub: 'u-admin',
+      email: 'a@example.test',
+      role: UserRole.admin,
+    } as JwtPayload;
+    await expect(controller.deleteNotice('n1', user)).resolves.toBeUndefined();
+    expect(remove).toHaveBeenCalledWith('n1', {
       userId: 'u-admin',
       role: UserRole.admin,
     });

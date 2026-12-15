@@ -7,6 +7,7 @@ import {
   companyFooterLinks,
   legalFooterLinks,
 } from "@/lib/legal/legal-content";
+import { CookiePreferencesLink } from "@/components/marketing/cookie-preferences-link";
 
 type FooterLink = { label: string; href: string };
 
@@ -95,10 +96,17 @@ export function Footer() {
             </p>
           </div>
 
+          <div className="flex items-center gap-6 self-start">
+          {/* Shown only while marketing tags wait on the visitor consent. */}
+          <CookiePreferencesLink
+            lang={lang}
+            className="min-h-11 text-[rgba(242,245,239,0.45)] underline-offset-4 transition-colors hover:text-[var(--sc-sun)] hover:underline sm:min-h-0"
+            style={{ fontSize: "0.68rem" }}
+          />
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            className="group inline-flex items-center gap-2 self-start text-[rgba(242,245,239,0.45)] transition-colors hover:text-[var(--sc-sun)]"
+            className="group inline-flex min-h-11 items-center gap-2 text-[rgba(242,245,239,0.45)] sm:min-h-0 transition-colors hover:text-[var(--sc-sun)]"
             style={{
               fontSize: "0.6rem",
               letterSpacing: "0.28em",
@@ -113,6 +121,7 @@ export function Footer() {
               ↑
             </span>
           </button>
+          </div>
         </div>
       </div>
     </footer>

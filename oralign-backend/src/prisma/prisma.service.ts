@@ -208,6 +208,11 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     return this.prisma.invoiceAuditLog;
   }
 
+  // Marketing tags of the public site (Paramètres → Marketing).
+  get marketingSettings() {
+    return this.prisma.marketingSettings;
+  }
+
   // Quarterly loyalty program.
   get loyaltyTier() {
     return this.prisma.loyaltyTier;

@@ -142,8 +142,8 @@ export const usersDeskDomainDict = {
       previousCase: { en: 'Last gift given on case', fr: 'Dernier cadeau offert sur le cas' } as T,
       archivedCase: { en: '(archived)', fr: '(archivé)' } as T,
       offerOff: {
-        en: 'The Oralign gift offer is switched off (Settings → Billing): no gift is given while it stays off.',
-        fr: 'L’offre Cadeau Oralign est désactivée (Paramètres → Facturation) : aucun cadeau n’est offert tant qu’elle reste désactivée.',
+        en: 'The Oralign gift offer is switched off (Settings → Configuration): no gift is given while it stays off.',
+        fr: 'L’offre Cadeau Oralign est désactivée (Paramètres → Configuration) : aucun cadeau n’est offert tant qu’elle reste désactivée.',
       } as T,
       toastUsed: { en: 'Gift marked as used.', fr: 'Cadeau marqué comme utilisé.' } as T,
       toastAvailable: {

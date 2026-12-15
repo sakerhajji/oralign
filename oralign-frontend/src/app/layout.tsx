@@ -4,6 +4,7 @@ import { QueryProvider, AuthProvider } from "@/lib/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LangProvider } from "@/lib/i18n/lang-context";
+import { MarketingTagsLoader } from "@/components/marketing/marketing-tags";
 
 /**
  * Root metadata — feeds the browser tab title, Google search-result
@@ -131,6 +132,8 @@ export default function RootLayout({
               <TooltipProvider>
                 {children}
                 <Toaster />
+                {/* Paramètres → Marketing: tags of the public pages, behind the cookie banner. */}
+                <MarketingTagsLoader />
               </TooltipProvider>
             </LangProvider>
           </AuthProvider>

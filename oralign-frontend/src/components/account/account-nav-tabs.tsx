@@ -27,8 +27,16 @@ const TAB_MAP: AccountTab[] = [
   },
   {
     value: 'billing-settings',
-    labelKey: 'accountHome.tabBilling',
+    // « Configuration » since 2026-12-15 (was « Facturation »): the page
+    // holds more than billing (gift, inactivity, reminders, quotes).
+    labelKey: 'settingsDesk.tabs.configuration',
     href: '/account/billing-settings',
+    show: ({ isAdmin }) => isAdmin,
+  },
+  {
+    value: 'marketing',
+    labelKey: 'settingsDesk.tabs.marketing',
+    href: '/account/marketing',
     show: ({ isAdmin }) => isAdmin,
   },
 ];
@@ -60,13 +68,15 @@ export function AccountNavTabs() {
     ? 'clinic'
     : pathname.startsWith('/account/billing-settings')
       ? 'billing-settings'
-      : 'profile';
+      : pathname.startsWith('/account/marketing')
+        ? 'marketing'
+        : 'profile';
 
   const tabs = TAB_MAP.filter((tab) => !tab.show || tab.show({ isDentist, isAdmin }));
 
   return (
     <nav aria-label={t('settingsDesk.tabs.ariaLabel')} className="flex flex-col gap-2">
-      <div className="inline-flex h-8 w-fit items-center justify-center gap-1 rounded-none bg-transparent p-[3px] text-muted-foreground">
+      <div className="inline-flex h-8 w-fit max-w-full items-center justify-center gap-1 rounded-none bg-transparent p-[3px] text-muted-foreground">
         {tabs.map((tab) => (
           <Link
             key={tab.value}

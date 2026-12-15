@@ -12,6 +12,151 @@ export const settingsDeskDomainDict = {
     // account-nav-tabs.tsx — the <nav> holding the Profile / Clinic / Billing links
     tabs: {
       ariaLabel: { en: 'Account sections', fr: 'Sections du compte' } as T,
+      // The former « Facturation » tab (owner request 2026-12-15).
+      configuration: { en: 'Configuration', fr: 'Configuration' } as T,
+      marketing: { en: 'Marketing', fr: 'Marketing' } as T,
+    },
+
+    // company-billing-settings-form.tsx — the page title under the Configuration tab
+    configuration: {
+      title: { en: 'Configuration', fr: 'Configuration' } as T,
+    },
+
+    // marketing-settings-form.tsx — Paramètres → Marketing
+    marketing: {
+      title: { en: 'Marketing', fr: 'Marketing' } as T,
+      subtitle: {
+        en: 'Measurement and advertising tags loaded on the public website. They never run in the app, on the sign-in pages or on patient links.',
+        fr: 'Balises de mesure et de publicité chargées sur le site public. Elles ne tournent jamais dans l’application, sur les pages de connexion ni sur les liens patients.',
+      } as T,
+      adminsOnly: {
+        en: 'Only administrators can change the marketing settings.',
+        fr: 'Seuls les administrateurs peuvent modifier les paramètres marketing.',
+      } as T,
+      loadFailedTitle: {
+        en: 'The marketing settings could not be loaded',
+        fr: 'Impossible de charger les paramètres marketing',
+      } as T,
+      loadFailedBody: { en: 'Check your connection, then try again.', fr: 'Vérifiez votre connexion, puis réessayez.' } as T,
+      retry: { en: 'Try again', fr: 'Réessayer' } as T,
+      consentTitle: { en: 'Cookie consent', fr: 'Consentement aux cookies' } as T,
+      consentLabel: {
+        en: 'Ask visitors before loading the tags',
+        fr: 'Demander l’accord des visiteurs avant de charger les balises',
+      } as T,
+      consentHelp: {
+        en: 'Recommended. A banner offers « Accept » and « Reject all »; nothing loads before « Accept ». The choice is kept 6 months, and a « Cookies » link in the footer lets visitors change it.',
+        fr: 'Recommandé. Une bannière propose « Accepter » et « Tout refuser » ; rien ne se charge avant « Accepter ». Le choix est gardé 6 mois et un lien « Cookies » en bas de page permet de le changer.',
+      } as T,
+      consentOffWarning: {
+        en: 'Without the banner, the tags load for every visitor as soon as the page opens. Check that your privacy policy allows it.',
+        fr: 'Sans la bannière, les balises se chargent pour chaque visiteur dès l’ouverture de la page. Vérifiez que votre politique de confidentialité le permet.',
+      } as T,
+      privacyReminder: {
+        en: 'Name the tools you turn on in the privacy policy page.',
+        fr: 'Citez les outils que vous activez dans la page Politique de confidentialité.',
+      } as T,
+      groups: {
+        google: { en: 'Google', fr: 'Google' } as T,
+        social: { en: 'Social networks', fr: 'Réseaux sociaux' } as T,
+        other: { en: 'ChatGPT and Bing ads', fr: 'Publicité ChatGPT et Bing' } as T,
+        audience: { en: 'Visitor behaviour', fr: 'Comportement des visiteurs' } as T,
+      },
+      activeCount: { en: '{count} on', fr: '{count} actif(s)' } as T,
+      on: { en: 'On', fr: 'Actif' } as T,
+      idLabel: { en: '{name} ID', fr: 'ID {name}' } as T,
+      invalidId: { en: 'Unexpected format. Example: {example}', fr: 'Format inattendu. Exemple : {example}' } as T,
+      missingId: { en: 'Enter the ID before turning it on.', fr: 'Saisissez l’ID avant d’activer.' } as T,
+      providers: {
+        googleTagManager: {
+          name: { en: 'Google Tag Manager', fr: 'Google Tag Manager' } as T,
+          help: {
+            en: 'Container ID GTM-…, tagmanager.google.com. Tags added inside GTM load with it.',
+            fr: 'ID du conteneur GTM-…, tagmanager.google.com. Les balises ajoutées dans GTM se chargent avec lui.',
+          } as T,
+        },
+        googleAnalytics: {
+          name: { en: 'Google Analytics 4', fr: 'Google Analytics 4' } as T,
+          help: {
+            en: 'Measurement ID G-…, Admin → Data streams.',
+            fr: 'ID de mesure G-…, Administration → Flux de données.',
+          } as T,
+        },
+        googleAds: {
+          name: { en: 'Google Ads', fr: 'Google Ads' } as T,
+          help: {
+            en: 'Conversion ID AW-…, Goals → Conversions → Google tag.',
+            fr: 'ID de conversion AW-…, Objectifs → Conversions → Balise Google.',
+          } as T,
+        },
+        metaPixel: {
+          name: { en: 'Meta Pixel (Facebook, Instagram)', fr: 'Meta Pixel (Facebook, Instagram)' } as T,
+          help: {
+            en: 'Pixel ID (digits only), Events Manager → Data sources.',
+            fr: 'ID du pixel (chiffres seulement), Gestionnaire d’événements → Sources de données.',
+          } as T,
+        },
+        tiktokPixel: {
+          name: { en: 'TikTok Pixel', fr: 'TikTok Pixel' } as T,
+          help: {
+            en: 'Pixel code, TikTok Ads Manager → Tools → Events.',
+            fr: 'Code du pixel, TikTok Ads Manager → Outils → Événements.',
+          } as T,
+        },
+        openaiPixel: {
+          name: { en: 'ChatGPT Ads (OpenAI pixel)', fr: 'ChatGPT Ads (pixel OpenAI)' } as T,
+          help: {
+            en: 'Pixel ID, OpenAI Ads Manager → Conversions. Records page views; conversion events can be added later.',
+            fr: 'Pixel ID, Ads Manager d’OpenAI → Conversions. Mesure les pages vues ; les événements de conversion pourront être ajoutés ensuite.',
+          } as T,
+        },
+        linkedinInsight: {
+          name: { en: 'LinkedIn Insight Tag', fr: 'LinkedIn Insight Tag' } as T,
+          help: {
+            en: 'Partner ID (digits), Campaign Manager → Data → Insight Tag.',
+            fr: 'Partner ID (chiffres), Campaign Manager → Données → Insight Tag.',
+          } as T,
+        },
+        microsoftAds: {
+          name: { en: 'Microsoft Ads (Bing) UET', fr: 'Microsoft Ads (Bing) UET' } as T,
+          help: { en: 'UET tag ID (digits), Tools → UET tag.', fr: 'ID de balise UET (chiffres), Outils → Balise UET.' } as T,
+        },
+        microsoftClarity: {
+          name: { en: 'Microsoft Clarity', fr: 'Microsoft Clarity' } as T,
+          help: {
+            en: 'Project ID, Settings → Overview. Heatmaps and session recordings.',
+            fr: 'ID du projet, Paramètres → Vue d’ensemble. Cartes de chaleur et enregistrements de sessions.',
+          } as T,
+        },
+        snapchatPixel: {
+          name: { en: 'Snapchat Pixel', fr: 'Snapchat Pixel' } as T,
+          help: { en: 'Pixel ID (xxxxxxxx-xxxx-…), Events Manager.', fr: 'ID du pixel (xxxxxxxx-xxxx-…), Events Manager.' } as T,
+        },
+        pinterestTag: {
+          name: { en: 'Pinterest Tag', fr: 'Pinterest Tag' } as T,
+          help: { en: 'Tag ID (digits), Ads → Conversions.', fr: 'ID de balise (chiffres), Annonces → Conversions.' } as T,
+        },
+        xPixel: {
+          name: { en: 'X (Twitter) Pixel', fr: 'Pixel X (Twitter)' } as T,
+          help: { en: 'Pixel ID, Ads → Tools → Events manager.', fr: 'ID du pixel, Ads → Outils → Gestionnaire d’événements.' } as T,
+        },
+        hotjar: {
+          name: { en: 'Hotjar', fr: 'Hotjar' } as T,
+          help: { en: 'Site ID (digits), Sites & Organizations.', fr: 'Site ID (chiffres), Sites & Organizations.' } as T,
+        },
+        cloudflareAnalytics: {
+          name: { en: 'Cloudflare Web Analytics', fr: 'Cloudflare Web Analytics' } as T,
+          help: {
+            en: 'Site token (32 characters), Analytics → Web Analytics. No cookies.',
+            fr: 'Jeton du site (32 caractères), Analytics → Web Analytics. Sans cookies.',
+          } as T,
+        },
+      },
+      fixErrors: { en: 'Fix the fields in red to save.', fr: 'Corrigez les champs en rouge pour enregistrer.' } as T,
+      unsavedChanges: { en: 'Unsaved changes', fr: 'Modifications non enregistrées' } as T,
+      save: { en: 'Save', fr: 'Enregistrer' } as T,
+      saved: { en: 'Marketing settings saved', fr: 'Paramètres marketing enregistrés' } as T,
+      lastSaved: { en: 'Last saved {date}', fr: 'Dernier enregistrement : {date}' } as T,
     },
 
     // ui/country-city-picker.tsx + ui/searchable-combobox.tsx

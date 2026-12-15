@@ -38,6 +38,7 @@ import { ReportsModule } from './reports/reports.module';
 import { MediaModule } from './media/media.module';
 import { BlogModule } from './blog/blog.module';
 import { CommunityModule } from './community/community.module';
+import { MarketingModule } from './marketing/marketing.module';
 import { ProductionModule } from './production/production.module';
 import { ProductionNotificationsModule } from './production/notifications/production-notifications.module';
 import { ProductionReportsModule } from './production/reports/production-reports.module';
@@ -145,6 +146,8 @@ function buildRedisUrl(): string {
     MediaModule,
     BlogModule,
     CommunityModule,
+    // Marketing tags of the public site (Paramètres → Marketing).
+    MarketingModule,
     // Lab production: core, practitioner notices, admin desk (one-way
     // graph, see production.module.ts).
     ProductionModule,

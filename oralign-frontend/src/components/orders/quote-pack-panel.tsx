@@ -815,6 +815,17 @@ function PlanBuilderCard({
     rows.length > 1 ? PaymentMode.INSTALLMENTS : PaymentMode.FULL_PAYMENT,
   );
 
+  // The total moved under the open editor: a remise or a delivery fee
+  // saved on the quote (the plan waits for that save, see totalDirty), or
+  // another admin's edit. The rows were seeded from the old total and kept
+  // it, so a promo left the plan unbalanced and its save disabled. They
+  // follow the new total at once, same count, pins kept where they hold.
+  const [rowsTotal, setRowsTotal] = useState(totalMillimes);
+  if (rowsTotal !== totalMillimes) {
+    setRowsTotal(totalMillimes);
+    setRows((rs) => resizeRows(rs, rs.length, totalMillimes, kept, blankRow));
+  }
+
   // A mode switch starts over: a fresh even split, no pin.
   const applyMode = (next: PaymentMode) => {
     setMode(next);

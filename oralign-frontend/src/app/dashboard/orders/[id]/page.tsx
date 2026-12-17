@@ -1064,6 +1064,10 @@ const POST_QUOTE_STATUSES = new Set<OrderStatus>([
 ]);
 
 function parseOrderDetailTab(value: string | null): OrderDetailTab | null {
+  // Bell notifications sent before 2026-12-17 link to ?tab=treatment.
+  if (value === 'treatment') {
+    return 'treatment-plans';
+  }
   if (
     value === 'order' ||
     value === 'treatment-plans' ||

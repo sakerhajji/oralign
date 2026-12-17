@@ -1011,6 +1011,22 @@ export function OrderWizard({
     return nextOrder;
   };
 
+  /**
+   * Every step change saves the draft first (Continue, Back and the
+   * stepper), so answers typed in steps 2–5 are never lost when the
+   * doctor leaves without pressing « Enregistrer ». saveDraft skips the
+   * network when nothing changed. Before the first save (no draft yet)
+   * only Continue creates the draft, after its step-1 checks.
+   */
+  const saveThenGo = async (next: number) => {
+    if (next === step) return;
+    if (canModify && savedOrder && !createBlocked) {
+      const order = await saveDraft();
+      if (!order) return;
+    }
+    requestStep(next);
+  };
+
   if (!isAdmin && !isDentist) {
     return (
       <div className="mx-auto flex min-h-72 max-w-3xl items-center justify-center rounded-md border bg-card p-8 text-center text-muted-foreground shadow-sm">
@@ -1025,7 +1041,7 @@ export function OrderWizard({
       <WizardStepper
         steps={stepperSteps}
         currentStep={step}
-        onStepChange={requestStep}
+        onStepChange={(next) => void saveThenGo(next)}
         ariaLabel={t('orderForm.advanced.wizardStepsAria')}
         stepLabel={t('orderForm.step')}
         ofLabel={t('orderForm.of')}
@@ -1259,8 +1275,8 @@ export function OrderWizard({
         <Button
           type="button"
           variant="outline"
-          onClick={() => setStep((current) => Math.max(0, current - 1))}
-          disabled={step === 0}
+          onClick={() => void saveThenGo(Math.max(0, step - 1))}
+          disabled={step === 0 || isSaving}
         >
           <ChevronLeft className="mr-2 h-4 w-4" />
           {t('common.back')}
@@ -1289,7 +1305,7 @@ export function OrderWizard({
                 if (createBlocked) return;
                 const valid = await validateCurrentStep();
                 if (!valid) return;
-                if ((step === 0 || (step < 3 && !savedOrder)) && canModify) {
+                if (canModify) {
                   const order = await saveDraft();
                   if (!order) return;
                 }

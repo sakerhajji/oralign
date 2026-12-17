@@ -80,7 +80,7 @@ export function ClinicViewDialog({
             <h2 className="text-lg font-bold leading-tight truncate">{profile.clinicName}</h2>
             {dentistName && (
               <p className="text-xs text-muted-foreground mt-0.5">
-                Dr. {dentistName}
+                {dentistName}
               </p>
             )}
             {addressLine && (

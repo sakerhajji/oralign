@@ -329,7 +329,7 @@ export function TreatmentFeeReceiptDialog({
               <DetailRow
                 icon={<Stethoscope className="h-3.5 w-3.5" />}
                 label={t('feeUi.receiptDialog.doctor')}
-                value={doctorName ? `Dr. ${doctorName}` : '—'}
+                value={doctorName || '—'}
               />
               <Divider />
               {split ? (

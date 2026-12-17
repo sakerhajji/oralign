@@ -1,8 +1,8 @@
 # 17. Problèmes trouvés en écrivant ce manuel
 
-> **B tounsi :** Ki ktebna el manuel, 9rina el code el kol, w l9ina chwaya machakel. Hedhi el lista mte3hom, mratba : louwla el amen (sécurité), ba3d el production, ba3d el bugs elli yechoufhom el user, w fel ekher el docs el 9dom. Hatta wa7da ma tsala7et : 9bal ma tsala7 wa7da, a9ra el chapitre mte3ha w a3mel test.
+> **B tounsi :** Ki ktebna el manuel, 9rina el code el kol, w l9ina chwaya machakel. Hedhi el lista mte3hom, mratba : louwla el amen (sécurité), ba3d el production, ba3d el bugs elli yechoufhom el user, w fel ekher el docs el 9dom. Tlatha tsal7ou (el cloche, « Dr Dr », el formulaire) ; el ba9i mazel. 9bal ma tsala7 wa7da, a9ra el chapitre mte3ha w a3mel test.
 
-Ces points ont été relevés en décembre 2026 en relisant le code (commit `53647c3`) pour écrire le manuel. **Aucun n'a été corrigé.** Chaque ligne renvoie au chapitre qui donne le détail. Avant de corriger, relire le code : il a pu changer depuis.
+Ces points ont été relevés en décembre 2026 en relisant le code (commit `53647c3`) pour écrire le manuel. **Déjà corrigés (17 décembre 2026) et retirés de la liste : U1 (liens de la cloche), U2 (« Dr Dr. »), U4 (formulaire de commande enregistré à chaque étape).** Les autres ne sont pas corrigés. Chaque ligne renvoie au chapitre qui donne le détail. Avant de corriger, relire le code : il a pu changer depuis.
 
 Les lignes marquées **(décision)** demandent d'abord un choix du propriétaire du projet.
 
@@ -33,10 +33,7 @@ Les lignes marquées **(décision)** demandent d'abord un choix du propriétaire
 
 | # | Problème | Où | Détail |
 |---|---|---|---|
-| U1 | Les notifications de la cloche ouvrent la commande avec `?tab=treatment`, que la page ne connaît pas : elle ouvre l'onglet par défaut au lieu du plan. | `notifications.listener.ts` | [11](modules/11-plans-de-traitement.md) |
-| U2 | « Dr Dr. Nom » : plusieurs écrans ajoutent « Dr » devant un nom qui contient déjà « Dr. ». | `app-sidebar`, `clinic-view-dialog`, `treatment-fee-receipt-dialog`, `quote-pack-panel`, page patient | [15](modules/15-comptes-patients-utilisateurs.md) |
 | U3 | Après validation du plan, le bandeau dit « La commande est désormais en fabrication » alors que le statut passe à `treatment_approved`. | onglet Plan de traitement | [11](modules/11-plans-de-traitement.md) |
-| U4 | Le formulaire de commande n'enregistre pas tout seul après l'étape 1 : les réponses des étapes suivantes sont perdues si le praticien quitte sans « Enregistrer ». | `order-wizard.tsx` | [10](modules/10-commandes.md) |
 | U5 | La notification de changement de statut affiche les valeurs techniques (`payment_pending → fabrication`) au lieu des libellés traduits. | `notifications` | [10](modules/10-commandes.md) |
 | U6 | Après la connexion, l'utilisateur arrive toujours sur `/dashboard`, même s'il venait d'un lien vers une autre page (`?from=` ignoré). | page de connexion | [5](05-frontend.md) |
 | U7 | Le suffixe `-NN` du code commande est « nombre + 1 » : après une purge le même jour, le code calculé peut déjà exister et la création échoue. | `orders` | [10](modules/10-commandes.md) |

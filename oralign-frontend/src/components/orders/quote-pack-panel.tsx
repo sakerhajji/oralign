@@ -3317,7 +3317,7 @@ function PaymentMethodDialog({
           <DetailRow label={t('quoteUi.payDialog.patient')} value={patientName} />
         ) : null}
         {doctorName ? (
-          <DetailRow label={t('quoteUi.payDialog.doctor')} value={`Dr. ${doctorName}`} />
+          <DetailRow label={t('quoteUi.payDialog.doctor')} value={doctorName} />
         ) : null}
         {orderCode ? (
           <DetailRow

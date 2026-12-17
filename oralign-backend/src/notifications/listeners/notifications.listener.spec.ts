@@ -132,7 +132,7 @@ describe('NotificationsListener supplemental requests', () => {
     parentOrderId: 'parent-1',
     requestType: OrderType.warranty,
     doctorId: 'u-doc',
-    doctorName: 'Amine',
+    doctorName: 'Dr. Amine',
     patientName: 'Sarah Morgan',
   } as const;
 
@@ -300,7 +300,7 @@ describe('NotificationsListener duplicate card charges (admins)', () => {
       orderId: 'order-1',
       orderCode: 'ORD-1',
       doctorId: 'u-doc',
-      doctorName: 'Amine',
+      doctorName: 'Dr. Amine',
       patientName: 'Sarah',
       amount: '417.5',
       currency: 'TND',
@@ -318,7 +318,7 @@ describe('NotificationsListener duplicate card charges (admins)', () => {
     });
     expect(row.message).toEqual({
       en: 'Dr. Amine · patient Sarah · order ORD-1 — 417.5 TND was charged by card for the treatment fee, already paid by another payment. Refund the practitioner.',
-      fr: 'Dr Amine · patient Sarah · commande ORD-1 — 417.5 TND encaissés par carte pour les honoraires de traitement, déjà réglés par un autre paiement. Remboursez le praticien.',
+      fr: 'Dr. Amine · patient Sarah · commande ORD-1 — 417.5 TND encaissés par carte pour les honoraires de traitement, déjà réglés par un autre paiement. Remboursez le praticien.',
     });
     expect(row.metadata).toMatchObject({
       paymentId: 'pay-late',
@@ -335,7 +335,7 @@ describe('NotificationsListener duplicate card charges (admins)', () => {
       orderId: 'child-1',
       orderCode: 'ORD-12-S1',
       doctorId: 'u-doc',
-      doctorName: 'Amine',
+      doctorName: 'Dr. Amine',
       patientName: 'Sarah',
       amount: '143.8',
       currency: 'TND',
@@ -350,7 +350,7 @@ describe('NotificationsListener duplicate card charges (admins)', () => {
     expect(row.link).toBe('/dashboard/orders/child-1');
     expect(row.message).toEqual({
       en: 'Dr. Amine · patient Sarah · order ORD-12-S1 — 143.8 TND was charged by card for the supplemental charge Replacement aligners — ORD-12-S1, already paid by another payment. Refund the practitioner.',
-      fr: "Dr Amine · patient Sarah · commande ORD-12-S1 — 143.8 TND encaissés par carte pour le supplément Remplacement d'aligneurs — ORD-12-S1, déjà réglé par un autre paiement. Remboursez le praticien.",
+      fr: "Dr. Amine · patient Sarah · commande ORD-12-S1 — 143.8 TND encaissés par carte pour le supplément Remplacement d'aligneurs — ORD-12-S1, déjà réglé par un autre paiement. Remboursez le praticien.",
     });
     expect(JSON.stringify(row.message)).not.toContain('honoraires');
     expect(row.metadata).toMatchObject({
@@ -425,7 +425,7 @@ const payment: PaymentEvent = {
   orderId: ORDER_ID,
   orderCode: 'ORD-1',
   doctorId: 'u-doc',
-  doctorName: 'Amine',
+  doctorName: 'Dr. Amine',
   patientName: 'Sarah',
   amount: '793.000',
   withholdingAmount: '0',
@@ -439,7 +439,7 @@ const fee: TreatmentFeeEvent = {
   orderId: ORDER_ID,
   orderCode: 'ORD-1',
   doctorId: 'u-doc',
-  doctorName: 'Amine',
+  doctorName: 'Dr. Amine',
   patientName: 'Sarah',
   amount: '301.000',
   currency: 'TND',
@@ -752,7 +752,7 @@ describe('NotificationsListener transfer decisions (doctor)', () => {
       fr: "Virement en attente de confirmation : Remplacement d'aligneurs",
     });
     expect((declared.message as { fr: string }).fr).toBe(
-      "Dr Amine · patient Sarah · commande CASE-001-REP-01 — reçu de 143.800 TND téléversé pour Remplacement d'aligneurs — CASE-001-REP-01. Vérifiez et confirmez.",
+      "Dr. Amine · patient Sarah · commande CASE-001-REP-01 — reçu de 143.800 TND téléversé pour Remplacement d'aligneurs — CASE-001-REP-01. Vérifiez et confirmez.",
     );
     expect(declared.metadata).toMatchObject({
       orderType: OrderType.replacement,
@@ -827,7 +827,7 @@ describe('NotificationsListener step batch unlocked (admins only)', () => {
     orderId: ORDER_ID,
     orderCode: 'ORD-1',
     doctorId: 'u-doc',
-    doctorName: 'Amine',
+    doctorName: 'Dr. Amine',
     patientName: 'Sarah',
     fromStep: 5,
     toStep: 7,
@@ -857,7 +857,7 @@ describe('NotificationsListener step batch unlocked (admins only)', () => {
       fr: "Lot d'étapes débloqué manuellement",
     });
     expect((row.message as { fr: string }).fr).toBe(
-      "Dr Amine · patient Sarah · commande ORD-1 — les étapes 5–7 sont prêtes à livrer. Déblocage manuel : l'échéance reste due.",
+      "Dr. Amine · patient Sarah · commande ORD-1 — les étapes 5–7 sont prêtes à livrer. Déblocage manuel : l'échéance reste due.",
     );
     expect(row.metadata).toMatchObject({
       batchId: 'b-2',
@@ -887,4 +887,51 @@ describe('NotificationsListener step batch unlocked (admins only)', () => {
       expect(row.metadata).toMatchObject({ source });
     },
   );
+});
+
+describe('NotificationsListener doctor names and plan links', () => {
+  it('shows the account name as stored: no « Dr Dr. », no title for a clinic', async () => {
+    const { listener, broadcastToAdmins } = makeListener();
+
+    await listener.onOrderSubmitted({
+      orderId: 'o-1',
+      orderCode: 'ORD-1',
+      doctorId: 'u-1',
+      doctorName: 'Dr. Amine Ben Ali',
+      patientName: 'Sarah',
+    });
+    await listener.onOrderSubmitted({
+      orderId: 'o-2',
+      orderCode: 'ORD-2',
+      doctorId: 'u-2',
+      doctorName: 'SOS Dentaire',
+      patientName: 'Sarah',
+    });
+
+    const [doctor] = broadcastToAdmins.mock.calls[0];
+    const [clinic] = broadcastToAdmins.mock.calls[1];
+    expect(doctor.message).toEqual({
+      en: 'Order ORD-1 created by Dr. Amine Ben Ali for patient Sarah — ready for review.',
+      fr: 'Commande ORD-1 créée par Dr. Amine Ben Ali pour le patient Sarah — prête pour examen.',
+    });
+    expect(clinic.message).toEqual({
+      en: 'Order ORD-2 created by SOS Dentaire for patient Sarah — ready for review.',
+      fr: 'Commande ORD-2 créée par SOS Dentaire pour le patient Sarah — prête pour examen.',
+    });
+  });
+
+  it('opens the treatment plan tab the order page knows', async () => {
+    const { listener, create } = makeListener();
+
+    await listener.onTreatmentPlanReady({
+      treatmentPlanId: 'p-1',
+      orderId: 'o-1',
+      orderCode: 'ORD-1',
+      doctorId: 'u-1',
+      patientName: 'Sarah',
+    });
+
+    const [notification] = create.mock.calls[0];
+    expect(notification.link).toBe('/dashboard/orders/o-1?tab=treatment-plans');
+  });
 });

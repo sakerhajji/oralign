@@ -89,7 +89,9 @@ function doctorByline(
   clinicName: string | null | undefined,
 ): string {
   const name = (fullName ?? '').trim();
-  if (name) return name.toLowerCase().startsWith('dr') ? name : `Dr. ${name}`;
+  // Stored with its « Dr. » title for a practitioner, without one for a
+  // clinic: shown as is (a clinic must not read « Dr. SOS Dentaire »).
+  if (name) return name;
   const clinic = (clinicName ?? '').trim();
   if (clinic) return clinic;
   return t('doctorFallback');

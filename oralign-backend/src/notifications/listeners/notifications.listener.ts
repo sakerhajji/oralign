@@ -60,7 +60,9 @@ import {
  * legible line without forcing the admin to open the order detail.
  * Falls back gracefully when any piece is missing (legacy events,
  * deleted patients, etc.). Returns both language renderings (French
- * drops the dot after `Dr` and says `commande` instead of `order`);
+ * says `commande` instead of `order`). The doctor name is shown as
+ * stored: sign-up already saves « Dr. … » for a practitioner and no
+ * title for a clinic, so adding one here gave « Dr Dr. … »;
  * the two sides are empty together, so truthiness checks use `.en`.
  */
 function adminByline(parts: {
@@ -71,8 +73,8 @@ function adminByline(parts: {
   const en: string[] = [];
   const fr: string[] = [];
   if (parts.doctorName) {
-    en.push(`Dr. ${parts.doctorName}`);
-    fr.push(`Dr ${parts.doctorName}`);
+    en.push(parts.doctorName);
+    fr.push(parts.doctorName);
   }
   if (parts.patientName) {
     en.push(`patient ${parts.patientName}`);
@@ -320,12 +322,9 @@ export class NotificationsListener {
       // Headline message — clean, one-line, names the doctor + the
       // order code explicitly so the admin can act without opening
       // the row first.
-      const doctorEn = payload.doctorName
-        ? `Dr. ${payload.doctorName}`
-        : 'A doctor';
-      const doctorFr = payload.doctorName
-        ? `Dr ${payload.doctorName}`
-        : 'Un praticien';
+      // The name is stored with its « Dr. » title (none for a clinic).
+      const doctorEn = payload.doctorName || 'A doctor';
+      const doctorFr = payload.doctorName || 'Un praticien';
       const message = {
         en: `Order ${payload.orderCode} created by ${doctorEn}${
           payload.patientName ? ` for patient ${payload.patientName}` : ''
@@ -593,7 +592,7 @@ export class NotificationsListener {
           en: `${subjectEn}${code} is ready for review.`,
           fr: `${subjectFr}${code} est prêt pour examen.`,
         },
-        link: `/dashboard/orders/${payload.orderId}?tab=treatment`,
+        link: `/dashboard/orders/${payload.orderId}?tab=treatment-plans`,
         metadata: {
           treatmentPlanId: payload.treatmentPlanId,
           orderId: payload.orderId,
@@ -634,7 +633,7 @@ export class NotificationsListener {
           en: `${subjectEn}${code} was updated by the planner — please re-review.`,
           fr: `${subjectFr}${code} a été mis à jour par le planificateur — veuillez le réexaminer.`,
         },
-        link: `/dashboard/orders/${payload.orderId}?tab=treatment`,
+        link: `/dashboard/orders/${payload.orderId}?tab=treatment-plans`,
         metadata: {
           treatmentPlanId: payload.treatmentPlanId,
           orderId: payload.orderId,
@@ -678,7 +677,7 @@ export class NotificationsListener {
               en: 'A doctor approved their treatment plan.',
               fr: 'Un praticien a approuvé son plan de traitement.',
             },
-        link: `/dashboard/orders/${payload.orderId}?tab=treatment`,
+        link: `/dashboard/orders/${payload.orderId}?tab=treatment-plans`,
         metadata: {
           treatmentPlanId: payload.treatmentPlanId,
           orderId: payload.orderId,
@@ -728,7 +727,7 @@ export class NotificationsListener {
               en: 'A doctor rejected their treatment plan — re-planning needed.',
               fr: 'Un praticien a rejeté son plan de traitement — replanification nécessaire.',
             },
-        link: `/dashboard/orders/${payload.orderId}?tab=treatment`,
+        link: `/dashboard/orders/${payload.orderId}?tab=treatment-plans`,
         metadata: {
           treatmentPlanId: payload.treatmentPlanId,
           orderId: payload.orderId,

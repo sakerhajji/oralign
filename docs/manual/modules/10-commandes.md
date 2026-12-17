@@ -208,9 +208,9 @@ Fichier : `oralign-frontend/src/components/orders/order-wizard.tsx` (tableau `st
 
 - « Continuer » à l'étape 1 crée le brouillon (`POST /api/orders`) puis enregistre l'odontogramme (`PUT /api/orders/:id/tooth-instructions`). Les fichiers des étapes 2 et 3 ont besoin de l'id de la commande : c'est pour ça que le brouillon naît tôt.
 - Les fichiers sont envoyés **tout de suite**, emplacement par emplacement.
-- Les réponses des étapes 4 et 5 ne sont enregistrées que par le bouton « Enregistrer le brouillon » / « Enregistrer les modifications » ou par « Soumettre la commande ». « Continuer » ne les envoie pas (condition `step === 0 || (step < 3 && !savedOrder)`).
+- Depuis le 17 décembre 2026, **chaque changement d'étape enregistre le brouillon** : « Continuer » à toutes les étapes, et aussi « Précédent » et un clic sur le numéro d'une étape dès que le brouillon existe (fonction `saveThenGo` dans `order-wizard.tsx`). `saveDraft` compare avec la dernière version envoyée (`lastSavedRef`) et n'appelle pas l'API si rien n'a changé. Le message « Commande mise à jour » apparaît donc seulement quand quelque chose a changé.
 - Rien n'est renvoyé si rien n'a changé (comparaison avec `lastSavedRef`) : pas de requête, pas de toast.
-- L'assistant initial n'a **pas** de sauvegarde automatique ; l'assistant des demandes complémentaires, lui, en a une (1,5 s après la dernière frappe).
+- L'assistant initial enregistre à chaque changement d'étape, mais pas pendant la frappe : une réponse tapée puis l'onglet fermé sans changer d'étape est perdue. L'assistant des demandes complémentaires, lui, enregistre aussi 1,5 s après la dernière frappe.
 
 **Création idempotente** (sans doublon) : l'assistant envoie un en-tête `Idempotency-Key` (UUID tiré une fois par assistant, `createKeyRef`). Si le téléphone perd la réponse et que le dentiste reclique, le backend renvoie le brouillon déjà créé au lieu d'en créer un second. La clé est gardée 15 minutes dans le cache partagé (Redis) sous `orders:create:<userId>:<clé>`. Si le cache est en panne, la création marche quand même, sans cette protection.
 
@@ -526,9 +526,9 @@ Ne propose jamais d'accepter des scripts ou exécutables, et garde le scan de co
 
 ## Pièges connus
 
-- **« Continuer » n'enregistre pas les étapes 4 et 5.** Seuls « Enregistrer… » et « Soumettre » envoient ces réponses. Un dentiste qui ferme l'onglet après l'étape 5 perd ses choix (les fichiers, eux, sont déjà envoyés). Si on change ce comportement, garder la comparaison `lastSavedRef` pour ne pas renvoyer des requêtes inutiles.
+- **Enregistrement à chaque étape.** Tout changement d'étape passe par `saveThenGo` (qui enregistre puis appelle `requestStep`). Si on ajoute un autre moyen de changer d'étape, le faire passer par là. Garder la comparaison `lastSavedRef` pour ne pas renvoyer des requêtes inutiles.
 
-> **B tounsi :** Ki tzid champ jdid fel formulaire, ma tensech `orderClinicalSchema` (zod yfasakh el champ bla ma ygoullek), w ma tensech `replaceTypes` ki tzid marque fel odontogramme. W « Continuer » ma ysajjelch étapes 4 w 5 : lazem « Enregistrer » walla « Soumettre ».
+> **B tounsi :** Ki tzid champ jdid fel formulaire, ma tensech `orderClinicalSchema` (zod yfasakh el champ bla ma ygoullek), w ma tensech `replaceTypes` ki tzid marque fel odontogramme. W kol tbadil étape (Continuer, Précédent, walla clic 3al numéro) ysajjel el brouillon : ken tzid tari9a jdida bech tbaddel étape, 3addiha 3la `saveThenGo`.
 
 - **zod filtre l'envoi** : un champ absent de `orderClinicalSchema` disparaît du payload sans erreur.
 - **`replaceTypes` oublié** : le serveur retombe sur l'ancien comportement « tout effacer » et supprime aussi les taquets du planificateur.

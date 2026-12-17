@@ -78,3 +78,17 @@ Un manuel faux est pire qu'un manuel absent. Quand un changement modifie un écr
 1. Mettre à jour le chapitre concerné **dans le même commit** que le code.
 2. Si un écran change beaucoup, refaire la capture.
 3. Si une note devient fausse et qu'on ne peut pas la corriger tout de suite, écrire « À vérifier » à côté plutôt que de la laisser telle quelle.
+4. Refaire le PDF (voir ci-dessous) avant de le donner à quelqu'un.
+
+## Version PDF
+
+Tout le manuel (sommaire cliquable, captures, schémas) tient dans un seul PDF, pratique à donner à un nouveau développeur. Le PDF n'est pas dans Git : il serait vite périmé. Pour le refaire depuis les fichiers actuels :
+
+```bash
+bash docs/manual/pdf/build.sh
+```
+
+- Résultat : `docs/manual/pdf/out/Oralign-manuel-developpeur.pdf` (environ 350 pages). La couverture indique la date et le commit du code décrit.
+- Il faut Docker et l'image backend locale (`docker compose up -d --build` une fois) : elle contient déjà Chromium. Le premier lancement télécharge les bibliothèques (marked, mermaid, polices) dans `docs/manual/pdf/.deps`, donc il faut internet.
+- Un nouveau chapitre numéroté (`18-….md` à la racine ou dans `modules/`) est ajouté tout seul, à sa place.
+- Le script affiche à la fin les schémas en erreur, les liens internes cassés et les images manquantes : les trois doivent être à 0.

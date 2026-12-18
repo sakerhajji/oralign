@@ -7,7 +7,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { OrderFileCategory, ToothInstructionType, TreatmentPlanStatus, type TreatmentPlan, type TreatmentPlanIpr } from '@prisma/client';
+import { ArchType, OrderFileCategory, QuotationStatus, ToothInstructionType, TreatmentPlanStatus, type TreatmentPlan, type TreatmentPlanIpr } from '@prisma/client';
 import {
   displayIprValue,
   formatIprMm,
@@ -18,7 +18,6 @@ import {
   type IprContactSummary,
 } from '../../treatment-plans/ipr/ipr-steps.summary';
 import { IPR_ROW_ORDER } from '../../treatment-plans/ipr/ipr-steps.rules';
-import { renderStlPreviewPng } from './stl-preview';
 import { splitUploadSlot } from './upload-slot';
 import {
   TOOTH_ART_HEIGHT_PX,
@@ -75,6 +74,9 @@ const SHEET_L10N = {
     dateOfBirth: 'Date de naissance',
     age: 'Âge',
     arches: 'Arcades traitées',
+    packChosen: 'Pack choisi',
+    packTwoArches: 'Deux arcades',
+    packSingleArch: 'Une arcade',
     years: 'ans',
     notProvided: 'Non renseigné',
     yes: 'Oui',
@@ -90,9 +92,7 @@ const SHEET_L10N = {
     sectionOptions: 'Options de traitement',
     sectionInstructions: 'Instructions',
     sectionManufacturing: 'Fabrication & imagerie',
-    sectionPhotos: 'Photos du patient',
     sectionRadiography: 'Radiographies',
-    sectionScans: 'Scans 3D',
     sectionPlan: 'Plan de traitement approuvé',
     sectionFiles: 'Fichiers joints',
     noToothInstructions: 'Aucune instruction dentaire',
@@ -106,7 +106,6 @@ const SHEET_L10N = {
     filesFile: 'Fichier',
     filesSize: 'Taille',
     cbctFiles: 'Fichiers CBCT / DICOM',
-    scan3d: 'Scan 3D',
     notEmbedded: 'Non intégrées (fichier lourd ou illisible)',
     planPlan: 'Plan',
     planApprovedOn: 'Approuvé le',
@@ -126,8 +125,6 @@ const SHEET_L10N = {
     iprLowerCol: 'Mandibule',
     iprNoStep: 'Étape non précisée',
     iprTotalRow: 'Total',
-    photoIntraoral: 'Intra-orale',
-    photoExtraoral: 'Extra-orale',
     footerGenerated: 'fiche générée le',
   },
   en: {
@@ -149,6 +146,9 @@ const SHEET_L10N = {
     dateOfBirth: 'Date of birth',
     age: 'Age',
     arches: 'Arches treated',
+    packChosen: 'Chosen pack',
+    packTwoArches: 'Two arches',
+    packSingleArch: 'Single arch',
     years: 'yrs',
     notProvided: 'Not provided',
     yes: 'Yes',
@@ -163,9 +163,7 @@ const SHEET_L10N = {
     sectionOptions: 'Treatment options',
     sectionInstructions: 'Instructions',
     sectionManufacturing: 'Manufacturing & imaging',
-    sectionPhotos: 'Patient images',
     sectionRadiography: 'Radiography',
-    sectionScans: '3D scans',
     sectionPlan: 'Approved treatment plan',
     sectionFiles: 'Attached files',
     noToothInstructions: 'No per-tooth instructions',
@@ -179,7 +177,6 @@ const SHEET_L10N = {
     filesFile: 'File',
     filesSize: 'Size',
     cbctFiles: 'CBCT / DICOM files',
-    scan3d: '3D scan',
     notEmbedded: 'Not embedded (file too large or unreadable)',
     planPlan: 'Plan',
     planApprovedOn: 'Approved on',
@@ -199,8 +196,6 @@ const SHEET_L10N = {
     iprLowerCol: 'Lower',
     iprNoStep: 'Step not specified',
     iprTotalRow: 'Total',
-    photoIntraoral: 'Intraoral',
-    photoExtraoral: 'Extraoral',
     footerGenerated: 'sheet generated on',
   },
 } as const;
@@ -264,10 +259,11 @@ const MARK_STYLES: Record<ToothInstructionType, MarkStyle> = {
   },
 };
 
-// Photo categories embedded as IMAGES in the sheet (everything else —
-// STL/PLY/OBJ scans, CBCT bundles, PDFs — stays in the files table: a
-// mesh has no meaningful thumbnail). The intraoral capture protocol is
-// mirrored, so the human-facing captions match the swapped order/ZIP labels.
+// Categories that can hold an X-ray (the panoramic is orthopantomography,
+// the profile teleradiography is image). Only the radiographies are
+// embedded in the sheet: since 2026-12-18 the patient photos and the 3D
+// scan previews are left out (owner's decision; the files stay listed in
+// the files table and in the lab ZIP).
 // Same reading order as the ORDER-CREATION upload grid
 // (order-file-upload.tsx patientImageSlots): row 1 extraoral starts with
 // the profile (left_photo) then face at rest (image) then smile (front),
@@ -345,26 +341,40 @@ interface SheetPhotoFile {
   createdAt?: Date | null;
 }
 
+/** The pack the doctor took: the approved quote's frozen snapshot. */
+interface SheetPack {
+  name: string;
+  archType: ArchType | null;
+}
+
+/** Patient photo or radiography: the upload slot decides, else the category. */
+function sheetMediaGroup(f: SheetPhotoFile): SheetMediaGroup {
+  return (
+    sheetMediaSlot(f.originalName)?.group ??
+    (f.category === OrderFileCategory.orthopantomography
+      ? 'radiography'
+      : 'patient')
+  );
+}
+
 /**
- * Kind of a patient photo, printed under it with its date. The file
- * name (« WhatsApp Image 2026-12-03 at 12.36.45.jpeg ») is never shown:
- * it says nothing to the lab and looks careless on a clinical document.
+ * The planner's name as the sheet prints it, with the « Dr » title
+ * (owner's rule, 2026-12-18): « amine ben ayed » → « Dr Amine Ben Ayed ».
+ * A name already titled (« Dr. X », « Dr X ») is printed as typed, and
+ * a name with capitals keeps them.
  */
-const EXTRAORAL_SLOTS = new Set(['profile', 'face-rest', 'smile']);
-const INTRAORAL_SLOTS = new Set([
-  'left-lateral',
-  'frontal-occlusion',
-  'right-lateral',
-  'upper-occlusal',
-  'lower-occlusal',
-]);
-const INTRAORAL_CATEGORIES = new Set<string>([
-  OrderFileCategory.left_photo,
-  OrderFileCategory.right_photo,
-  OrderFileCategory.front_photo,
-  OrderFileCategory.upper_photo,
-  OrderFileCategory.lower_photo,
-]);
+export function plannerDisplayName(name: string): string {
+  const trimmed = name.trim().replace(/\s+/g, ' ');
+  if (!trimmed || /^dr(\.|\s|$)/i.test(trimmed)) return trimmed;
+  const cased =
+    trimmed === trimmed.toLowerCase()
+      ? trimmed.replace(
+          /(^|[\s'’-])(\p{L})/gu,
+          (_m, sep: string, ch: string) => sep + ch.toUpperCase(),
+        )
+      : trimmed;
+  return `Dr ${cased}`;
+}
 
 
 // Crown outlines by FDI tooth type, occlusal edge at the TOP of the
@@ -588,6 +598,36 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       where: { isActive: true },
       orderBy: { updatedAt: 'desc' },
     });
+    // The pack the doctor took: only an APPROVED quote counts (a sent one
+    // is still an offer). Its name is the snapshot frozen when the pack
+    // was attached; the English sheet uses the pack's English name when
+    // the catalogue has one.
+    const quote = await this.prisma.quotation.findFirst({
+      where: {
+        orderId: dto.id,
+        deletedAt: null,
+        status: QuotationStatus.approved,
+        packId: { not: null },
+      },
+      select: {
+        packName: true,
+        archType: true,
+        pack: { select: { name: true, nameI18n: true } },
+      },
+    });
+    const englishPackName = (() => {
+      const i18n = quote?.pack?.nameI18n as Record<string, unknown> | null;
+      const en = i18n?.en;
+      return typeof en === 'string' && en.trim() ? en.trim() : null;
+    })();
+    const packName =
+      (language === 'en' ? englishPackName : null) ??
+      quote?.packName?.trim() ??
+      quote?.pack?.name?.trim() ??
+      null;
+    const chosenPack: SheetPack | null = packName
+      ? { name: packName, archType: quote?.archType ?? null }
+      : null;
     // The sheet is the lab's reference document, so it carries the plan
     // the doctor ACTUALLY approved — not a draft, not a rejected one.
     // Latest approval wins when several versions were approved over time.
@@ -637,38 +677,6 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
         return aIndex - bIndex || a.orderIndex - b.orderIndex;
       },
     );
-    // 3D scans get a server-rendered preview so the sheet SHOWS the case
-    // geometry instead of naming an .stl file. Capped at 4 — a sheet is a
-    // summary, and each preview is a full mesh rasterisation.
-    const stlFiles = await this.prisma.orderFile.findMany({
-      where: {
-        orderId: dto.id,
-        deletedAt: null,
-        category: OrderFileCategory.stl,
-      },
-      orderBy: { orderIndex: 'asc' },
-      take: 4,
-      select: { relativePath: true, originalName: true },
-    });
-    const scanPreviews: { label: string; dataUrl: string }[] = [];
-    for (const scan of stlFiles) {
-      try {
-        const abs = path.resolve(
-          UPLOAD_ROOT,
-          scan.relativePath.replace(/^[/\\]+/, ''),
-        );
-        if (!abs.startsWith(path.resolve(UPLOAD_ROOT))) continue;
-        const png = await renderStlPreviewPng(abs);
-        if (png) {
-          scanPreviews.push({
-            label: scan.originalName ?? 'Scan 3D',
-            dataUrl: `data:image/png;base64,${png.toString('base64')}`,
-          });
-        }
-      } catch {
-        // Preview is garnish — the scan stays listed in the files table.
-      }
-    }
     // The sheet wears the APP's own logo (shipped in assets/, present on
     // every install) rather than the billing-settings upload: the fiche
     // is a product document, and the header must not depend on whether
@@ -694,10 +702,10 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       dto,
       { logo, brandName },
       approvedPlan,
-      photoFiles,
-      scanPreviews,
+      photoFiles.filter((f) => sheetMediaGroup(f) === 'radiography'),
       language,
       teeth,
+      chosenPack,
     );
     return this.renderHtmlToBuffer(html);
   }
@@ -822,10 +830,10 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     approvedPlan:
       | (TreatmentPlan & { iprEntries: TreatmentPlanIpr[] })
       | null = null,
-    photoFiles: SheetPhotoFile[] = [],
-    scanPreviews: { label: string; dataUrl: string }[] = [],
+    radiographyFiles: SheetPhotoFile[] = [],
     lang: SheetLanguage = 'fr',
     teeth: ToothPictures | null = null,
+    pack: SheetPack | null = null,
   ): string {
     const esc = this.escapeHtml.bind(this);
     const L = SHEET_L10N[lang];
@@ -861,6 +869,25 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
         [L.email, dto.patient?.email],
         [L.phone, dto.patient?.phone],
         [L.arches, arches],
+        // Full width under the patient rows, only when a pack was taken.
+        ...(pack
+          ? [
+              [
+                L.packChosen,
+                [
+                  pack.name,
+                  pack.archType === ArchType.two_arches
+                    ? L.packTwoArches
+                    : pack.archType === ArchType.single_arch
+                      ? L.packSingleArch
+                      : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+                3,
+              ] as [string, string, number],
+            ]
+          : []),
       ],
       L.notProvided,
     );
@@ -1000,7 +1027,6 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
         background: #f7f7f7;
       }
       .photo-cell.wide img { height: 148px; }
-      .photo-cell.scan img { height: 164px; background: #eef1f5; border-color: #d9dde3; }
       .photo-cell figcaption { text-align: center; font-size: 7.5px; color: #8a8a8a; margin-top: 4px; letter-spacing: .02em; }
       .photo-skipped { font-size: 8px; color: #777; margin-top: 7px; }
       .plan-odo { border: 1px solid #e2e4e8; border-radius: 10px; padding: 8px 10px 6px; margin-top: 8px; break-inside: avoid; page-break-inside: avoid; }
@@ -1188,7 +1214,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       <div class="section-body">${manufacturingRows}</div>
     </div>
 
-    ${this.renderClinicalPhotosSection(photoFiles, scanPreviews, lang)}
+    ${this.renderRadiographySection(radiographyFiles, lang)}
 
     ${this.renderApprovedPlanSection(approvedPlan, lang, teeth)}
 
@@ -1202,15 +1228,14 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
 </html>`;
   }
 
-  // ─── Clinical photos ───────────────────────────────────────────
+  // ─── Radiographies ─────────────────────────────────────────────
 
-  /** Patient photos, radiography and rendered meshes as separate sections. */
-  private renderClinicalPhotosSection(
+  /** The X-rays (panoramic, profile teleradiography), each with its date. */
+  private renderRadiographySection(
     files: SheetPhotoFile[],
-    scanPreviews: { label: string; dataUrl: string }[] = [],
     lang: SheetLanguage = 'fr',
   ): string {
-    if (!files.length && !scanPreviews.length) return '';
+    if (!files.length) return '';
     const esc = this.escapeHtml.bind(this);
     const L = SHEET_L10N[lang];
     const MAX_ORIGINAL_BYTES = 2 * 1024 * 1024;
@@ -1237,79 +1262,41 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     };
 
     const counts = new Map<string, number>();
-    const patientCells: string[] = [];
-    const radiographyCells: string[] = [];
-    const patientSkipped: string[] = [];
-    const radiographySkipped: string[] = [];
+    const cells: string[] = [];
+    const skipped: string[] = [];
 
     for (const f of files) {
       const src = this.resolveImageDataUrl(pickPath(f));
       const slot = sheetMediaSlot(f.originalName);
-      const group: SheetMediaGroup =
-        slot?.group ??
-        (f.category === OrderFileCategory.orthopantomography
-          ? 'radiography'
-          : 'patient');
       const countKey = slot?.key ?? f.category;
       const n = (counts.get(countKey) ?? 0) + 1;
       counts.set(countKey, n);
       const base = slot?.label[lang] ?? PHOTO_LABELS[lang][f.category] ?? f.category;
       const label = n > 1 ? `${base} (${n})` : base;
       if (!src) {
-        (group === 'radiography' ? radiographySkipped : patientSkipped).push(
-          label,
-        );
+        skipped.push(label);
         continue;
       }
-      // Under the photo: its kind and the day it was added — never the
-      // file name (« WhatsApp Image 2026-12-03 at 12.36.45.jpeg »).
-      const kind = slot
-        ? EXTRAORAL_SLOTS.has(slot.key)
-          ? L.photoExtraoral
-          : INTRAORAL_SLOTS.has(slot.key)
-            ? L.photoIntraoral
-            : null
-        : INTRAORAL_CATEGORIES.has(f.category)
-          ? L.photoIntraoral
-          : null;
-      const caption = [kind, f.createdAt ? this.fmtDate(f.createdAt) : null]
-        .filter(Boolean)
-        .join(' · ');
-      const cell = `<figure class="photo-cell${group === 'radiography' ? ' wide' : ''}">
+      // Under the X-ray: the day it was added — never the file name
+      // (« WhatsApp Image 2026-12-03 at 12.36.45.jpeg »).
+      const caption = f.createdAt ? this.fmtDate(f.createdAt) : '';
+      cells.push(`<figure class="photo-cell wide">
         <div class="photo-label">${esc(label)}</div>
         <img src="${src}" alt="${this.htmlAttr(label)}" />
         ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
-      </figure>`;
-      (group === 'radiography' ? radiographyCells : patientCells).push(cell);
+      </figure>`);
     }
 
-    const renderSection = (title: string, cells: string[], skipped: string[]) => {
-      if (!cells.length && !skipped.length) return '';
-      const skippedNote = skipped.length
-        ? `<div class="photo-skipped">${esc(L.notEmbedded)}: ${esc(skipped.join(' ; '))}</div>`
-        : '';
-      return `<div class="section">
-        <h2 class="section-title">${esc(title)}</h2>
-        <div class="section-body">
-          <div class="photo-grid">${cells.join('')}</div>
-          ${skippedNote}
-        </div>
-      </div>`;
-    };
-
-    const scanCells = scanPreviews.map(
-      (scan) => `<figure class="photo-cell wide scan">
-        <div class="photo-label">${esc(L.scan3d)}</div>
-        <img src="${scan.dataUrl}" alt="" />
-        <figcaption>${esc(scan.label)}</figcaption>
-      </figure>`,
-    );
-
-    return [
-      renderSection(L.sectionPhotos, patientCells, patientSkipped),
-      renderSection(L.sectionRadiography, radiographyCells, radiographySkipped),
-      renderSection(L.sectionScans, scanCells, []),
-    ].join('');
+    const skippedNote = skipped.length
+      ? `<div class="photo-skipped">${esc(L.notEmbedded)}: ${esc(skipped.join(' ; '))}</div>`
+      : '';
+    return `<div class="section">
+      <h2 class="section-title">${esc(L.sectionRadiography)}</h2>
+      <div class="section-body">
+        <div class="photo-grid">${cells.join('')}</div>
+        ${skippedNote}
+      </div>
+    </div>`;
   }
 
   // ─── Approved treatment plan ───────────────────────────────────
@@ -1344,7 +1331,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       ],
     ];
     if (plan.createdByName) {
-      metaRows.push([L.planBy, plan.createdByName]);
+      metaRows.push([L.planBy, plannerDisplayName(plan.createdByName)]);
     }
 
     const meta = metaRows

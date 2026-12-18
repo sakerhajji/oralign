@@ -61,6 +61,7 @@
     "pg": "^8.23.1",
     "prisma": "^7.10.1",
     "puppeteer-core": "^25.19.0",
+    "qrcode-generator": "^2.0.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "sharp": "^0.35.6",

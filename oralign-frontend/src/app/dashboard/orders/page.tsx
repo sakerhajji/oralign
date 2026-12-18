@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -95,6 +95,7 @@ import {
   hasOrderEditor,
   isSupplementalOrder,
 } from '@/lib/orders/order-navigation';
+import { ScanBuffer, orderIdFromScan } from '@/lib/orders/order-scan';
 import {
   useBulkDeleteOrders,
   useBulkPermanentDeleteOrders,
@@ -313,6 +314,34 @@ export default function OrdersPage() {
     setSearch(value.trim());
     setPage(1);
   }, 300);
+
+  // The QR code of the order sheet: a phone opens its link, a USB reader
+  // TYPES it. Typed into the search box or into the page itself (no field
+  // focused), the link opens the order instead of searching for it.
+  const openScannedOrder = useCallback(
+    (orderId: string) => {
+      debouncedSearch.cancel();
+      router.push(`/dashboard/orders/${orderId}`);
+    },
+    [debouncedSearch, router],
+  );
+  const [scanBuffer] = useState(() => new ScanBuffer());
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const orderId = scanBuffer.push(event.key, event.timeStamp);
+      if (orderId) {
+        event.preventDefault();
+        openScannedOrder(orderId);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [openScannedOrder, scanBuffer]);
 
   const params = useMemo<OrderFilterParams>(() => {
     const sortOption =
@@ -544,9 +573,17 @@ export default function OrdersPage() {
             <Input
               key={searchInputKey}
               className="h-10 pl-10"
-              placeholder={t('ordersPage.searchPh')}
+              placeholder={t('listUi.scan.ordersPh')}
               defaultValue={search}
-              onChange={(event) => debouncedSearch(event.target.value)}
+              onChange={(event) => {
+                const orderId = orderIdFromScan(event.target.value);
+                if (orderId) {
+                  event.target.value = '';
+                  openScannedOrder(orderId);
+                  return;
+                }
+                debouncedSearch(event.target.value);
+              }}
             />
           </div>
           <div className="min-w-0 md:order-3 md:col-span-2 xl:order-2 xl:col-span-1">

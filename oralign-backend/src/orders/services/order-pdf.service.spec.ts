@@ -4,8 +4,10 @@ jest.mock('puppeteer-core', () => ({
   default: { launch: jest.fn() },
 }));
 
+import { env } from '../../common/config/env';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { OrderResponseDto } from '../dto/order.dto';
+import { orderSheetLink, qrSvg } from './order-sheet-qr';
 import {
   OrderPdfService,
   plannerDisplayName,
@@ -89,6 +91,100 @@ describe('OrderPdfService — the CBCT supplement basis, per language', () => {
   });
 });
 
+/**
+ * The sheet's frame (owner's reference design, 2026-12-18): the QR code of
+ * the order on page 1, the running head of the next pages, the planner.
+ */
+describe('OrderPdfService — QR code, running head, planner', () => {
+  const service = new OrderPdfService({} as unknown as PrismaService);
+  const internals = service as unknown as {
+    renderHtml(
+      dto: OrderResponseDto,
+      branding: { logo: string | null; brandName: string; kicker?: string },
+      approvedPlan: unknown,
+      radiographyFiles: [],
+      lang: SheetLanguage,
+    ): string;
+  };
+  const dto = {
+    id: '0d578c49-84d1-4200-9cfa-79d67af572f6',
+    orderCode: 'Ameni_ben_chaabane_20261210',
+    status: 'treatment_approved',
+    createdAt: new Date('2026-12-10T10:00:00.000Z'),
+    submittedAt: null,
+    patient: { fullName: 'Ameni Ben Chaabane' },
+    doctor: { fullName: 'Dr. Nour Ben Youssef' },
+    toothInstructions: [],
+    files: [],
+    materials: [],
+    wantsManufacturing: false,
+  } as unknown as OrderResponseDto;
+  const plan = (createdByName: string | null) => ({
+    name: 'Treatment Plan 1',
+    version: 1,
+    approvedAt: new Date('2026-12-13T10:00:00.000Z'),
+    createdByName,
+    totalUpperAligners: 26,
+    totalLowerAligners: 28,
+    movementTableImagePath: null,
+    dentalTreatmentTableImagePath: null,
+    iprEntries: [],
+  });
+  const html = (approvedPlan: unknown = null, lang: SheetLanguage = 'fr') =>
+    internals
+      .renderHtml(
+        dto,
+        { logo: null, brandName: 'ORALIGN', kicker: 'ORALIGN®' },
+        approvedPlan,
+        [],
+        lang,
+      )
+      .replace(/\s+/g, ' ');
+
+  it('page 1 carries the QR code of the order in the app', () => {
+    const out = html();
+    expect(out).toContain(
+      qrSvg(orderSheetLink(env.frontendUrl, dto.id), 'Scanner pour ouvrir'),
+    );
+    expect(out).toContain('<div class="mast-qr-cap">Scanner pour ouvrir</div>');
+    expect(html(null, 'en')).toContain(
+      '<div class="mast-qr-cap">Scan to open</div>',
+    );
+  });
+
+  it('the next pages repeat the title, the patient and the order code', () => {
+    expect(html()).toContain(
+      '<b>FICHE DE COMMANDE</b>Ameni Ben Chaabane · Ameni_ben_chaabane_20261210',
+    );
+  });
+
+  it('« Conçu par »: the planner with « Dr », else the team', () => {
+    expect(html(plan('amine ben ayed'))).toContain(
+      'Conçu par</div> <div class="info-value">Dr Amine Ben Ayed',
+    );
+    expect(html(plan(null))).toContain(
+      'Conçu par</div> <div class="info-value">L’équipe ORALIGN',
+    );
+  });
+
+  it('no IPR: no landscape page', () => {
+    expect(html(plan(null))).not.toContain('class="sheet-landscape"');
+  });
+
+  it('IPR: the chart on a landscape page, then the list by step', () => {
+    const out = html({
+      ...plan(null),
+      iprEntries: [
+        { fromTooth: 13, toTooth: 14, value: '0.4', step: 4, note: null },
+      ],
+    });
+    const wide = out.indexOf('<div class="sheet-landscape">');
+    expect(wide).toBeGreaterThan(-1);
+    expect(out.indexOf('IPR &amp; étapes', wide)).toBeGreaterThan(wide);
+    expect(out.indexOf('IPR par étape')).toBeGreaterThan(wide);
+  });
+});
+
 /** The planner's name under « Conçu par » (owner's rule, 2026-12-18). */
 describe('plannerDisplayName', () => {
   it('adds « Dr » and capitals to a name typed in lower case', () => {
@@ -127,9 +223,11 @@ describe('OrderPdfService.renderOrderSheet — media and chosen pack', () => {
     createdAt: new Date('2026-12-08T10:00:00.000Z'),
   });
 
-  function setup(quote: unknown) {
+  function setup(quote: unknown, settings: unknown = null) {
     const prisma = {
-      companyBillingSettings: { findFirst: jest.fn().mockResolvedValue(null) },
+      companyBillingSettings: {
+        findFirst: jest.fn().mockResolvedValue(settings),
+      },
       quotation: { findFirst: jest.fn().mockResolvedValue(quote) },
       treatmentPlan: { findFirst: jest.fn().mockResolvedValue(null) },
       orderFile: {
@@ -145,12 +243,14 @@ describe('OrderPdfService.renderOrderSheet — media and chosen pack', () => {
     const service = new OrderPdfService(prisma as unknown as PrismaService);
     const internals = service as unknown as {
       prepareToothPictures: () => Promise<null>;
-      renderHtmlToBuffer: (html: string) => Promise<Buffer>;
+      renderHtmlToBuffer: (html: string, footer?: string) => Promise<Buffer>;
     };
     let html = '';
+    let footer = '';
     internals.prepareToothPictures = () => Promise.resolve(null);
-    internals.renderHtmlToBuffer = (h: string) => {
+    internals.renderHtmlToBuffer = (h: string, f?: string) => {
       html = h.replace(/\s+/g, ' ');
+      footer = f ?? '';
       return Promise.resolve(Buffer.from(''));
     };
     const dto = {
@@ -172,8 +272,37 @@ describe('OrderPdfService.renderOrderSheet — media and chosen pack', () => {
         await service.renderOrderSheet(dto, lang);
         return html;
       },
+      footer: () => footer,
     };
   }
+
+  it('the company line over the title and in the footer, with the page numbers', async () => {
+    const sheet = setup(null, {
+      companyName: 'Aura Aligners SARL',
+      tradeName: 'Aura Aligners',
+      websiteDomain: 'oralign.com.tn',
+      companyPhone: '+216 29 807 809',
+    });
+    expect(await sheet.render()).toContain(
+      '<div class="mast-kicker">Aura Aligners · ORALIGN®</div>',
+    );
+    const footer = sheet.footer();
+    expect(footer).toContain(
+      'ORALIGN® — Aura Aligners · oralign.com.tn · +216 29 807 809',
+    );
+    expect(footer).toContain('Fiche générée le');
+    expect(footer).toContain(
+      'Page <span class="pageNumber"></span> / <span class="totalPages"></span>',
+    );
+  });
+
+  it('no company in the settings: the product name alone', async () => {
+    const sheet = setup(null);
+    expect(await sheet.render()).toContain(
+      '<div class="mast-kicker">ORALIGN®</div>',
+    );
+    expect(sheet.footer()).toContain('<span>ORALIGN®</span>');
+  });
 
   it('leaves out the patient photos and the 3D scans, keeps the radiography', async () => {
     const out = await setup(null).render();

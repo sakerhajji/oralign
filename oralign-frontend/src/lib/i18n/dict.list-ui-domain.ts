@@ -14,6 +14,14 @@ export const listUiDomainDict = {
       clear: { en: 'Clear search', fr: 'Effacer la recherche' } as T,
       updating: { en: 'Updating results…', fr: 'Mise à jour des résultats…' } as T,
     },
+    // Orders page: the search box also takes the order sheet's QR code
+    // (a USB reader types its link; lib/orders/order-scan.ts).
+    scan: {
+      ordersPh: {
+        en: 'Code, patient, dentist or QR…',
+        fr: 'Code, patient, praticien ou QR…',
+      } as T,
+    },
     pagination: {
       aria: { en: 'Pagination', fr: 'Pagination' } as T,
       showing: {

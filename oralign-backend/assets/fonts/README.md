@@ -1,4 +1,14 @@
-# Bundled fonts for quotation PDFs
+# Bundled fonts for generated PDFs
+
+## Order sheet: Jost (committed)
+
+The order sheet (`src/orders/services/order-sheet-style.ts`) embeds
+`jost-latin.woff2`, the brand face of the website. It is the same file as
+`oralign-frontend/src/fonts/jost-latin.woff2` (Jost 3.710, latin subset,
+variable weight 100–900, SIL OFL 1.1: `OFL-jost.txt`). Keep the two copies
+identical. Without the file the sheet falls back to DejaVu Sans.
+
+## Quotation PDFs: Arabic (optional, not committed)
 
 The Quotation PDF service (`src/quotations/services/quotation-pdf.service.ts`)
 renders an HTML template with Chromium and embeds optional fonts from

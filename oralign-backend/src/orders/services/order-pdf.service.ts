@@ -13,10 +13,11 @@ import {
   formatIprMm,
   groupIprByStep,
   iprArchTotals,
-  iprHundredths,
-  summarizeIprContacts,
-  type IprContactSummary,
 } from '../../treatment-plans/ipr/ipr-steps.summary';
+import { env } from '../../common/config/env';
+import { renderIprChart } from './order-sheet-ipr-chart';
+import { orderSheetLink, qrSvg } from './order-sheet-qr';
+import { orderSheetCss, orderSheetFooter } from './order-sheet-style';
 import { IPR_ROW_ORDER } from '../../treatment-plans/ipr/ipr-steps.rules';
 import { splitUploadSlot } from './upload-slot';
 import {
@@ -41,6 +42,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { OrderResponseDto } from '../dto/order.dto';
 
 const UPLOAD_ROOT = path.join(process.cwd(), 'uploads');
+
+/** The product's name, as the logo spells it, in the kicker and the footer. */
+const SHEET_PRODUCT = 'ORALIGN®';
 
 // Same palette as the frontend odontogram (COLORS in
 // odontogram-selector.tsx) so the printed chart reads identically to
@@ -118,14 +122,20 @@ const SHEET_L10N = {
     iprHint: 'valeurs en mm',
     iprContact: 'Contact IPR',
     iprReduction: 'Total du contact, en mm',
-    iprStep: 'Étape (aligneur n°)',
+    iprStepLegend: 'IPR prévu à cette étape (aligneur n° {n})',
+    iprArchTotal: 'IPR total',
+    iprNone: 'Aucun IPR',
+    iprNoStepShort: 'Sans étape',
     iprByStep: 'IPR par étape',
     iprStepCol: 'Étape',
     iprUpperCol: 'Maxillaire',
     iprLowerCol: 'Mandibule',
     iprNoStep: 'Étape non précisée',
     iprTotalRow: 'Total',
-    footerGenerated: 'fiche générée le',
+    footerGenerated: 'Fiche générée le',
+    footerPage: 'Page',
+    qrCaption: 'Scanner pour ouvrir',
+    planTeam: 'L’équipe ORALIGN',
   },
   en: {
     title: 'ORDER SHEET',
@@ -189,14 +199,20 @@ const SHEET_L10N = {
     iprHint: 'values in mm',
     iprContact: 'IPR contact',
     iprReduction: 'Contact total, in mm',
-    iprStep: 'Step (aligner #)',
+    iprStepLegend: 'IPR planned at this step (aligner #{n})',
+    iprArchTotal: 'IPR total',
+    iprNone: 'No IPR',
+    iprNoStepShort: 'No step',
     iprByStep: 'IPR by step',
     iprStepCol: 'Step',
     iprUpperCol: 'Upper',
     iprLowerCol: 'Lower',
     iprNoStep: 'Step not specified',
     iprTotalRow: 'Total',
-    footerGenerated: 'sheet generated on',
+    footerGenerated: 'Sheet generated on',
+    footerPage: 'Page',
+    qrCaption: 'Scan to open',
+    planTeam: 'The ORALIGN team',
   },
 } as const;
 
@@ -684,6 +700,29 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     // the invoices, where the company identity is the point.
     const logo = this.loadAppLogoDataUrl();
     const brandName = (settings?.companyName ?? 'ORALIGN').trim() || 'ORALIGN';
+    // The line over the title and the footer, from the billing settings
+    // (never hard-coded): « Aura Aligners · ORALIGN® » and « ORALIGN® —
+    // Aura Aligners · oralign.com.tn · +216 … », parts missing skipped.
+    const company =
+      settings?.tradeName?.trim() || settings?.companyName?.trim() || '';
+    const companyIsProduct =
+      !company || company.replace(/®/g, '').trim().toUpperCase() === 'ORALIGN';
+    const kicker = companyIsProduct
+      ? SHEET_PRODUCT
+      : `${company} · ${SHEET_PRODUCT}`;
+    const footerLine = [
+      companyIsProduct ? SHEET_PRODUCT : `${SHEET_PRODUCT} — ${company}`,
+      settings?.websiteDomain?.trim(),
+      settings?.companyPhone?.trim(),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const L = SHEET_L10N[language];
+    const footer = orderSheetFooter(
+      this.escapeHtml(footerLine),
+      this.escapeHtml(`${L.footerGenerated} ${this.fmtDate(new Date())}`),
+      this.escapeHtml(L.footerPage),
+    );
     // The app's own teeth: ivory for every tooth (both charts), plus the
     // instruction colours the doctor marked. Unavailable => vector teeth.
     const teeth = await this.prepareToothPictures([
@@ -700,14 +739,14 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     ]);
     const html = this.renderHtml(
       dto,
-      { logo, brandName },
+      { logo, brandName, kicker },
       approvedPlan,
       photoFiles.filter((f) => sheetMediaGroup(f) === 'radiography'),
       language,
       teeth,
       chosenPack,
     );
-    return this.renderHtmlToBuffer(html);
+    return this.renderHtmlToBuffer(html, footer);
   }
 
   // ─── Tooth artwork ─────────────────────────────────────────────
@@ -826,7 +865,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
 
   private renderHtml(
     dto: OrderResponseDto,
-    branding: { logo: string | null; brandName: string },
+    branding: { logo: string | null; brandName: string; kicker?: string },
     approvedPlan:
       | (TreatmentPlan & { iprEntries: TreatmentPlanIpr[] })
       | null = null,
@@ -963,267 +1002,67 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     const odontogram = this.renderOdontogram(dto, lang, teeth);
     const filesTable = this.renderFilesTable(dto, lang);
 
+    // The QR code: the order's address in the app (order-sheet-qr.ts).
+    const qr = qrSvg(orderSheetLink(env.frontendUrl, dto.id), L.qrCaption);
+    const runheadMark = branding.logo
+      ? `<img class="runhead-logo" src="${branding.logo}" alt="" />`
+      : `<span class="runhead-name">${esc(branding.brandName)}</span>`;
+    const runheadText = [dto.patient?.fullName, dto.orderCode]
+      .filter(Boolean)
+      .join(' · ');
+    // Every page's content sits in a table whose head — the running head —
+    // Chromium repeats at the top of each page (order-sheet-style.ts).
+    const flow = (body: string) => `<table class="flow">
+      <thead><tr><td><div class="runhead"><div class="runhead-bar">${runheadMark}<div class="runhead-text"><b>${esc(L.title)}</b>${esc(runheadText)}</div></div></div></td></tr></thead>
+      <tbody><tr><td>${body}</td></tr></tbody>
+    </table>`;
+
+    // Page 1 only: it covers the running head.
+    const masthead = `<header class="masthead">
+      <div class="mast-row">
+        <div class="mast-logo">${
+          branding.logo
+            ? `<img src="${branding.logo}" alt="${this.htmlAttr(branding.brandName)}" />`
+            : `<div class="mast-logo-name">${esc(branding.brandName)}</div>`
+        }</div>
+        <div class="mast-divider"></div>
+        <div class="mast-title-block">
+          ${branding.kicker ? `<div class="mast-kicker">${esc(branding.kicker)}</div>` : ''}
+          <h1 class="mast-title">${esc(L.title)}</h1>
+          <span class="status">${esc(statusLabel)}</span>
+        </div>
+        <div class="mast-meta">${metaRows
+          .map(
+            ([k, v]) =>
+              `<div class="meta-row"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`,
+          )
+          .join('')}</div>
+        <div class="mast-qr">${qr}<div class="mast-qr-cap">${esc(L.qrCaption)}</div></div>
+      </div>
+      <div class="mast-rule"></div>
+    </header>`;
+
+    const ipr = this.renderIprPages(approvedPlan, lang, teeth);
+
     return `<!doctype html>
 <html lang="${lang}" dir="ltr">
   <head>
     <meta charset="utf-8" />
-    <style>
-      @page { size: A4; margin: 11mm; }
-      * { box-sizing: border-box; }
-      html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      body {
-        margin: 0;
-        color: #111111;
-        background: #ffffff;
-        font-family: Inter, Roboto, Arial, "DejaVu Sans", sans-serif;
-        font-size: 10.5px;
-        line-height: 1.42;
-      }
-      .masthead {
-        display: flex; align-items: center;
-        padding-bottom: 8px; margin-bottom: 8px;
-        border-bottom: 1px solid #dfe1e5; break-inside: avoid;
-      }
-      .logo-img { max-width: 118px; max-height: 44px; object-fit: contain; }
-      .masthead-name {
-        font-size: 22px; font-weight: 800; letter-spacing: .16em;
-        text-transform: uppercase; text-align: center;
-      }
-      .docrow {
-        display: grid; grid-template-columns: 1fr auto; gap: 16px;
-        align-items: center; break-inside: avoid;
-        border: 1px solid #dfe1e5; border-radius: 10px; padding: 11px 13px;
-      }
-      .title {
-        margin: 0; font-size: 20px; line-height: 1.1; letter-spacing: .12em;
-        font-weight: 800; text-transform: uppercase;
-      }
-      .subtitle { margin-top: 2px; color: #777777; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
-      .doc-meta { min-width: 188px; text-align: right; }
-      .meta-line { margin-top: 3px; color: #555555; font-size: 9.5px; }
-      .meta-line b { color: #111111; }
-      .status {
-        display: inline-flex; margin-top: 7px; align-items: center;
-        border: 1px solid #111111; border-radius: 999px; padding: 2px 10px;
-        font-size: 9px; font-weight: 700;
-      }
-      .section {
-        margin-top: 10px; border: 1px solid #dfe1e5; border-radius: 10px;
-        overflow: hidden; background: #ffffff;
-      }
-      .section-body { padding: 10px 11px; }
-      /* A short last row (two occlusal views) sits in the middle. */
-      .photo-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-      .photo-cell {
-        break-inside: avoid; page-break-inside: avoid; margin: 0;
-        width: calc((100% - 16px) / 3); border: 1px solid #e2e4e8;
-        border-radius: 8px; padding: 7px; background: #ffffff;
-      }
-      .photo-cell.wide { width: calc((100% - 8px) / 2); }
-      .photo-label { text-align: center; min-height: 18px; font-size: 8px; font-weight: 700; color: #111; margin-bottom: 5px; }
-      .photo-cell img {
-        width: 100%; height: 116px; object-fit: contain;
-        border: 1px solid #e7e8eb; border-radius: 6px; display: block;
-        background: #f7f7f7;
-      }
-      .photo-cell.wide img { height: 148px; }
-      .photo-cell figcaption { text-align: center; font-size: 7.5px; color: #8a8a8a; margin-top: 4px; letter-spacing: .02em; }
-      .photo-skipped { font-size: 8px; color: #777; margin-top: 7px; }
-      .plan-odo { border: 1px solid #e2e4e8; border-radius: 10px; padding: 8px 10px 6px; margin-top: 8px; break-inside: avoid; page-break-inside: avoid; }
-      .plan-odo-title { font-weight: 700; font-size: 9.5px; margin-bottom: 2px; }
-      .plan-odo-hint { font-weight: 400; color: #888; font-size: 8px; margin-left: 6px; }
-      .plan-odo-svg { width: 100%; height: auto; display: block; }
-      /* IPR figure: the app's chart colours — violet contact bar, amber
-         total pill, violet step badges (dashed: a step-less legacy row). */
-      .plan-odo-svg .odo-num { font-size: 8px; fill: #555; text-anchor: middle; font-family: inherit; }
-      .plan-odo-svg .odo-mid { stroke: #d4d7dd; stroke-width: 1; stroke-dasharray: 5 4; }
-      .plan-odo-svg .odo-mid-v { stroke: #e4e6ea; stroke-width: 1; }
-      .ipr-bar { fill: #a855f7; stroke: #7c3aed; stroke-width: 0.6; }
-      .ipr-pill { fill: #feca16; }
-      .ipr-total { font-size: 8px; font-weight: 800; fill: #191919; text-anchor: middle; }
-      .ipr-badge-bg { fill: #7c3aed; }
-      .ipr-badge-bg.legacy { fill: #ffffff; stroke: #7c3aed; stroke-width: 0.7; stroke-dasharray: 1.6 1.2; }
-      .ipr-badge { font-size: 6.6px; font-weight: 800; fill: #ffffff; text-anchor: middle; }
-      .ipr-badge.legacy { fill: #7c3aed; }
-      .ipr-mm { font-size: 7.6px; font-weight: 600; fill: #2a2a2a; }
-      .ipr-more { font-size: 7px; font-weight: 700; fill: #7c3aed; text-anchor: middle; }
-      .plan-odo-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; margin-top: 6px; padding-top: 5px; border-top: 1px dashed #e2e4e8; }
-      .plan-odo-key { display: inline-flex; align-items: center; gap: 5px; font-size: 8px; color: #444; }
-      .plan-odo-key svg { overflow: visible; }
-      .plan-ipr { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 9.5px; }
-      .plan-ipr th { background: #fafafa; color: #666; padding: 5px 8px; text-align: left; font-size: 7.6px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; border-bottom: 1px solid #e2e4e8; }
-      .plan-ipr td { border-bottom: 1px solid #eceef1; padding: 5px 8px; }
-      .plan-ipr-steps { margin-top: 8px; }
-      .plan-ipr-steps .plan-odo-title { margin-bottom: 0; }
-      .plan-ipr-steps .plan-ipr { margin-top: 4px; font-size: 8.5px; }
-      .plan-ipr-steps .plan-ipr td { vertical-align: top; }
-      .plan-ipr-step { white-space: nowrap; width: 18%; }
-      .plan-ipr-badge { display: inline-block; background: #7c3aed; color: #fff; border-radius: 4px; padding: 1px 6px; font-weight: 700; font-size: 8px; }
-      .plan-ipr-badge.legacy { background: #fff; color: #7c3aed; border: 1px dashed #7c3aed; }
-      .plan-ipr-item { display: inline-block; margin: 0 4px 3px 0; padding: 1px 6px; border: 1px solid #e5e7eb; border-radius: 5px; white-space: nowrap; }
-      .plan-ipr-note { color: #777; }
-      .plan-ipr-none { color: #aaa; }
-      .plan-ipr tfoot td { font-weight: 700; border-top: 1px solid #111; border-bottom: 0; }
-      .plan-table-block { break-inside: avoid; page-break-inside: avoid; margin-top: 10px; }
-      .plan-table-title { font-weight: 700; font-size: 10px; margin-bottom: 4px; }
-      /* Full width, natural height: these are wide spreadsheet captures. */
-      .plan-table-img { width: 100%; height: auto; border: 1px solid #ddd; border-radius: 6px; }
-      .section.keep { break-inside: avoid; page-break-inside: avoid; }
-      .section-title {
-        margin: 0; min-height: 36px; padding: 8px 11px;
-        display: flex; align-items: center; gap: 8px;
-        color: #111111; background: #fafafa; border-bottom: 1px solid #e2e4e8;
-        font-size: 9.5px; font-weight: 800; letter-spacing: .04em;
-        text-transform: uppercase;
-      }
-      .section-title::before {
-        content: ''; width: 7px; height: 7px; flex: 0 0 auto;
-        border-radius: 999px; background: #111111;
-      }
-      .info-grid {
-        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-        border: 1px solid #e2e4e8; border-radius: 8px; overflow: hidden;
-      }
-      .info-cell {
-        min-width: 0; min-height: 49px; padding: 7px 9px;
-        border-right: 1px solid #e7e8eb; border-bottom: 1px solid #e7e8eb;
-      }
-      .info-cell:nth-child(3n) { border-right: 0; }
-      .info-cell.span-2 { grid-column: span 2; }
-      .info-cell.span-3 { grid-column: 1 / -1; border-right: 0; }
-      .info-label {
-        color: #717171; font-size: 7.4px; font-weight: 700;
-        letter-spacing: .06em; text-transform: uppercase;
-      }
-      .info-value {
-        margin-top: 3px; color: #111111; font-size: 9.5px; font-weight: 600;
-        line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap;
-      }
-      .info-value.empty { color: #9a9a9a; font-weight: 500; font-style: italic; }
-      .box {
-        min-width: 0; border: 1px solid #e2e4e8; border-radius: 10px;
-        padding: 10px 11px; break-inside: avoid; page-break-inside: avoid;
-      }
-      .box-title {
-        margin: 0 0 6px; font-size: 8.5px; font-weight: 800; color: #666666;
-        letter-spacing: .12em; text-transform: uppercase;
-      }
-      .kv { display: grid; grid-template-columns: 148px 1fr; gap: 3px 12px; }
-      .kv .k { color: #666666; }
-      .kv .v { color: #111111; overflow-wrap: anywhere; white-space: pre-wrap; }
-      .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
-
-      /* ── Odontogram ── */
-      .odo-wrap { padding: 7px 4px 3px; }
-      .odo-row { display: flex; justify-content: center; align-items: flex-end; gap: 2px; }
-      .odo-row.upper { align-items: flex-end; margin-bottom: 3px; }
-      .odo-row.lower { align-items: flex-start; padding-top: 3px; border-top: 1px dashed #d4d7dd; }
-      .odo-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 42px; }
-      .odo-glyph { position: relative; height: 40px; display: flex; align-items: flex-end; justify-content: center; }
-      .odo-row.lower .odo-glyph { align-items: flex-start; }
-      .odo-glyph svg { display: block; }
-      .odo-glyph.pic { height: auto; }
-      .odo-pic { position: relative; display: block; }
-      .odo-pic img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-      .odo-pic.mirrored { transform: scaleX(-1); }
-      .odo-band { position: absolute; inset: 0; display: flex; align-items: inherit; justify-content: center; }
-      .odo-chip {
-        display: inline-flex; align-items: center; gap: 2px;
-        border-radius: 999px; padding: 0 4px; font-size: 6.8px; font-weight: 700;
-        background: #f1f2f5; color: #333333; line-height: 1.6;
-      }
-      .odo-chip.on { color: #ffffff; }
-      .odo-legend { display: flex; flex-wrap: wrap; gap: 5px 14px; justify-content: center; margin-top: 9px; }
-      .odo-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 8.5px; color: #333333; }
-      .odo-swatch { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
-      .odo-side-label { text-align: center; color: #999999; font-size: 7.5px; letter-spacing: .1em; text-transform: uppercase; margin: 2px 0; }
-
-      table.files { width: 100%; border-collapse: collapse; }
-      table.files th {
-        text-align: left; font-size: 8px; letter-spacing: .1em; color: #666666;
-        text-transform: uppercase; border-bottom: 1px solid #d4d7dd; padding: 3px 6px;
-      }
-      table.files td { padding: 3px 6px; border-bottom: 1px solid #eef0f3; font-size: 9.5px; overflow-wrap: anywhere; }
-      table.files td.num { text-align: right; white-space: nowrap; }
-
-      table.notes { width: 100%; border-collapse: collapse; margin-top: 8px; }
-      table.notes th {
-        text-align: left; font-size: 8px; letter-spacing: .1em; color: #666666;
-        text-transform: uppercase; border-bottom: 1px solid #d4d7dd; padding: 3px 6px;
-      }
-      table.notes td { padding: 3px 6px; border-bottom: 1px solid #eef0f3; font-size: 9.5px; }
-
-      .footer {
-        margin-top: 16px; padding-top: 8px; border-top: 1px solid #e2e4e8;
-        color: #999999; font-size: 8.5px; display: flex; justify-content: space-between;
-      }
-    </style>
+    <style>${orderSheetCss()}</style>
   </head>
   <body>
-
-    <div class="masthead">
-      ${
-        branding.logo
-          ? `<img class="logo-img" src="${branding.logo}" alt="${this.htmlAttr(branding.brandName)}" />`
-          : `<div class="masthead-name">${esc(branding.brandName)}</div>`
-      }
-    </div>
-    <div class="docrow">
-      <div>
-        <h1 class="title">${esc(L.title)}</h1>
-        <span class="status">${esc(statusLabel)}</span>
-      </div>
-      <div class="doc-meta">
-        ${metaRows
-          .map(([k, v]) => `<div class="meta-line">${esc(k)} : <b>${esc(v)}</b></div>`)
-          .join('')}
-      </div>
-    </div>
-
-    <div class="section keep">
-      <h2 class="section-title">${esc(L.sectionPatientInfo)}</h2>
-      <div class="section-body">${patientInfo}</div>
-    </div>
-
-    <div class="section keep">
-      <h2 class="section-title">${esc(L.sectionOdontogram)}</h2>
-      <div class="section-body">${odontogram}</div>
-    </div>
-
-    <div class="section keep">
-      <h2 class="section-title">${esc(L.sectionPrescription)}</h2>
-      <div class="section-body">${clinicalRows}</div>
-    </div>
-
-    <div class="section keep">
-      <h2 class="section-title">${esc(L.sectionMovement)}</h2>
-      <div class="section-body">${advancedRows}</div>
-    </div>
-
-    ${
-      instructionRows
-        ? `<div class="section keep">
-      <h2 class="section-title">${esc(L.sectionInstructions)}</h2>
-      <div class="section-body">${instructionRows}</div>
-    </div>`
-        : ''
-    }
-
-    <div class="section keep">
-      <h2 class="section-title">${esc(L.sectionImaging)}</h2>
-      <div class="section-body">${manufacturingRows}</div>
-    </div>
-
-    ${this.renderRadiographySection(radiographyFiles, lang)}
-
-    ${this.renderApprovedPlanSection(approvedPlan, lang, teeth)}
-
-    ${filesTable}
-
-    <div class="footer">
-      <span>${esc(branding.brandName)} — ${esc(L.footerGenerated)} ${this.fmtDate(new Date())}</span>
-      <span>${esc(dto.orderCode)}</span>
-    </div>
+    ${flow(`${masthead}
+      ${this.card(L.sectionPatientInfo, patientInfo)}
+      ${this.card(L.sectionOdontogram, odontogram)}
+      ${this.card(L.sectionPrescription, clinicalRows)}
+      ${this.card(L.sectionMovement, advancedRows)}
+      ${this.card(L.sectionInstructions, instructionRows)}
+      ${this.card(L.sectionImaging, manufacturingRows)}
+      ${this.renderRadiographySection(radiographyFiles, lang)}
+      ${this.renderApprovedPlanSection(approvedPlan, lang)}
+      ${filesTable}`)}
+    ${ipr.chart ? `<div class="sheet-landscape">${flow(ipr.chart)}</div>` : ''}
+    ${ipr.byStep ? flow(ipr.byStep) : ''}
   </body>
 </html>`;
   }
@@ -1290,297 +1129,114 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     const skippedNote = skipped.length
       ? `<div class="photo-skipped">${esc(L.notEmbedded)}: ${esc(skipped.join(' ; '))}</div>`
       : '';
-    return `<div class="section">
-      <h2 class="section-title">${esc(L.sectionRadiography)}</h2>
-      <div class="section-body">
-        <div class="photo-grid">${cells.join('')}</div>
-        ${skippedNote}
-      </div>
-    </div>`;
+    return this.card(
+      L.sectionRadiography,
+      `<div class="photo-grid">${cells.join('')}</div>${skippedNote}`,
+    );
   }
 
   // ─── Approved treatment plan ───────────────────────────────────
 
   /**
-   * The treatment plan the DOCTOR APPROVED, rendered into the order
-   * sheet so the lab works from one reference document: aligner counts,
-   * the per-contact IPR table, and the planner's movement/treatment
-   * table images embedded full-width (the same tables the doctor saw
-   * when approving). Absent plan => absent section — a draft must never
-   * masquerade as an approval.
+   * The treatment plan the DOCTOR APPROVED, so the lab works from one
+   * reference document: name, approval date, planner (« Dr … »), aligner
+   * counts, then the planner's movement / treatment tables (the images the
+   * doctor saw when approving). Absent plan => absent section — a draft
+   * must never masquerade as an approval. The IPR has its own pages
+   * (renderIprPages).
    */
   private renderApprovedPlanSection(
     plan: (TreatmentPlan & { iprEntries: TreatmentPlanIpr[] }) | null,
     lang: SheetLanguage = 'fr',
-    teeth: ToothPictures | null = null,
   ): string {
     if (!plan) return '';
-    const esc = this.escapeHtml.bind(this);
     const L = SHEET_L10N[lang];
-
-    const metaRows: [string, string][] = [
-      [L.planPlan, `${plan.name} (v${plan.version})`],
-      [L.planApprovedOn, plan.approvedAt ? this.fmtDate(plan.approvedAt) : '—'],
+    const count = (value: number | null) =>
+      value != null ? String(value) : undefined;
+    const meta = this.infoGrid(
       [
-        L.planUpper,
-        plan.totalUpperAligners != null ? String(plan.totalUpperAligners) : '—',
+        [L.planPlan, `${plan.name} (v${plan.version})`],
+        [
+          L.planApprovedOn,
+          plan.approvedAt ? this.fmtDate(plan.approvedAt) : undefined,
+        ],
+        [
+          L.planBy,
+          plan.createdByName?.trim()
+            ? plannerDisplayName(plan.createdByName)
+            : L.planTeam,
+        ],
+        [L.planUpper, count(plan.totalUpperAligners)],
+        [L.planLower, count(plan.totalLowerAligners)],
       ],
-      [
-        L.planLower,
-        plan.totalLowerAligners != null ? String(plan.totalLowerAligners) : '—',
-      ],
-    ];
-    if (plan.createdByName) {
-      metaRows.push([L.planBy, plannerDisplayName(plan.createdByName)]);
-    }
+      L.notProvided,
+    );
 
-    const meta = metaRows
-      .map(
-        ([k, v]) =>
-          `<div class="meta-line">${esc(k)} : <b>${esc(v)}</b></div>`,
-      )
-      .join('');
-
-    // IPR + STEP drawn ON the odontogram — one figure instead of a
-    // table, matching how the planner records contacts in the app and
-    // how the clinic's reference sheet presents them (X.X mm between
-    // the crowns, stage pill underneath).
-    const ipr = this.renderPlanIprOdontogram(plan.iprEntries, lang, teeth);
-
-    // The planner's own tables, embedded as full-width images — this is
-    // what the reference document the clinic supplied shows on its last
-    // page. Missing file on disk => the block is simply skipped.
+    // The planner's own tables, full width. Missing file on disk => the
+    // card is simply skipped.
     const tables = [
       [L.planMovement, plan.movementTableImagePath],
       [L.planDental, plan.dentalTreatmentTableImagePath],
     ]
       .map(([title, rel]) => {
         const src = this.resolveImageDataUrl(rel ?? null);
-        if (!src) return '';
-        return `<div class="plan-table-block">
-          <div class="plan-table-title">${esc(title ?? '')}</div>
-          <img class="plan-table-img" src="${src}" alt="" />
-        </div>`;
+        return src
+          ? this.card(title ?? '', `<img class="plan-img" src="${src}" alt="" />`)
+          : '';
       })
       .join('');
 
-    return `<div class="section keep">
-      <h2 class="section-title">${esc(L.sectionPlan)}</h2>
-      <div class="section-body">
-        <div class="box">${meta}</div>
-        ${ipr}
-      </div>
-    </div>
-    ${tables ? `<div class="section"><div class="section-body">${tables}</div></div>` : ''}`;
+    return `${this.card(L.sectionPlan, meta)}${tables}`;
   }
 
-  // ─── Treatment-plan IPR odontogram ─────────────────────────────
-
   /**
-   * Both arches as one SVG, drawn like the app's IPR chart: the app's
-   * teeth (images), a violet bar at each contact with IPR, its total in
-   * an amber pill, and above it (below, on the lower arch) one line per
-   * aligner step: a violet badge with the step and the amount. A legacy
-   * row without a step shows its note in a dashed badge. Past four lines
-   * a contact shows three and « +n »; the « IPR by step » table under the
-   * figure lists everything, with the arch totals.
-   *
-   * One SVG rather than flex cells: the contacts sit exactly between the
-   * teeth, print-stable, and every number stays real text.
+   * The plan's IPR: the chart, printed on a landscape page
+   * (order-sheet-ipr-chart.ts), then the « IPR by step » list the clinic
+   * follows at the chair. Both empty without an approved plan or IPR.
    */
-  private renderPlanIprOdontogram(
-    entries: TreatmentPlanIpr[],
-    lang: SheetLanguage = 'fr',
-    teeth: ToothPictures | null = null,
-  ): string {
-    if (!entries.length) return '';
-    const esc = this.escapeHtml.bind(this);
+  private renderIprPages(
+    plan: (TreatmentPlan & { iprEntries: TreatmentPlanIpr[] }) | null,
+    lang: SheetLanguage,
+    teeth: ToothPictures | null,
+  ): { chart: string; byStep: string } {
+    if (!plan || plan.iprEntries.length === 0) return { chart: '', byStep: '' };
     const L = SHEET_L10N[lang];
-
-    const CELL = 42;
-    const PAD_X = 12;
-    const TOOTH_H = 66;
-    const LINE_H = 11;
-    const PILL_H = 13;
-    const MAX_LINES = 4;
-    const width = PAD_X * 2 + UPPER_ROW.length * CELL;
-
-    // One summary per contact (entries by step, total), keyed by its
-    // teeth in chart order — whichever way round they were stored.
-    const byPair = new Map<string, IprContactSummary>();
-    for (const contact of summarizeIprContacts(entries)) {
-      byPair.set(`${contact.left}|${contact.right}`, contact);
-    }
-    const contactsOf = (row: number[]) =>
-      row
-        .slice(0, -1)
-        .map((tooth, i) => ({ i, contact: byPair.get(`${tooth}|${row[i + 1]}`) }))
-        .filter(
-          (item): item is { i: number; contact: IprContactSummary } =>
-            item.contact !== undefined,
-        );
-    // The total when every amount is a number; a legacy row holding text
-    // is printed as typed.
-    const contactValue = (contact: IprContactSummary): string =>
-      contact.entries.every((e) => iprHundredths(e.value) !== null)
-        ? formatIprMm(contact.totalHundredths, lang)
-        : contact.entries.map((e) => e.value.trim()).join(' + ');
-    type StepLine = { badge: string | null; legacy: boolean; text: string };
-    const linesOf = (contact: IprContactSummary): StepLine[] => {
-      const lines = contact.entries.map((e) => ({
-        badge:
-          e.step !== null
-            ? String(e.step)
-            : (e.note?.trim().slice(0, 4) ?? '') || '?',
-        legacy: e.step === null,
-        text: displayIprValue(e.value, lang),
-      }));
-      if (lines.length <= MAX_LINES) return lines;
-      return [
-        ...lines.slice(0, MAX_LINES - 1),
-        {
-          badge: null,
-          legacy: false,
-          text: `+${lines.length - (MAX_LINES - 1)}`,
-        },
-      ];
-    };
-
-    const upperContacts = contactsOf(UPPER_ROW);
-    const lowerContacts = contactsOf(LOWER_ROW);
-    const zoneHeight = (list: { contact: IprContactSummary }[]) =>
-      list.length === 0
-        ? 4
-        : Math.max(...list.map((item) => linesOf(item.contact).length)) *
-            LINE_H +
-          PILL_H +
-          8;
-
-    // Vertical layout, top to bottom: upper step lines + pills, FDI
-    // numbers, upper teeth, midline, lower teeth, numbers, lower pills +
-    // step lines.
-    const topZone = zoneHeight(upperContacts);
-    const pillUpperY = 4 + topZone - PILL_H - 2;
-    const numUpperY = 4 + topZone + 8;
-    const upperTop = numUpperY + 4;
-    const midY = upperTop + TOOTH_H + 6;
-    const lowerTop = midY + 6;
-    const numLowerY = lowerTop + TOOTH_H + 11;
-    const pillLowerY = numLowerY + 5;
-    const height = numLowerY + zoneHeight(lowerContacts) + 4;
-
-    const parts: string[] = [];
-    const drawTooth = (tooth: number, cellX: number, top: number, upper: boolean) => {
-      const picture = teeth?.(tooth, TOOTH_BASE_COLOR, TOOTH_BASE_OUTLINE);
-      if (picture) {
-        const w = Math.min(CELL - 4, TOOTH_H * picture.aspect);
-        const x = cellX + (CELL - w) / 2;
-        const mirror = picture.mirrored
-          ? ` transform="matrix(-1 0 0 1 ${(2 * x + w).toFixed(2)} 0)"`
-          : '';
-        parts.push(
-          `<image href="${picture.src}" x="${x.toFixed(2)}" y="${top}" width="${w.toFixed(2)}" height="${TOOTH_H}" preserveAspectRatio="none"${mirror} />`,
-        );
-        return;
-      }
+    const chart = renderIprChart({
+      entries: plan.iprEntries,
+      lang,
+      teeth,
+      esc: (text) => this.escapeHtml(text),
+      labels: {
+        upperArch: L.upperArch,
+        lowerArch: L.lowerArch,
+        archTotal: L.iprArchTotal,
+        none: L.iprNone,
+        step: L.iprStepCol,
+        noStep: L.iprNoStepShort,
+        totalRow: L.iprTotalRow,
+        contact: L.iprContact,
+        stepLegend: L.iprStepLegend,
+        reduction: L.iprReduction,
+      },
       // No artwork: the stylised crown, occlusal edge toward the other arch.
-      const scale = 1.2;
-      const x = cellX + (CELL - 24 * scale) / 2;
-      const y = upper ? top + TOOTH_H - 36 * scale : top;
-      const flip = upper ? ' translate(0,36) scale(1,-1)' : '';
-      parts.push(
-        `<g transform="translate(${x.toFixed(2)},${y.toFixed(2)}) scale(${scale})${flip}"><path d="${crownPathFor(tooth)}" fill="${DEFAULT_TOOTH}" stroke="#d8cfbd" stroke-width="1" /></g>`,
-      );
-    };
-    const drawLine = (line: StepLine, xMid: number, cy: number) => {
-      if (line.badge === null) {
-        parts.push(
-          `<text x="${xMid}" y="${(cy + 2.5).toFixed(1)}" class="ipr-more">${esc(line.text)}</text>`,
-        );
-        return;
-      }
-      // Widths estimated from the font sizes (digits ≈ 0.55 em).
-      const badgeW = 5 + 3.7 * line.badge.length;
-      const textW = 4.2 * line.text.length;
-      const left = xMid - (badgeW + 2.5 + textW) / 2;
-      const legacy = line.legacy ? ' legacy' : '';
-      parts.push(
-        `<rect x="${left.toFixed(1)}" y="${(cy - 4.5).toFixed(1)}" width="${badgeW.toFixed(1)}" height="9" rx="2.2" class="ipr-badge-bg${legacy}" />`,
-        `<text x="${(left + badgeW / 2).toFixed(1)}" y="${(cy + 2.3).toFixed(1)}" class="ipr-badge${legacy}">${esc(line.badge)}</text>`,
-        `<text x="${(left + badgeW + 2.5).toFixed(1)}" y="${(cy + 2.7).toFixed(1)}" class="ipr-mm">${esc(line.text)}</text>`,
-      );
-    };
-    const drawContact = (
-      contact: IprContactSummary,
-      i: number,
-      upper: boolean,
-    ) => {
-      const xMid = PAD_X + (i + 1) * CELL;
-      // Bar over the crowns: the bottom of an upper tooth, the top of a
-      // lower one (the artwork draws roots away from the occlusal plane).
-      const barTop = upper ? upperTop + TOOTH_H * 0.44 : lowerTop + TOOTH_H * 0.06;
-      parts.push(
-        `<rect x="${xMid - 2}" y="${barTop.toFixed(1)}" width="4" height="${(TOOTH_H * 0.5).toFixed(1)}" rx="2" class="ipr-bar" />`,
-      );
-      const total = contactValue(contact);
-      const pillW = 9 + 4.6 * total.length;
-      const pillY = upper ? pillUpperY : pillLowerY;
-      parts.push(
-        `<rect x="${(xMid - pillW / 2).toFixed(1)}" y="${pillY}" width="${pillW.toFixed(1)}" height="${PILL_H}" rx="${PILL_H / 2}" class="ipr-pill" />`,
-        `<text x="${xMid}" y="${pillY + 9.2}" class="ipr-total">${esc(total)}</text>`,
-      );
-      const lines = linesOf(contact);
-      lines.forEach((line, k) => {
-        const cy = upper
-          ? pillUpperY - 2 - LINE_H / 2 - (lines.length - 1 - k) * LINE_H
-          : pillLowerY + PILL_H + 2 + LINE_H / 2 + k * LINE_H;
-        drawLine(line, xMid, cy);
-      });
-    };
-
-    UPPER_ROW.forEach((tooth, i) => {
-      const cellX = PAD_X + i * CELL;
-      drawTooth(tooth, cellX, upperTop, true);
-      parts.push(
-        `<text x="${cellX + CELL / 2}" y="${numUpperY}" class="odo-num">${tooth}</text>`,
-      );
+      fallbackTooth: (tooth, x, y, width, height, upper) => {
+        const scale = Math.min((width - 8) / 24, height / 36);
+        const left = x + (width - 24 * scale) / 2;
+        const top = upper ? y + height - 36 * scale : y;
+        const flip = upper ? ' translate(0,36) scale(1,-1)' : '';
+        return `<g transform="translate(${left.toFixed(2)},${top.toFixed(2)}) scale(${scale.toFixed(3)})${flip}"><path d="${crownPathFor(tooth)}" fill="${DEFAULT_TOOTH}" stroke="#d8cfbd" stroke-width="1" /></g>`;
+      },
     });
-    LOWER_ROW.forEach((tooth, i) => {
-      const cellX = PAD_X + i * CELL;
-      drawTooth(tooth, cellX, lowerTop, false);
-      parts.push(
-        `<text x="${cellX + CELL / 2}" y="${numLowerY}" class="odo-num">${tooth}</text>`,
-      );
-    });
-    // Midlines, as on every dental chart.
-    const xCenter = PAD_X + 8 * CELL;
-    parts.push(
-      `<line x1="${PAD_X}" y1="${midY}" x2="${width - PAD_X}" y2="${midY}" class="odo-mid" />`,
-      `<line x1="${xCenter}" y1="${upperTop}" x2="${xCenter}" y2="${lowerTop + TOOTH_H}" class="odo-mid-v" />`,
-    );
-    for (const { contact, i } of upperContacts) drawContact(contact, i, true);
-    for (const { contact, i } of lowerContacts) drawContact(contact, i, false);
-
-    // Guide: every symbol of the figure, spelled out — a document that
-    // travels to a lab must not assume the reader knows the app.
-    const legend = `<div class="plan-odo-legend">
-      <span class="plan-odo-key"><svg viewBox="0 0 6 14" width="5" height="12"><rect x="1" y="0" width="4" height="14" rx="2" class="ipr-bar" /></svg> ${esc(L.iprContact)}</span>
-      <span class="plan-odo-key"><svg viewBox="0 0 24 13" width="22" height="12"><rect x="0" y="0" width="24" height="13" rx="6.5" class="ipr-pill" /><text x="12" y="9.2" class="ipr-total">${esc(formatIprMm(40, lang))}</text></svg> ${esc(L.iprReduction)}</span>
-      <span class="plan-odo-key"><svg viewBox="0 0 12 9" width="13" height="10"><rect x="0" y="0" width="12" height="9" rx="2.2" class="ipr-badge-bg" /><text x="6" y="6.8" class="ipr-badge">3</text></svg> ${esc(L.iprStep)}</span>
-    </div>`;
-
-    return `<div class="plan-odo">
-      <div class="plan-odo-title">${esc(L.iprTitle)} <span class="plan-odo-hint">${esc(L.iprHint)}</span></div>
-      <svg viewBox="0 0 ${width} ${height}" class="plan-odo-svg" role="img">${parts.join('')}</svg>
-      ${legend}
-      ${this.renderPlanIprByStep(entries, lang)}
-    </div>`;
+    return {
+      chart: chart ? this.card(L.iprTitle, chart, { hint: L.iprHint }) : '',
+      byStep: this.renderPlanIprByStep(plan.iprEntries, lang),
+    };
   }
 
   /**
    * « IPR by step »: one row per aligner step (then the rows without a
    * step), the contacts and amounts of each arch side by side, and the
-   * arch totals in the footer — what the clinic needs at the chair.
+   * arch totals in the last row — what the clinic needs at the chair.
    */
   private renderPlanIprByStep(
     entries: TreatmentPlanIpr[],
@@ -1594,14 +1250,12 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     type Item = (typeof groups)[number]['items'][number];
     const cell = (items: Item[]): string =>
       items.length === 0
-        ? '<span class="plan-ipr-none">—</span>'
+        ? '<span class="ipr-none">—</span>'
         : items
             .map(
               (item) =>
-                `<span class="plan-ipr-item"><b>${item.left}|${item.right}</b> ${esc(displayIprValue(item.value, lang))}&nbsp;mm${
-                  item.note
-                    ? ` <span class="plan-ipr-note">(${esc(item.note)})</span>`
-                    : ''
+                `<span class="ipr-chip"><b>${item.left}|${item.right}</b>${esc(displayIprValue(item.value, lang))}&nbsp;mm${
+                  item.note ? ` <span class="note">(${esc(item.note)})</span>` : ''
                 }</span>`,
             )
             .join('');
@@ -1610,24 +1264,26 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
         const label =
           group.step === null ? L.iprNoStep : `${L.iprStepCol} ${group.step}`;
         return `<tr>
-          <td class="plan-ipr-step"><span class="plan-ipr-badge${group.step === null ? ' legacy' : ''}">${esc(label)}</span></td>
+          <td class="step"><span class="step-pill${group.step === null ? ' legacy' : ''}">${esc(label)}</span></td>
           <td>${cell(group.items.filter((item) => item.arch === 'upper'))}</td>
           <td>${cell(group.items.filter((item) => item.arch === 'lower'))}</td>
         </tr>`;
       })
       .join('');
-    return `<div class="plan-ipr-steps">
-      <div class="plan-odo-title">${esc(L.iprByStep)}</div>
-      <table class="plan-ipr">
+    // The totals as the last body row, not a <tfoot>: Chromium would repeat
+    // a footer on every page the table spans.
+    return this.card(
+      L.iprByStep,
+      `<table class="grid steps">
         <thead><tr><th>${esc(L.iprStepCol)}</th><th>${esc(L.iprUpperCol)}</th><th>${esc(L.iprLowerCol)}</th></tr></thead>
-        <tbody>${rows}</tbody>
-        <tfoot><tr>
+        <tbody>${rows}<tr class="total">
           <td>${esc(L.iprTotalRow)}</td>
           <td>${esc(formatIprMm(totals.upper, lang))} mm</td>
           <td>${esc(formatIprMm(totals.lower, lang))} mm</td>
-        </tr></tfoot>
-      </table>
-    </div>`;
+        </tr></tbody>
+      </table>`,
+      { split: true },
+    );
   }
 
   // ─── Odontogram rendering ──────────────────────────────────────
@@ -1637,6 +1293,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     lang: SheetLanguage = 'fr',
     teeth: ToothPictures | null = null,
   ): string {
+    const esc = this.escapeHtml.bind(this);
     const L = SHEET_L10N[lang];
     const marksByTooth = new Map<number, ToothInstructionType[]>();
     for (const inst of dto.toothInstructions ?? []) {
@@ -1645,12 +1302,14 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       marksByTooth.set(inst.toothNumber, arr);
     }
 
-    const row = (numbers: number[], rowClass: 'upper' | 'lower') =>
-      `<div class="odo-row ${rowClass}">${numbers
-        .map((n) =>
-          this.renderTooth(n, rowClass, marksByTooth.get(n) ?? [], teeth),
-        )
-        .join('')}</div>`;
+    const row = (numbers: number[], rowClass: 'upper' | 'lower') => {
+      const cells = numbers.map((n) =>
+        this.renderTooth(n, rowClass, marksByTooth.get(n) ?? [], teeth),
+      );
+      // The midline, between the central incisors.
+      cells.splice(8, 0, '<div class="odo-mid"></div>');
+      return `<div class="odo-row ${rowClass}">${cells.join('')}</div>`;
+    };
 
     // Legend: only the instruction types actually present on the order.
     const presentTypes = [
@@ -1660,42 +1319,38 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       ? `<div class="odo-legend">${presentTypes
           .map((tp) => {
             const s = MARK_STYLES[tp];
-            return `<span class="odo-legend-item"><span class="odo-swatch" style="background:${s.hex}"></span>${this.escapeHtml(
+            return `<span class="odo-legend-item"><span class="odo-swatch" style="background:${s.hex}"></span>${esc(
               `${lang === 'fr' ? s.labelFr : s.labelEn} (${s.short})`,
             )}</span>`;
           })
           .join('')}</div>`
-      : `<div class="odo-legend"><span class="odo-legend-item">${this.escapeHtml(L.noToothInstructions)}</span></div>`;
+      : `<div class="odo-empty">${esc(L.noToothInstructions)}</div>`;
 
     // Per-tooth notes / values table (IPR mm, free-text notes).
     const noted = (dto.toothInstructions ?? []).filter(
       (i) => (i.note && i.note.trim()) || (i.value && String(i.value).trim()),
     );
     const notesTable = noted.length
-      ? `<table class="notes">
-          <thead><tr><th>${this.escapeHtml(L.notesTooth)}</th><th>${this.escapeHtml(L.notesInstruction)}</th><th>${this.escapeHtml(L.notesValue)}</th><th>${this.escapeHtml(L.notesNote)}</th></tr></thead>
+      ? `<table class="grid notes">
+          <thead><tr><th>${esc(L.notesTooth)}</th><th>${esc(L.notesInstruction)}</th><th>${esc(L.notesValue)}</th><th>${esc(L.notesNote)}</th></tr></thead>
           <tbody>${noted
             .map((i) => {
               const s = MARK_STYLES[i.type];
               return `<tr>
-                <td>${i.toothNumber}</td>
-                <td><span class="odo-swatch" style="background:${s.hex};margin-right:4px"></span>${this.escapeHtml(lang === 'fr' ? s.labelFr : s.labelEn)}</td>
-                <td>${this.escapeHtml(i.value ? String(i.value) : '—')}</td>
-                <td>${this.escapeHtml(i.note?.trim() || '—')}</td>
+                <td class="strong">${i.toothNumber}</td>
+                <td><span class="odo-swatch" style="background:${s.hex};margin-right:4px"></span>${esc(lang === 'fr' ? s.labelFr : s.labelEn)}</td>
+                <td>${esc(i.value ? String(i.value) : '—')}</td>
+                <td>${esc(i.note?.trim() || '—')}</td>
               </tr>`;
             })
             .join('')}</tbody>
         </table>`
       : '';
 
-    return `<div class="odo-wrap">
-      <div class="odo-side-label">${this.escapeHtml(L.upperArch)}</div>
-      ${row(UPPER_ROW, 'upper')}
-      ${row(LOWER_ROW, 'lower')}
-      <div class="odo-side-label">${this.escapeHtml(L.lowerArch)}</div>
+    return `<div class="odo-block"><div class="arch-label">${esc(L.upperArch)}</div>${row(UPPER_ROW, 'upper')}</div>
+      <div class="odo-block"><div class="arch-label">${esc(L.lowerArch)}</div>${row(LOWER_ROW, 'lower')}</div>
       ${legend}
-      ${notesTable}
-    </div>`;
+      ${notesTable}`;
   }
 
   private renderTooth(
@@ -1706,6 +1361,8 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
   ): string {
     const marks = types.map((tp) => MARK_STYLES[tp]);
     const first = marks[0];
+    // A marked tooth: its number in a pill of the instruction colour(s),
+    // with the instruction's short code; an unmarked one: the number.
     const chipStyle = first
       ? marks.length > 1
         ? `background:linear-gradient(to right, ${marks
@@ -1716,9 +1373,11 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
             .join(', ')})`
         : `background:${first.hex}`
       : '';
-    const chip = `<span class="odo-chip${first ? ' on' : ''}"${chipStyle ? ` style="${chipStyle}"` : ''}>${toothNumber}${
-      first && marks.length === 1 ? `&nbsp;${first.short}` : ''
-    }${marks.length > 1 ? `&nbsp;×${marks.length}` : ''}</span>`;
+    const chip = first
+      ? `<span class="odo-chip" style="${chipStyle}">${toothNumber}&nbsp;${
+          marks.length === 1 ? first.short : `×${marks.length}`
+        }</span>`
+      : `<span class="odo-num">${toothNumber}</span>`;
 
     // The app's own tooth artwork, in the instruction colour(s); the
     // stylised vector crown only when the artwork could not be drawn.
@@ -1956,6 +1615,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     dto: OrderResponseDto,
     lang: SheetLanguage = 'fr',
   ): string {
+    const esc = this.escapeHtml.bind(this);
     const L = SHEET_L10N[lang];
     const files = dto.files ?? [];
     if (!files.length) return '';
@@ -1967,25 +1627,25 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
             ? (FILE_CATEGORY_FR[f.category] ?? f.category)
             : f.category.replace(/_/g, ' ');
         return `<tr>
-          <td>${this.escapeHtml(cat)}</td>
-          <td>${this.escapeHtml(f.originalName ?? f.generatedName ?? '—')}</td>
+          <td class="strong">${esc(cat)}</td>
+          <td>${esc(f.originalName ?? f.generatedName ?? '—')}</td>
           <td class="num">${this.fmtBytes(f.size)}</td>
         </tr>`;
       })
       .join('');
-    return `<div class="section keep">
-      <h2 class="section-title">${L.sectionFiles} (${files.length})${
-        cbctFileCount ? ` · ${L.cbctFiles}: ${cbctFileCount}` : ''
-      }</h2>
-      <div class="section-body">
-        <div class="box" style="padding:6px 8px">
-          <table class="files">
-            <thead><tr><th>${this.escapeHtml(L.filesCategory)}</th><th>${this.escapeHtml(L.filesFile)}</th><th style="text-align:right">${this.escapeHtml(L.filesSize)}</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-      </div>
-    </div>`;
+    return this.card(
+      `${L.sectionFiles} (${files.length})`,
+      `<table class="grid files">
+        <thead><tr><th>${esc(L.filesCategory)}</th><th>${esc(L.filesFile)}</th><th class="num">${esc(L.filesSize)}</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`,
+      {
+        hint: cbctFileCount
+          ? `· ${L.cbctFiles}${lang === 'fr' ? ' : ' : ': '}${cbctFileCount}`
+          : undefined,
+        split: true,
+      },
+    );
   }
 
   /**
@@ -2012,6 +1672,22 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ─── Small helpers ─────────────────────────────────────────────
+
+  /** A section of the sheet: the beige band with its title, then the body. */
+  private card(
+    title: string,
+    body: string,
+    options: { hint?: string; split?: boolean } = {},
+  ): string {
+    if (!body) return '';
+    const hint = options.hint
+      ? `<span class="card-hint">${this.escapeHtml(options.hint)}</span>`
+      : '';
+    return `<section class="card${options.split ? ' split' : ''}">
+      <h2 class="card-head">${this.escapeHtml(title)}${hint}</h2>
+      <div class="card-body">${body}</div>
+    </section>`;
+  }
 
   /** Three-column definition grid matching the order review cards. */
   private infoGrid(
@@ -2098,7 +1774,14 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
 
   // ─── Puppeteer plumbing (cloned from InvoicePdfService) ────────
 
-  private async renderHtmlToBuffer(html: string): Promise<Buffer> {
+  /**
+   * HTML → PDF. With a footer template, Chromium prints it at the bottom
+   * of every page (the company line and « Page n / N »).
+   */
+  private async renderHtmlToBuffer(
+    html: string,
+    footerTemplate?: string,
+  ): Promise<Buffer> {
     let page: Awaited<ReturnType<Browser['newPage']>> | null = null;
     try {
       const browser = await this.getBrowser();
@@ -2111,6 +1794,13 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
         printBackground: true,
         preferCSSPageSize: true,
         margin: { top: '0', right: '0', bottom: '0', left: '0' },
+        ...(footerTemplate
+          ? {
+              displayHeaderFooter: true,
+              headerTemplate: '<span></span>',
+              footerTemplate,
+            }
+          : {}),
       });
       return Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
     } catch (err) {

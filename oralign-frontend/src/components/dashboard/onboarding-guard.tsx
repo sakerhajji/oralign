@@ -11,6 +11,7 @@ import {
   useOnboardingStatus,
 } from '@/lib/hooks';
 import { UserRole } from '@/lib/types';
+import { productionPathForOrderPage } from '@/lib/orders/order-scan';
 import { useT } from '@/lib/i18n/lang-context';
 
 /**
@@ -23,7 +24,8 @@ import { useT } from '@/lib/i18n/lang-context';
  *   3. (Dentists) clinic / schedule incomplete → /onboarding/clinic
  *   4. Admin not approved → /onboarding/pending
  *   5. Technician outside the production screens → the production queue
- *      (the API refuses her everything else with a 403)
+ *      (the API refuses her everything else with a 403); on an order's
+ *      page (the order sheet's QR code) → that order's production sheet
  *   6. Otherwise          → stay on the page
  *
  * While a redirect is pending the page is not mounted: it would only fire
@@ -41,7 +43,7 @@ export function OnboardingGuard({ children }: { children: ReactNode }) {
       ? null
       : (nextOnboardingPath(status) ??
         (user.role === UserRole.TECHNICIAN && !isTechnicianRoute(pathname)
-          ? TECHNICIAN_HOME
+          ? (productionPathForOrderPage(pathname) ?? TECHNICIAN_HOME)
           : null));
 
   useEffect(() => {

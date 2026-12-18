@@ -32,6 +32,7 @@ import {
 import { PASSWORD_CHANGE_PATH } from '@/lib/api/client';
 import { userKeys } from './use-users';
 import { landingPathFor } from './use-onboarding';
+import { safeDashboardReturnTo } from '@/lib/orders/order-navigation';
 
 // Auth codes worded in the dashboard language: the server's sentence is
 // English, and the sign-in, e-mail verification and onboarding screens
@@ -215,8 +216,14 @@ export function useSignIn() {
       // freshly-fetched profile + working-hours + approval state and push
       // them deeper into the flow as needed. Sending them to /dashboard
       // first keeps the routing logic in one place. A technician goes
-      // straight to her queue: /dashboard has nothing for her.
-      router.push(landingPathFor(data.role));
+      // straight to her queue: /dashboard has nothing for her. A page the
+      // proxy sent to the login (`?from=`, e.g. the order sheet's QR code
+      // opened on a phone) comes first; the guard still applies there.
+      const from =
+        typeof window === 'undefined'
+          ? null
+          : new URLSearchParams(window.location.search).get('from');
+      router.push(safeDashboardReturnTo(from) ?? landingPathFor(data.role));
     },
     // No toast: LoginForm renders the same message as an inline alert next
     // to the fields. One failure, one notice.

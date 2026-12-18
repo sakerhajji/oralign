@@ -63,7 +63,7 @@
 | `oralign-backend/src/orders/services/upload-slot.ts`, `scan-category.ts` | Le préfixe d'emplacement `<slot>__nom` ; la catégorie d'un scan 3D d'après son extension. |
 | `oralign-backend/src/orders/services/order.mapper.ts` | Transforme la ligne Prisma en DTO (ce que chaque rôle peut voir). |
 | `oralign-backend/src/orders/services/order-audit.service.ts` | Historique de la commande (`OrderAuditLog`) et vue unifiée `GET /orders/:id/history`. |
-| `oralign-backend/src/orders/services/order-export.service.ts`, `order-pdf.service.ts` | ZIP labo et fiche commande PDF. |
+| `oralign-backend/src/orders/services/order-export.service.ts`, `order-pdf.service.ts`, `order-sheet-teeth.ts` | ZIP labo et fiche commande PDF. Les deux odontogrammes de la fiche (marques du dentiste, IPR du plan approuvé) utilisent les vraies dents de l'application : `assets/teeth-sprite.svg` (copie identique de `oralign-frontend/public/teeth-sprite.svg`, à garder synchronisée) est dessiné une fois par dent et par couleur en PNG dans le Chromium du service (`prepareToothPictures`, cache en mémoire, préchauffé au démarrage). Si le dessin échoue, la fiche retombe sur des couronnes vectorielles. Sous chaque photo : son type (intra-orale / extra-orale) et sa date, jamais le nom du fichier. |
 | `oralign-backend/src/orders/order-kind.ts`, `order-status-groups.ts`, `coverage-window.ts` | Cas initial ou enfant ; statuts « fermés » ; fenêtre de couverture du pack. |
 | `oralign-backend/src/orders/supplemental/` | Demandes complémentaires : règles pures (éligibilité, couverture, prix, validateurs), dépôt, services. |
 | `oralign-backend/src/orders/draft-reminders/` | Relances des brouillons (règles, balayage horaire, envoi e-mail + notification). |

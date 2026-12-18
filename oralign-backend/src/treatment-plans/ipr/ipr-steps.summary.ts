@@ -1,4 +1,4 @@
-import { iprArchOf, type IprArch } from './ipr-steps.rules';
+import { IPR_MAX_HUNDREDTHS, iprArchOf, type IprArch } from './ipr-steps.rules';
 
 /**
  * Read-side views of a plan's IPR rows for documents (the order sheet
@@ -102,7 +102,12 @@ export function readIprRow<R extends IprRowView>(row: R): R {
   if (row.step !== null || !note) return row;
   const asValue = iprHundredths(row.value);
   const asNote = iprHundredths(note);
-  return asValue !== null && asNote !== null && asValue > 200 && asNote <= 200
+  // More than a reduction can be (1 mm) in « value », a valid amount in
+  // « note »: the step and the amount were swapped.
+  return asValue !== null &&
+    asNote !== null &&
+    asValue > IPR_MAX_HUNDREDTHS &&
+    asNote <= IPR_MAX_HUNDREDTHS
     ? { ...row, value: note, note: row.value.trim() }
     : row;
 }

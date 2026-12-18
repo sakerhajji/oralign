@@ -96,7 +96,9 @@ export class TreatmentPlanIprEntryDto {
     description: 'Amount in mm; a comma is accepted ("0,3").',
   })
   @IsString()
-  @MaxLength(16)
+  // Generous: a legacy row's free text is sent back as it was typed
+  // (kept verbatim, ipr-steps.rules.ts); new amounts are checked there.
+  @MaxLength(IPR_NOTE_MAX_LENGTH)
   value!: string;
 
   @ApiProperty({

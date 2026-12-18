@@ -138,6 +138,12 @@ describe('groupIprByStep / iprArchTotals', () => {
     const [group] = groupIprByStep([row(13, 12, '12', null, '0.3')]);
     expect(group.items[0]).toMatchObject({ value: '0.3', note: '12' });
     expect(iprArchTotals([row(13, 12, '12', null, '0.3')]).upper).toBe(30);
+    // Any value past 1 mm is a step: "2" / "0.3" is step 2, 0.3 mm.
+    const [two] = groupIprByStep([row(13, 12, '2', null, '0.3')]);
+    expect(two.items[0]).toMatchObject({ value: '0.3', note: '2' });
+    // A plausible amount stays an amount: "1" / "0.3" is not swapped.
+    const [one] = groupIprByStep([row(13, 12, '1', null, '0.3')]);
+    expect(one.items[0]).toMatchObject({ value: '1', note: '0.3' });
   });
 
   it('puts the rows without a step in a last group', () => {

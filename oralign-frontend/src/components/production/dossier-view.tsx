@@ -337,13 +337,16 @@ function PlanIprByStep({ ipr }: { ipr: ProductionPlanView['ipr'] }) {
                 key={entry.row.id}
                 variant="outline"
                 className="h-auto py-0.5 tabular-nums"
-                title={entry.note ?? undefined}
               >
                 {t('production.dossier.plan.iprRow', {
                   from: place.left,
                   to: place.right,
                   value: entry.hundredths !== null ? formatIprMm(entry.hundredths, mmLang) : entry.mm,
                 })}
+                {/* The old note in plain sight: on a phone there is no hover. */}
+                {entry.note ? (
+                  <span className="font-normal text-muted-foreground">({entry.note})</span>
+                ) : null}
               </Badge>
             ))}
           </li>

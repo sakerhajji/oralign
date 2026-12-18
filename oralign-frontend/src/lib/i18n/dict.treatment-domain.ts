@@ -84,6 +84,10 @@ export const treatmentDomainDict = {
           en: 'A whole number from 1 to 200.',
           fr: 'Un nombre entier entre 1 et 200.',
         } as T,
+        belowIpr: {
+          en: 'The IPR goes up to step {step} on this arch: the total cannot be lower. Change those IPR steps first.',
+          fr: 'L’IPR va jusqu’à l’étape {step} sur cette arcade : le total ne peut pas être inférieur. Modifiez d’abord ces étapes d’IPR.',
+        } as T,
         missing: {
           en: 'Enter the number of aligners of each treated arch before sending the plan.',
           fr: 'Renseignez le nombre d’aligneurs de chaque arcade traitée avant d’envoyer le plan.',
@@ -253,6 +257,10 @@ export const treatmentDomainDict = {
         fr: 'Retirer la saisie sans étape, {mm} mm',
       } as T,
       newEntry: { en: 'New entry', fr: 'Nouvelle saisie' } as T,
+      beyondTotal: {
+        en: 'Past the {max} aligners of this arch: change the step.',
+        fr: 'Au-delà des {max} aligneurs de l’arcade : modifiez l’étape.',
+      } as T,
       editingStep: { en: 'Edit step {step}', fr: 'Modifier l’étape {step}' } as T,
       editingLegacy: {
         en: 'Give this entry a step',

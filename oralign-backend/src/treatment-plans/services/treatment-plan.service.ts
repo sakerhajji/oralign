@@ -31,7 +31,10 @@ import { isAdmin, type Caller } from '../../common/access/caller';
 import { lookupActorName } from '../../common/access/actor-snapshot';
 import { PLAN_GATE_SELECT, planCreationGate } from '../treatment-plan-gate';
 import { missingPlanTotals } from '../plan-totals';
-import { IPR_ROW_ORDER } from '../ipr/ipr-steps.rules';
+import {
+  assertTotalsCoverIprSteps,
+  IPR_ROW_ORDER,
+} from '../ipr/ipr-steps.rules';
 import { PRODUCTION_ERROR } from '../../production/production.contract';
 import { PLAN_DOCUMENT_PUBLIC_SELECT } from '../dto/treatment-plan-document.dto';
 import { releasePlanFile } from '../documents/plan-file-store';
@@ -317,17 +320,31 @@ export class TreatmentPlanService {
 
   async update(id: string, dto: UpdateTreatmentPlanDto, caller: Caller) {
     await this.assertCanPlan(id, caller);
-    const updated = await this.prisma.treatmentPlan.update({
-      where: { id },
-      data: {
-        name: dto.name,
-        resultViewUrl: dto.resultViewUrl,
-        totalUpperAligners: dto.totalUpperAligners,
-        totalLowerAligners: dto.totalLowerAligners,
-        issuedUpperAligners: dto.issuedUpperAligners,
-        issuedLowerAligners: dto.issuedLowerAligners,
-      },
-    });
+    const data = {
+      name: dto.name,
+      resultViewUrl: dto.resultViewUrl,
+      totalUpperAligners: dto.totalUpperAligners,
+      totalLowerAligners: dto.totalLowerAligners,
+      issuedUpperAligners: dto.issuedUpperAligners,
+      issuedLowerAligners: dto.issuedLowerAligners,
+    };
+    const changesTotals =
+      dto.totalUpperAligners != null || dto.totalLowerAligners != null;
+    const updated = changesTotals
+      ? // A total never drops below an IPR step the plan holds. The plan
+        // row is locked like the IPR editor locks it, so a step saved at
+        // the same moment is seen by one side or the other.
+        await this.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`
+            SELECT id FROM "TreatmentPlan" WHERE id = ${id} FOR UPDATE`;
+          const steps = await tx.treatmentPlanIpr.findMany({
+            where: { treatmentPlanId: id, step: { not: null } },
+            select: { fromTooth: true, step: true },
+          });
+          assertTotalsCoverIprSteps(dto, steps);
+          return tx.treatmentPlan.update({ where: { id }, data });
+        })
+      : await this.prisma.treatmentPlan.update({ where: { id }, data });
     this.safeBroadcastPlanChanged(updated.orderId, 'updated', updated.id);
     return updated;
   }

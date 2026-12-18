@@ -369,6 +369,20 @@ function missingTotalsOf(error: unknown): PlanArch[] | null {
   return missing.length > 0 ? missing : [...PLAN_ARCHES];
 }
 
+/**
+ * A 400 IPR_STEPS_ABOVE_TOTAL: the arch whose new total is below its
+ * highest IPR step, and that step. Null for any other error.
+ */
+function iprStepAboveTotalOf(error: unknown): { arch: PlanArch; step: number } | null {
+  if (!isAxiosError(error)) return null;
+  const body = error.response?.data as
+    | { errorCode?: string; arch?: unknown; step?: unknown }
+    | undefined;
+  if (body?.errorCode !== 'IPR_STEPS_ABOVE_TOTAL') return null;
+  const arch = PLAN_ARCHES.find((a) => a === body.arch);
+  return arch && typeof body.step === 'number' ? { arch, step: body.step } : null;
+}
+
 /** '' = not filled; NaN = not a whole number. */
 function parseTotal(raw: string): number | null {
   const value = raw.trim();
@@ -472,6 +486,14 @@ function ReadyAction({
       await saveTotals.mutateAsync({ id: review.id, ...payload });
       return true;
     } catch (error) {
+      const above = iprStepAboveTotalOf(error);
+      if (above) {
+        setErrors({
+          [above.arch]: t('treatmentReview.ready.totals.belowIpr', { step: above.step }),
+        });
+        inputRefs.current[above.arch]?.focus();
+        return false;
+      }
       setSummary(extractApiErrorMessage(error));
       return false;
     }

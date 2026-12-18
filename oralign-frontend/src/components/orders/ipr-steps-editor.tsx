@@ -196,8 +196,12 @@ function ContactSummary({
   );
 }
 
-/** What the form is doing: a new entry, or changing one (by row id). */
-type Editing = { kind: 'new' } | { kind: 'entry'; id: string };
+/**
+ * What the form is doing: a new entry, or changing one. The entry is
+ * known by its step (null: the contact's one step-less row), never by its
+ * row id: every save writes the contact's rows again, with new ids.
+ */
+type Editing = { kind: 'new' } | { kind: 'entry'; step: number | null };
 
 function draftProblemMessage(
   t: Translate,
@@ -281,7 +285,7 @@ function EditorBody({
   }, [touch]);
 
   const editedEntry =
-    editing.kind === 'entry' ? entries.find((entry) => entry.row.id === editing.id) : undefined;
+    editing.kind === 'entry' ? entries.find((entry) => entry.step === editing.step) : undefined;
   const stepsTakenByOthers = takenSteps.filter((s) => s !== editedEntry?.step);
   const mmOf = (entry: IprEntryView<TreatmentPlanIpr>) =>
     entry.hundredths !== null ? formatIprMm(entry.hundredths, lang) : entry.mm;
@@ -351,7 +355,7 @@ function EditorBody({
   };
 
   const startEdit = (entry: IprEntryView<TreatmentPlanIpr>) => {
-    setEditing({ kind: 'entry', id: entry.row.id });
+    setEditing({ kind: 'entry', step: entry.step });
     setStep(
       entry.step !== null
         ? String(entry.step)
@@ -372,7 +376,9 @@ function EditorBody({
     const next = iprEntryInputs(entries).map((input, i) =>
       entries[i] === entry ? { step: noteStep, value: amount.value, note: null } : input,
     );
-    await commit(next, noteStep);
+    const saved = await commit(next, noteStep);
+    // The row the form was changing now has a step: the form starts over.
+    if (saved && editedEntry === entry) resetForm([...takenSteps, noteStep]);
   };
 
   const nudgeStep = (delta: number) => {
@@ -402,6 +408,10 @@ function EditorBody({
             const legacy = entry.step === null;
             const noteStep = legacy ? iprNoteStep(entry.note, stepLimit.max) : null;
             const isEdited = editedEntry === entry;
+            // A step past the arch's aligner count (the total was lowered
+            // before totals were checked against the IPR): flag it.
+            const beyondTotal =
+              !legacy && stepLimit.known && (entry.step ?? 0) > stepLimit.max;
             return (
               <li
                 key={entry.row.id}
@@ -416,7 +426,12 @@ function EditorBody({
                       {t('treatmentReview.iprSteps.noStep')}
                     </span>
                   ) : (
-                    <span className="inline-flex h-6 shrink-0 items-center rounded-md bg-violet-600 px-1.5 text-xs font-semibold tabular-nums text-white">
+                    <span
+                      className={cn(
+                        'inline-flex h-6 shrink-0 items-center rounded-md px-1.5 text-xs font-semibold tabular-nums text-white',
+                        beyondTotal ? 'bg-amber-600' : 'bg-violet-600',
+                      )}
+                    >
                       {t('treatmentReview.iprSteps.stepBadge', { step: entry.step ?? '' })}
                     </span>
                   )}
@@ -454,6 +469,11 @@ function EditorBody({
                     <Trash2 className="h-4 w-4" aria-hidden />
                   </Button>
                 </div>
+                {beyondTotal ? (
+                  <p className="pb-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+                    {t('treatmentReview.iprSteps.beyondTotal', { max: stepLimit.max })}
+                  </p>
+                ) : null}
                 {legacy ? (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1 text-xs text-muted-foreground">
                     {entry.note ? (

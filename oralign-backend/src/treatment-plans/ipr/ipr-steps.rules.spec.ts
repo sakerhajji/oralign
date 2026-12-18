@@ -1,6 +1,7 @@
 import { AppException } from '../../common/exceptions/app.exception';
 import {
   assertIprContact,
+  assertTotalsCoverIprSteps,
   IPR_ERROR,
   IPR_STEP_FALLBACK_MAX,
   iprArchOf,
@@ -133,7 +134,34 @@ describe('validateIprEntries', () => {
         validateIprEntries([{ step, value: '0.2' }], context),
       );
       expect(error.errorCode).toBe(IPR_ERROR.STEP_OUT_OF_RANGE);
-      expect(error.details).toEqual({ max: 20 });
+      expect(error.details).toEqual({ max: 20, step });
+    }
+  });
+
+  it('keeps a step the contact already holds unchanged, even past the limit', () => {
+    const existing = [{ step: 24, value: '0.2', note: null }];
+    // Saving another entry of the contact must not fail on the old row…
+    expect(
+      validateIprEntries(
+        [
+          { step: 24, value: '0.2' },
+          { step: 3, value: '0.1' },
+        ],
+        { stepLimit: 20, existing },
+      ),
+    ).toEqual([
+      { step: 24, value: '0.2', note: null },
+      { step: 3, value: '0.1', note: null },
+    ]);
+    // …but a changed amount, or a new step past the limit, is refused.
+    for (const entry of [
+      { step: 24, value: '0.3' },
+      { step: 25, value: '0.2' },
+    ]) {
+      const error = thrown(() =>
+        validateIprEntries([entry], { stepLimit: 20, existing }),
+      );
+      expect(error.errorCode).toBe(IPR_ERROR.STEP_OUT_OF_RANGE);
     }
   });
 
@@ -201,5 +229,47 @@ describe('validateIprEntries', () => {
     expect(
       validateIprEntries([{ step: null, value: '0.2', note: '   ' }], context),
     ).toEqual([{ step: null, value: '0.2', note: null }]);
+  });
+});
+
+describe('assertTotalsCoverIprSteps', () => {
+  const rows = [
+    { fromTooth: 13, step: 12 },
+    { fromTooth: 22, step: 18 },
+    { fromTooth: 22, step: null },
+    { fromTooth: 33, step: 9 },
+  ];
+
+  it('accepts totals at or above the highest step of their arch', () => {
+    expect(() =>
+      assertTotalsCoverIprSteps(
+        { totalUpperAligners: 18, totalLowerAligners: 9 },
+        rows,
+      ),
+    ).not.toThrow();
+  });
+
+  it('ignores the totals that are not being changed', () => {
+    expect(() =>
+      assertTotalsCoverIprSteps({ totalLowerAligners: 30 }, rows),
+    ).not.toThrow();
+    expect(() =>
+      assertTotalsCoverIprSteps({ totalUpperAligners: null }, rows),
+    ).not.toThrow();
+  });
+
+  it('refuses a total below a step, naming the arch and the step', () => {
+    const upper = thrown(() =>
+      assertTotalsCoverIprSteps({ totalUpperAligners: 17 }, rows),
+    );
+    expect(upper.errorCode).toBe(IPR_ERROR.STEPS_ABOVE_TOTAL);
+    expect(upper.details).toEqual({ arch: 'upper', step: 18, total: 17 });
+    const lower = thrown(() =>
+      assertTotalsCoverIprSteps(
+        { totalUpperAligners: 20, totalLowerAligners: 8 },
+        rows,
+      ),
+    );
+    expect(lower.details).toEqual({ arch: 'lower', step: 9, total: 8 });
   });
 });

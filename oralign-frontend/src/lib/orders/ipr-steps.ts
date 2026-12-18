@@ -175,7 +175,14 @@ export function readIprRow<R extends IprRowLike>(row: R): IprEntryView<R> {
   if (step === null && note !== null) {
     const asValue = iprHundredths(row.value);
     const asNote = iprHundredths(note);
-    if (asValue !== null && asNote !== null && asValue > 200 && asNote <= 200) {
+    // More than a reduction can be (1 mm) in « value », a valid amount in
+    // « note »: the step and the amount were swapped.
+    if (
+      asValue !== null &&
+      asNote !== null &&
+      asValue > IPR_MAX_HUNDREDTHS &&
+      asNote <= IPR_MAX_HUNDREDTHS
+    ) {
       return { row, step, hundredths: asNote, mm: note, note: row.value.trim() };
     }
   }

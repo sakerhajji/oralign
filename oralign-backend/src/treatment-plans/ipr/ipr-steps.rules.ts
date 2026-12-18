@@ -32,6 +32,8 @@ export const IPR_ERROR = {
   STEP_OUT_OF_RANGE: 'IPR_STEP_OUT_OF_RANGE',
   STEP_DUPLICATE: 'IPR_STEP_DUPLICATE',
   UNSTAGED_DUPLICATE: 'IPR_UNSTAGED_DUPLICATE',
+  /** A plan total below an IPR step the plan already holds. */
+  STEPS_ABOVE_TOTAL: 'IPR_STEPS_ABOVE_TOTAL',
 } as const;
 
 /**
@@ -66,6 +68,41 @@ export function iprStepLimit(
   const total =
     arch === 'upper' ? plan.totalUpperAligners : plan.totalLowerAligners;
   return total != null && total >= 1 ? total : IPR_STEP_FALLBACK_MAX;
+}
+
+/**
+ * Refuses an aligner total smaller than the highest IPR step of its arch:
+ * the IPR at that step would point at an aligner the plan no longer has,
+ * and its contact could not be saved again (every save re-checks the
+ * steps against the total). 400 IPR_STEPS_ABOVE_TOTAL with the arch, the
+ * highest step and the refused total, so the form says what to fix.
+ * `undefined` / null totals are not being changed: nothing to check.
+ */
+export function assertTotalsCoverIprSteps(
+  totals: {
+    totalUpperAligners?: number | null;
+    totalLowerAligners?: number | null;
+  },
+  rows: readonly { fromTooth: number; step: number | null }[],
+): void {
+  for (const arch of ['upper', 'lower'] as const) {
+    const total =
+      arch === 'upper' ? totals.totalUpperAligners : totals.totalLowerAligners;
+    if (total == null) continue;
+    let highest = 0;
+    for (const row of rows) {
+      if (row.step !== null && iprArchOf(row.fromTooth) === arch) {
+        highest = Math.max(highest, row.step);
+      }
+    }
+    if (highest > total) {
+      throw new BadRequestException(
+        `The IPR goes up to step ${highest} on the ${arch} arch: the total cannot be lower.`,
+        IPR_ERROR.STEPS_ABOVE_TOTAL,
+        { arch, step: highest, total },
+      );
+    }
+  }
 }
 
 /**
@@ -141,7 +178,10 @@ const trimmedNote = (note: string | null | undefined): string | null => {
  * A step-less entry identical (amount and note) to a step-less row the
  * contact already holds is kept verbatim, even when its amount predates
  * these rules ("0" was the old "step only" marker): saving a contact
- * must never force the planner to rewrite a legacy row first.
+ * must never force the planner to rewrite a legacy row first. Likewise a
+ * step entry the contact already holds unchanged (same step and amount)
+ * is kept even above `stepLimit` (a total lowered before the totals
+ * were checked against the IPR): only new or changed steps must fit.
  */
 export function validateIprEntries(
   entries: readonly IprEntryInput[],
@@ -161,11 +201,20 @@ export function validateIprEntries(
         );
       }
     } else {
-      if (!Number.isInteger(step) || step < 1 || step > context.stepLimit) {
+      const keptAsIs =
+        Number.isInteger(step) &&
+        context.existing.some(
+          (row) => row.step === step && row.value.trim() === entry.value.trim(),
+        );
+      if (
+        !Number.isInteger(step) ||
+        step < 1 ||
+        (step > context.stepLimit && !keptAsIs)
+      ) {
         throw new BadRequestException(
           `IPR step must be a whole number from 1 to ${context.stepLimit}.`,
           IPR_ERROR.STEP_OUT_OF_RANGE,
-          { max: context.stepLimit },
+          { max: context.stepLimit, step },
         );
       }
       if (seenSteps.has(step)) {

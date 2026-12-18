@@ -175,7 +175,7 @@ describe('TreatmentPlanIprService.replaceContact', () => {
       ),
     );
     expect(error.errorCode).toBe(IPR_ERROR.STEP_OUT_OF_RANGE);
-    expect(error.details).toEqual({ max: 14 });
+    expect(error.details).toEqual({ max: 14, step: 15 });
     expect(lower.tx.treatmentPlanIpr.deleteMany).not.toHaveBeenCalled();
 
     // …while an upper contact takes it (20 upper aligners).

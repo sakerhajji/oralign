@@ -20,6 +20,21 @@ import {
 import { IPR_ROW_ORDER } from '../../treatment-plans/ipr/ipr-steps.rules';
 import { renderStlPreviewPng } from './stl-preview';
 import { splitUploadSlot } from './upload-slot';
+import {
+  TOOTH_ART_HEIGHT_PX,
+  TOOTH_BASE_COLOR,
+  TOOTH_BASE_OUTLINE,
+  isMirroredTooth,
+  parseToothSprite,
+  spriteSymbolFor,
+  toothArtKey,
+  toothAspect,
+  toothDocument,
+  type ToothArtRequest,
+  type ToothPicture,
+  type ToothPictures,
+  type ToothSymbol,
+} from './order-sheet-teeth';
 import * as fs from 'fs';
 import * as path from 'path';
 import puppeteer, { Browser } from 'puppeteer-core';
@@ -111,6 +126,8 @@ const SHEET_L10N = {
     iprLowerCol: 'Mandibule',
     iprNoStep: 'Étape non précisée',
     iprTotalRow: 'Total',
+    photoIntraoral: 'Intra-orale',
+    photoExtraoral: 'Extra-orale',
     footerGenerated: 'fiche générée le',
   },
   en: {
@@ -182,6 +199,8 @@ const SHEET_L10N = {
     iprLowerCol: 'Lower',
     iprNoStep: 'Step not specified',
     iprTotalRow: 'Total',
+    photoIntraoral: 'Intraoral',
+    photoExtraoral: 'Extraoral',
     footerGenerated: 'sheet generated on',
   },
 } as const;
@@ -323,7 +342,29 @@ interface SheetPhotoFile {
   originalName: string | null;
   orderIndex: number;
   variants: unknown;
+  createdAt?: Date | null;
 }
+
+/**
+ * Kind of a patient photo, printed under it with its date. The file
+ * name (« WhatsApp Image 2026-12-03 at 12.36.45.jpeg ») is never shown:
+ * it says nothing to the lab and looks careless on a clinical document.
+ */
+const EXTRAORAL_SLOTS = new Set(['profile', 'face-rest', 'smile']);
+const INTRAORAL_SLOTS = new Set([
+  'left-lateral',
+  'frontal-occlusion',
+  'right-lateral',
+  'upper-occlusal',
+  'lower-occlusal',
+]);
+const INTRAORAL_CATEGORIES = new Set<string>([
+  OrderFileCategory.left_photo,
+  OrderFileCategory.right_photo,
+  OrderFileCategory.front_photo,
+  OrderFileCategory.upper_photo,
+  OrderFileCategory.lower_photo,
+]);
 
 
 // Crown outlines by FDI tooth type, occlusal edge at the TOP of the
@@ -348,6 +389,10 @@ function crownPathFor(toothNumber: number): string {
 // same orientation the doctor sees in the wizard.
 const UPPER_ROW = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
 const LOWER_ROW = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
+/** The sprite's 16 symbols (the other side is drawn mirrored). */
+const ALL_SPRITE_SYMBOLS = [11, 12, 13, 14, 15, 16, 17, 18, 31, 32, 33, 34, 35, 36, 37, 38];
+/** Height of a tooth in the order odontogram, in CSS px. */
+const ODO_TOOTH_PX = 58;
 
 const DEFAULT_TOOTH = '#f1e8d4';
 const DEFAULT_OUTLINE = '#f3eeea';
@@ -476,10 +521,12 @@ const FILE_CATEGORY_FR: Record<string, string> = {
  * Puppeteer launch pattern, same A4 print emulation, same masthead so
  * the sheet reads as a member of the same document family.
  *
- * The odontogram reuses the EXACT frontend artwork: the tooth sprite
- * (assets/teeth-sprite.svg, copied from the frontend's public/) is
- * inlined into the HTML and each tooth is a `<use>` painted through the
- * same `--tooth-color` / `--tooth-outline` CSS variables the app uses.
+ * Both odontograms show the app's own tooth artwork
+ * (assets/teeth-sprite.svg, a copy of the frontend's public/ file): each
+ * tooth is rasterised once per colour to a small PNG (see
+ * prepareToothPictures and order-sheet-teeth.ts), coloured through the
+ * same `--tooth-color` / `--tooth-outline` variables the app uses. Keep
+ * both copies of the sprite identical.
  */
 @Injectable()
 export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
@@ -498,6 +545,16 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     void this.getBrowser()
       .then(() => this.logger.log('✓ Order-sheet PDF renderer ready'))
+      // The ivory teeth every sheet shows, drawn once in the background.
+      .then(() =>
+        this.prepareToothPictures(
+          ALL_SPRITE_SYMBOLS.map((symbol) => ({
+            symbol,
+            color: TOOTH_BASE_COLOR,
+            outline: TOOTH_BASE_OUTLINE,
+          })),
+        ),
+      )
       .catch((err: unknown) => {
         this.logger.warn(
           `PDF renderer warm-up skipped: ${
@@ -562,6 +619,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
         originalName: true,
         orderIndex: true,
         variants: true,
+        createdAt: true,
       },
     });
     // Sort by the form's semantic slot order; legacy files fall back to
@@ -618,6 +676,20 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     // the invoices, where the company identity is the point.
     const logo = this.loadAppLogoDataUrl();
     const brandName = (settings?.companyName ?? 'ORALIGN').trim() || 'ORALIGN';
+    // The app's own teeth: ivory for every tooth (both charts), plus the
+    // instruction colours the doctor marked. Unavailable => vector teeth.
+    const teeth = await this.prepareToothPictures([
+      ...ALL_SPRITE_SYMBOLS.map((symbol) => ({
+        symbol,
+        color: TOOTH_BASE_COLOR,
+        outline: TOOTH_BASE_OUTLINE,
+      })),
+      ...(dto.toothInstructions ?? []).map((instruction) => ({
+        symbol: spriteSymbolFor(instruction.toothNumber),
+        color: MARK_STYLES[instruction.type].hex,
+        outline: MARK_STYLES[instruction.type].outline,
+      })),
+    ]);
     const html = this.renderHtml(
       dto,
       { logo, brandName },
@@ -625,8 +697,121 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       photoFiles,
       scanPreviews,
       language,
+      teeth,
     );
     return this.renderHtmlToBuffer(html);
+  }
+
+  // ─── Tooth artwork ─────────────────────────────────────────────
+
+  /** Sprite symbols, parsed once; null = unreadable (vector teeth). */
+  private toothSymbols: Map<number, ToothSymbol> | null | undefined;
+
+  /**
+   * PNG data URL per tooth and colour. 16 symbols × (ivory + 7
+   * instruction colours) at most, ~25 KB each: small enough to keep for
+   * the life of the process, so only the first sheet pays the drawing.
+   */
+  private readonly toothArt = new Map<string, string>();
+
+  private loadToothSymbols(): Map<number, ToothSymbol> | null {
+    if (this.toothSymbols !== undefined) return this.toothSymbols;
+    try {
+      const markup = fs.readFileSync(
+        path.join(process.cwd(), 'assets', 'teeth-sprite.svg'),
+        'utf8',
+      );
+      const parsed = parseToothSprite(markup);
+      this.toothSymbols = parsed.size > 0 ? parsed : null;
+    } catch {
+      this.toothSymbols = null;
+    }
+    return this.toothSymbols;
+  }
+
+  /**
+   * Draws the tooth pictures not drawn yet (in one page of the renderer)
+   * and returns the lookup the template uses. Never throws: a missing
+   * sprite or a renderer error gives null, and the sheet falls back to
+   * its vector teeth.
+   */
+  private async prepareToothPictures(
+    requests: ToothArtRequest[],
+  ): Promise<ToothPictures | null> {
+    const symbols = this.loadToothSymbols();
+    if (!symbols) return null;
+    const missing = new Map<string, { svg: string; width: number }>();
+    for (const request of requests) {
+      const key = toothArtKey(request);
+      const symbol = symbols.get(request.symbol);
+      if (!symbol || this.toothArt.has(key) || missing.has(key)) continue;
+      missing.set(key, {
+        svg: toothDocument(symbol, request.color, request.outline),
+        width: Math.round(TOOTH_ART_HEIGHT_PX * toothAspect(symbol)),
+      });
+    }
+    if (missing.size > 0) {
+      let page: Awaited<ReturnType<Browser['newPage']>> | null = null;
+      try {
+        const browser = await this.getBrowser();
+        page = await browser.newPage();
+        await page.setContent('<!doctype html><html><body></body></html>');
+        const jobs = [...missing].map(([key, job]) => ({ key, ...job }));
+        const drawn = await page.evaluate(
+          async (
+            list: { key: string; svg: string; width: number }[],
+            height: number,
+          ) => {
+            const out: Record<string, string> = {};
+            for (const job of list) {
+              const url = URL.createObjectURL(
+                new Blob([job.svg], { type: 'image/svg+xml' }),
+              );
+              try {
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                const canvas = document.createElement('canvas');
+                canvas.width = job.width;
+                canvas.height = height;
+                canvas.getContext('2d')?.drawImage(image, 0, 0, job.width, height);
+                out[job.key] = canvas.toDataURL('image/png');
+              } finally {
+                URL.revokeObjectURL(url);
+              }
+            }
+            return out;
+          },
+          jobs,
+          TOOTH_ART_HEIGHT_PX,
+        );
+        for (const [key, src] of Object.entries(drawn)) {
+          if (src.startsWith('data:image/png')) this.toothArt.set(key, src);
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Tooth artwork not drawn, the sheet uses vector teeth: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+        return null;
+      } finally {
+        if (page) await page.close().catch(() => undefined);
+      }
+    }
+    return (tooth, color, outline): ToothPicture | null => {
+      const symbolNumber = spriteSymbolFor(tooth);
+      const symbol = symbols.get(symbolNumber);
+      const src = this.toothArt.get(
+        toothArtKey({ symbol: symbolNumber, color, outline }),
+      );
+      if (!symbol || !src) return null;
+      return {
+        src,
+        aspect: toothAspect(symbol),
+        mirrored: isMirroredTooth(tooth),
+      };
+    };
   }
 
   // ─── HTML template ─────────────────────────────────────────────
@@ -640,6 +825,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     photoFiles: SheetPhotoFile[] = [],
     scanPreviews: { label: string; dataUrl: string }[] = [],
     lang: SheetLanguage = 'fr',
+    teeth: ToothPictures | null = null,
   ): string {
     const esc = this.escapeHtml.bind(this);
     const L = SHEET_L10N[lang];
@@ -747,7 +933,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
         : ['', undefined],
     ], L.notProvided);
 
-    const odontogram = this.renderOdontogram(dto, lang);
+    const odontogram = this.renderOdontogram(dto, lang, teeth);
     const filesTable = this.renderFilesTable(dto, lang);
 
     return `<!doctype html>
@@ -799,7 +985,8 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
         overflow: hidden; background: #ffffff;
       }
       .section-body { padding: 10px 11px; }
-      .photo-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+      /* A short last row (two occlusal views) sits in the middle. */
+      .photo-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
       .photo-cell {
         break-inside: avoid; page-break-inside: avoid; margin: 0;
         width: calc((100% - 16px) / 3); border: 1px solid #e2e4e8;
@@ -814,34 +1001,40 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       }
       .photo-cell.wide img { height: 148px; }
       .photo-cell.scan img { height: 164px; background: #eef1f5; border-color: #d9dde3; }
-      .photo-cell figcaption { text-align: center; font-size: 7px; color: #777; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .photo-cell figcaption { text-align: center; font-size: 7.5px; color: #8a8a8a; margin-top: 4px; letter-spacing: .02em; }
       .photo-skipped { font-size: 8px; color: #777; margin-top: 7px; }
       .plan-odo { border: 1px solid #e2e4e8; border-radius: 10px; padding: 8px 10px 6px; margin-top: 8px; break-inside: avoid; page-break-inside: avoid; }
       .plan-odo-title { font-weight: 700; font-size: 9.5px; margin-bottom: 2px; }
       .plan-odo-hint { font-weight: 400; color: #888; font-size: 8px; margin-left: 6px; }
       .plan-odo-svg { width: 100%; height: auto; display: block; }
+      /* IPR figure: the app's chart colours — violet contact bar, amber
+         total pill, violet step badges (dashed: a step-less legacy row). */
       .plan-odo-svg .odo-num { font-size: 8px; fill: #555; text-anchor: middle; font-family: inherit; }
-      .plan-odo-svg .ipr-line { stroke: #d97706; stroke-width: 1.6; stroke-dasharray: 3 2; }
-      .plan-odo-svg .ipr-value { font-size: 8.5px; font-weight: 700; fill: #b45309; text-anchor: middle; }
-      .plan-odo-svg .ipr-step-bg { fill: #eef2ff; stroke: #6366f1; stroke-width: 0.8; }
-      .plan-odo-svg .ipr-step { font-size: 7px; font-weight: 700; fill: #4338ca; text-anchor: middle; }
       .plan-odo-svg .odo-mid { stroke: #d4d7dd; stroke-width: 1; stroke-dasharray: 5 4; }
+      .plan-odo-svg .odo-mid-v { stroke: #e4e6ea; stroke-width: 1; }
+      .ipr-bar { fill: #a855f7; stroke: #7c3aed; stroke-width: 0.6; }
+      .ipr-pill { fill: #feca16; }
+      .ipr-total { font-size: 8px; font-weight: 800; fill: #191919; text-anchor: middle; }
+      .ipr-badge-bg { fill: #7c3aed; }
+      .ipr-badge-bg.legacy { fill: #ffffff; stroke: #7c3aed; stroke-width: 0.7; stroke-dasharray: 1.6 1.2; }
+      .ipr-badge { font-size: 6.6px; font-weight: 800; fill: #ffffff; text-anchor: middle; }
+      .ipr-badge.legacy { fill: #7c3aed; }
+      .ipr-mm { font-size: 7.6px; font-weight: 600; fill: #2a2a2a; }
+      .ipr-more { font-size: 7px; font-weight: 700; fill: #7c3aed; text-anchor: middle; }
       .plan-odo-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; margin-top: 6px; padding-top: 5px; border-top: 1px dashed #e2e4e8; }
       .plan-odo-key { display: inline-flex; align-items: center; gap: 5px; font-size: 8px; color: #444; }
       .plan-odo-key svg { overflow: visible; }
-      .plan-odo-key .ipr-line { stroke: #d97706; stroke-width: 1.6; stroke-dasharray: 3 2; }
-      .plan-odo-key .ipr-step-bg { fill: #eef2ff; stroke: #6366f1; stroke-width: 0.8; }
-      .plan-odo-key .ipr-step { font-size: 7px; font-weight: 700; fill: #4338ca; text-anchor: middle; }
-      .plan-odo-mm { color: #b45309; font-weight: 700; font-size: 8.5px; }
       .plan-ipr { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 9.5px; }
-      .plan-ipr th { background: #111; color: #fff; padding: 4px 8px; text-align: left; font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase; }
-      .plan-ipr td { border-bottom: 1px solid #ddd; padding: 4px 8px; }
+      .plan-ipr th { background: #fafafa; color: #666; padding: 5px 8px; text-align: left; font-size: 7.6px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; border-bottom: 1px solid #e2e4e8; }
+      .plan-ipr td { border-bottom: 1px solid #eceef1; padding: 5px 8px; }
       .plan-ipr-steps { margin-top: 8px; }
       .plan-ipr-steps .plan-odo-title { margin-bottom: 0; }
       .plan-ipr-steps .plan-ipr { margin-top: 4px; font-size: 8.5px; }
       .plan-ipr-steps .plan-ipr td { vertical-align: top; }
-      .plan-ipr-step { font-weight: 700; white-space: nowrap; width: 16%; }
-      .plan-ipr-item { display: inline-block; margin-right: 10px; white-space: nowrap; }
+      .plan-ipr-step { white-space: nowrap; width: 18%; }
+      .plan-ipr-badge { display: inline-block; background: #7c3aed; color: #fff; border-radius: 4px; padding: 1px 6px; font-weight: 700; font-size: 8px; }
+      .plan-ipr-badge.legacy { background: #fff; color: #7c3aed; border: 1px dashed #7c3aed; }
+      .plan-ipr-item { display: inline-block; margin: 0 4px 3px 0; padding: 1px 6px; border: 1px solid #e5e7eb; border-radius: 5px; white-space: nowrap; }
       .plan-ipr-note { color: #777; }
       .plan-ipr-none { color: #aaa; }
       .plan-ipr tfoot td { font-weight: 700; border-top: 1px solid #111; border-bottom: 0; }
@@ -903,6 +1096,10 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       .odo-glyph { position: relative; height: 40px; display: flex; align-items: flex-end; justify-content: center; }
       .odo-row.lower .odo-glyph { align-items: flex-start; }
       .odo-glyph svg { display: block; }
+      .odo-glyph.pic { height: auto; }
+      .odo-pic { position: relative; display: block; }
+      .odo-pic img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      .odo-pic.mirrored { transform: scaleX(-1); }
       .odo-band { position: absolute; inset: 0; display: flex; align-items: inherit; justify-content: center; }
       .odo-chip {
         display: inline-flex; align-items: center; gap: 2px;
@@ -947,7 +1144,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     </div>
     <div class="docrow">
       <div>
-        <h1 class="title">${esc(L.title)}</h1>
+        <h1 class="title">${esc(L.title)}</h1>
         <span class="status">${esc(statusLabel)}</span>
       </div>
       <div class="doc-meta">
@@ -993,7 +1190,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
 
     ${this.renderClinicalPhotosSection(photoFiles, scanPreviews, lang)}
 
-    ${this.renderApprovedPlanSection(approvedPlan, lang)}
+    ${this.renderApprovedPlanSection(approvedPlan, lang, teeth)}
 
     ${filesTable}
 
@@ -1058,17 +1255,30 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       counts.set(countKey, n);
       const base = slot?.label[lang] ?? PHOTO_LABELS[lang][f.category] ?? f.category;
       const label = n > 1 ? `${base} (${n})` : base;
-      const cleanName = splitUploadSlot(f.originalName ?? f.relativePath).rest;
       if (!src) {
         (group === 'radiography' ? radiographySkipped : patientSkipped).push(
-          `${label} - ${cleanName}`,
+          label,
         );
         continue;
       }
+      // Under the photo: its kind and the day it was added — never the
+      // file name (« WhatsApp Image 2026-12-03 at 12.36.45.jpeg »).
+      const kind = slot
+        ? EXTRAORAL_SLOTS.has(slot.key)
+          ? L.photoExtraoral
+          : INTRAORAL_SLOTS.has(slot.key)
+            ? L.photoIntraoral
+            : null
+        : INTRAORAL_CATEGORIES.has(f.category)
+          ? L.photoIntraoral
+          : null;
+      const caption = [kind, f.createdAt ? this.fmtDate(f.createdAt) : null]
+        .filter(Boolean)
+        .join(' · ');
       const cell = `<figure class="photo-cell${group === 'radiography' ? ' wide' : ''}">
         <div class="photo-label">${esc(label)}</div>
-        <img src="${src}" alt="" />
-        <figcaption>${esc(cleanName)}</figcaption>
+        <img src="${src}" alt="${this.htmlAttr(label)}" />
+        ${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}
       </figure>`;
       (group === 'radiography' ? radiographyCells : patientCells).push(cell);
     }
@@ -1115,6 +1325,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
   private renderApprovedPlanSection(
     plan: (TreatmentPlan & { iprEntries: TreatmentPlanIpr[] }) | null,
     lang: SheetLanguage = 'fr',
+    teeth: ToothPictures | null = null,
   ): string {
     if (!plan) return '';
     const esc = this.escapeHtml.bind(this);
@@ -1147,7 +1358,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     // table, matching how the planner records contacts in the app and
     // how the clinic's reference sheet presents them (X.X mm between
     // the crowns, stage pill underneath).
-    const ipr = this.renderPlanIprOdontogram(plan.iprEntries, lang);
+    const ipr = this.renderPlanIprOdontogram(plan.iprEntries, lang, teeth);
 
     // The planner's own tables, embedded as full-width images — this is
     // what the reference document the clinic supplied shows on its last
@@ -1179,33 +1390,33 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
   // ─── Treatment-plan IPR odontogram ─────────────────────────────
 
   /**
-   * Both arches as one SVG, with each IPR contact drawn AT its
-   * interproximal position: a marker line between the two crowns, the
-   * contact's TOTAL in mm beside it, and its aligner steps as discs on
-   * the line. Under it, the « IPR by step » table the clinic follows at
-   * the chair (each step, the contacts and amounts of each arch) with the
-   * arch totals. A row written before steps existed keeps its free note
-   * in the disc and is listed as « step not specified ».
+   * Both arches as one SVG, drawn like the app's IPR chart: the app's
+   * teeth (images), a violet bar at each contact with IPR, its total in
+   * an amber pill, and above it (below, on the lower arch) one line per
+   * aligner step: a violet badge with the step and the amount. A legacy
+   * row without a step shows its note in a dashed badge. Past four lines
+   * a contact shows three and « +n »; the « IPR by step » table under the
+   * figure lists everything, with the arch totals.
    *
-   * Built as a single SVG rather than flex cells so the between-teeth
-   * markers are positioned exactly, print-stable, and immune to line
-   * wrapping.
+   * One SVG rather than flex cells: the contacts sit exactly between the
+   * teeth, print-stable, and every number stays real text.
    */
   private renderPlanIprOdontogram(
     entries: TreatmentPlanIpr[],
     lang: SheetLanguage = 'fr',
+    teeth: ToothPictures | null = null,
   ): string {
     if (!entries.length) return '';
     const esc = this.escapeHtml.bind(this);
     const L = SHEET_L10N[lang];
 
-    const CELL = 30;
-    const CROWN_W = 24;
-    const PAD_X = 14;
+    const CELL = 42;
+    const PAD_X = 12;
+    const TOOTH_H = 66;
+    const LINE_H = 11;
+    const PILL_H = 13;
+    const MAX_LINES = 4;
     const width = PAD_X * 2 + UPPER_ROW.length * CELL;
-    const ROW_UPPER_Y = 22;
-    const ROW_LOWER_Y = 96;
-    const height = 168;
 
     // One summary per contact (entries by step, total), keyed by its
     // teeth in chart order — whichever way round they were stored.
@@ -1213,91 +1424,162 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     for (const contact of summarizeIprContacts(entries)) {
       byPair.set(`${contact.left}|${contact.right}`, contact);
     }
-    const pairAt = (row: number[], i: number): IprContactSummary | undefined =>
-      byPair.get(`${row[i]}|${row[i + 1]}`);
+    const contactsOf = (row: number[]) =>
+      row
+        .slice(0, -1)
+        .map((tooth, i) => ({ i, contact: byPair.get(`${tooth}|${row[i + 1]}`) }))
+        .filter(
+          (item): item is { i: number; contact: IprContactSummary } =>
+            item.contact !== undefined,
+        );
     // The total when every amount is a number; a legacy row holding text
     // is printed as typed.
     const contactValue = (contact: IprContactSummary): string =>
       contact.entries.every((e) => iprHundredths(e.value) !== null)
         ? formatIprMm(contact.totalHundredths, lang)
         : contact.entries.map((e) => e.value.trim()).join(' + ');
-    // Disc labels: the steps (the second disc reads "+n" past two — the
-    // table lists them all), else a legacy row's note, as before steps.
-    const discLabels = (contact: IprContactSummary): string[] => {
-      const steps = contact.entries
-        .filter((e) => e.step !== null)
-        .map((e) => String(e.step));
-      if (steps.length > 2) return [steps[0], `+${steps.length - 1}`];
-      if (steps.length > 0) return steps;
-      const note = contact.entries.find((e) => e.note?.trim())?.note?.trim();
-      return note ? [note.length > 3 ? note.slice(0, 3) : note] : [];
+    type StepLine = { badge: string | null; legacy: boolean; text: string };
+    const linesOf = (contact: IprContactSummary): StepLine[] => {
+      const lines = contact.entries.map((e) => ({
+        badge:
+          e.step !== null
+            ? String(e.step)
+            : (e.note?.trim().slice(0, 4) ?? '') || '?',
+        legacy: e.step === null,
+        text: displayIprValue(e.value, lang),
+      }));
+      if (lines.length <= MAX_LINES) return lines;
+      return [
+        ...lines.slice(0, MAX_LINES - 1),
+        {
+          badge: null,
+          legacy: false,
+          text: `+${lines.length - (MAX_LINES - 1)}`,
+        },
+      ];
     };
 
-    // Deliberately the stylised vector crowns here, NOT the sprite: the
-    // sprite's embedded bitmaps rasterise per tooth and ballooned the
-    // PDF, and screenshotting this figure would turn the mm values into
-    // pixels. Vector crowns keep the values as REAL text (selectable,
-    // searchable, accessible) at a few hundred bytes. The order
-    // odontogram above carries the app's sprite look via its screenshot.
-    const crown = (tooth: number, x: number, y: number) =>
-      `<g transform="translate(${x},${y})">
-        <path d="${crownPathFor(tooth)}" fill="${DEFAULT_TOOTH}" stroke="${DEFAULT_OUTLINE}" stroke-width="1.3" />
-      </g>`;
+    const upperContacts = contactsOf(UPPER_ROW);
+    const lowerContacts = contactsOf(LOWER_ROW);
+    const zoneHeight = (list: { contact: IprContactSummary }[]) =>
+      list.length === 0
+        ? 4
+        : Math.max(...list.map((item) => linesOf(item.contact).length)) *
+            LINE_H +
+          PILL_H +
+          8;
+
+    // Vertical layout, top to bottom: upper step lines + pills, FDI
+    // numbers, upper teeth, midline, lower teeth, numbers, lower pills +
+    // step lines.
+    const topZone = zoneHeight(upperContacts);
+    const pillUpperY = 4 + topZone - PILL_H - 2;
+    const numUpperY = 4 + topZone + 8;
+    const upperTop = numUpperY + 4;
+    const midY = upperTop + TOOTH_H + 6;
+    const lowerTop = midY + 6;
+    const numLowerY = lowerTop + TOOTH_H + 11;
+    const pillLowerY = numLowerY + 5;
+    const height = numLowerY + zoneHeight(lowerContacts) + 4;
 
     const parts: string[] = [];
-    const renderRow = (row: number[], y: number, upper: boolean) => {
-      row.forEach((tooth, i) => {
-        const x = PAD_X + i * CELL + (CELL - CROWN_W) / 2;
-        parts.push(crown(tooth, x, y));
-        // FDI number: above the upper row, below the lower one.
-        const numY = upper ? y - 6 : y + 36 + 11;
+    const drawTooth = (tooth: number, cellX: number, top: number, upper: boolean) => {
+      const picture = teeth?.(tooth, TOOTH_BASE_COLOR, TOOTH_BASE_OUTLINE);
+      if (picture) {
+        const w = Math.min(CELL - 4, TOOTH_H * picture.aspect);
+        const x = cellX + (CELL - w) / 2;
+        const mirror = picture.mirrored
+          ? ` transform="matrix(-1 0 0 1 ${(2 * x + w).toFixed(2)} 0)"`
+          : '';
         parts.push(
-          `<text x="${PAD_X + i * CELL + CELL / 2}" y="${numY}" class="odo-num">${tooth}</text>`,
+          `<image href="${picture.src}" x="${x.toFixed(2)}" y="${top}" width="${w.toFixed(2)}" height="${TOOTH_H}" preserveAspectRatio="none"${mirror} />`,
         );
-      });
-      // IPR markers between adjacent crowns.
-      for (let i = 0; i < row.length - 1; i += 1) {
-        const contact = pairAt(row, i);
-        if (!contact) continue;
-        const xMid = PAD_X + (i + 1) * CELL;
-        const yTop = y + 2;
-        const yBottom = y + 34;
-        // Total on the occlusal side (between the arches); the step discs
-        // ON the contact line within the crown height — the one spot that
-        // can never collide with the FDI numbers or the totals.
-        const valueY = upper ? yBottom + 12 : yTop - 5;
-        parts.push(
-          `<line x1="${xMid}" y1="${yTop}" x2="${xMid}" y2="${yBottom}" class="ipr-line" />`,
-          `<text x="${xMid}" y="${valueY}" class="ipr-value">${esc(contactValue(contact))}</text>`,
-        );
-        const labels = discLabels(contact);
-        const discYs = labels.length === 2 ? [y + 10, y + 25] : [y + 18];
-        labels.forEach((label, k) => {
-          parts.push(
-            `<g transform="translate(${xMid},${discYs[k]})">
-              <circle r="6.5" class="ipr-step-bg" />
-              <text x="0" y="2.3" class="ipr-step">${esc(label)}</text>
-            </g>`,
-          );
-        });
+        return;
       }
+      // No artwork: the stylised crown, occlusal edge toward the other arch.
+      const scale = 1.2;
+      const x = cellX + (CELL - 24 * scale) / 2;
+      const y = upper ? top + TOOTH_H - 36 * scale : top;
+      const flip = upper ? ' translate(0,36) scale(1,-1)' : '';
+      parts.push(
+        `<g transform="translate(${x.toFixed(2)},${y.toFixed(2)}) scale(${scale})${flip}"><path d="${crownPathFor(tooth)}" fill="${DEFAULT_TOOTH}" stroke="#d8cfbd" stroke-width="1" /></g>`,
+      );
+    };
+    const drawLine = (line: StepLine, xMid: number, cy: number) => {
+      if (line.badge === null) {
+        parts.push(
+          `<text x="${xMid}" y="${(cy + 2.5).toFixed(1)}" class="ipr-more">${esc(line.text)}</text>`,
+        );
+        return;
+      }
+      // Widths estimated from the font sizes (digits ≈ 0.55 em).
+      const badgeW = 5 + 3.7 * line.badge.length;
+      const textW = 4.2 * line.text.length;
+      const left = xMid - (badgeW + 2.5 + textW) / 2;
+      const legacy = line.legacy ? ' legacy' : '';
+      parts.push(
+        `<rect x="${left.toFixed(1)}" y="${(cy - 4.5).toFixed(1)}" width="${badgeW.toFixed(1)}" height="9" rx="2.2" class="ipr-badge-bg${legacy}" />`,
+        `<text x="${(left + badgeW / 2).toFixed(1)}" y="${(cy + 2.3).toFixed(1)}" class="ipr-badge${legacy}">${esc(line.badge)}</text>`,
+        `<text x="${(left + badgeW + 2.5).toFixed(1)}" y="${(cy + 2.7).toFixed(1)}" class="ipr-mm">${esc(line.text)}</text>`,
+      );
+    };
+    const drawContact = (
+      contact: IprContactSummary,
+      i: number,
+      upper: boolean,
+    ) => {
+      const xMid = PAD_X + (i + 1) * CELL;
+      // Bar over the crowns: the bottom of an upper tooth, the top of a
+      // lower one (the artwork draws roots away from the occlusal plane).
+      const barTop = upper ? upperTop + TOOTH_H * 0.44 : lowerTop + TOOTH_H * 0.06;
+      parts.push(
+        `<rect x="${xMid - 2}" y="${barTop.toFixed(1)}" width="4" height="${(TOOTH_H * 0.5).toFixed(1)}" rx="2" class="ipr-bar" />`,
+      );
+      const total = contactValue(contact);
+      const pillW = 9 + 4.6 * total.length;
+      const pillY = upper ? pillUpperY : pillLowerY;
+      parts.push(
+        `<rect x="${(xMid - pillW / 2).toFixed(1)}" y="${pillY}" width="${pillW.toFixed(1)}" height="${PILL_H}" rx="${PILL_H / 2}" class="ipr-pill" />`,
+        `<text x="${xMid}" y="${pillY + 9.2}" class="ipr-total">${esc(total)}</text>`,
+      );
+      const lines = linesOf(contact);
+      lines.forEach((line, k) => {
+        const cy = upper
+          ? pillUpperY - 2 - LINE_H / 2 - (lines.length - 1 - k) * LINE_H
+          : pillLowerY + PILL_H + 2 + LINE_H / 2 + k * LINE_H;
+        drawLine(line, xMid, cy);
+      });
     };
 
-    renderRow(UPPER_ROW, ROW_UPPER_Y, true);
-    renderRow(LOWER_ROW, ROW_LOWER_Y, false);
-
-    // Midline between the arches, as on every dental chart.
-    const midY = (ROW_UPPER_Y + 36 + ROW_LOWER_Y) / 2;
+    UPPER_ROW.forEach((tooth, i) => {
+      const cellX = PAD_X + i * CELL;
+      drawTooth(tooth, cellX, upperTop, true);
+      parts.push(
+        `<text x="${cellX + CELL / 2}" y="${numUpperY}" class="odo-num">${tooth}</text>`,
+      );
+    });
+    LOWER_ROW.forEach((tooth, i) => {
+      const cellX = PAD_X + i * CELL;
+      drawTooth(tooth, cellX, lowerTop, false);
+      parts.push(
+        `<text x="${cellX + CELL / 2}" y="${numLowerY}" class="odo-num">${tooth}</text>`,
+      );
+    });
+    // Midlines, as on every dental chart.
+    const xCenter = PAD_X + 8 * CELL;
     parts.push(
       `<line x1="${PAD_X}" y1="${midY}" x2="${width - PAD_X}" y2="${midY}" class="odo-mid" />`,
+      `<line x1="${xCenter}" y1="${upperTop}" x2="${xCenter}" y2="${lowerTop + TOOTH_H}" class="odo-mid-v" />`,
     );
+    for (const { contact, i } of upperContacts) drawContact(contact, i, true);
+    for (const { contact, i } of lowerContacts) drawContact(contact, i, false);
 
     // Guide: every symbol of the figure, spelled out — a document that
     // travels to a lab must not assume the reader knows the app.
     const legend = `<div class="plan-odo-legend">
-      <span class="plan-odo-key"><svg viewBox="0 0 14 14" width="11" height="11"><line x1="7" y1="1" x2="7" y2="13" class="ipr-line" /></svg> ${esc(L.iprContact)}</span>
-      <span class="plan-odo-key"><span class="plan-odo-mm">${esc(formatIprMm(40, lang))}</span> ${esc(L.iprReduction)}</span>
-      <span class="plan-odo-key"><svg viewBox="0 0 16 16" width="12" height="12"><circle cx="8" cy="8" r="6.5" class="ipr-step-bg" /><text x="8" y="10.5" class="ipr-step">3</text></svg> ${esc(L.iprStep)}</span>
+      <span class="plan-odo-key"><svg viewBox="0 0 6 14" width="5" height="12"><rect x="1" y="0" width="4" height="14" rx="2" class="ipr-bar" /></svg> ${esc(L.iprContact)}</span>
+      <span class="plan-odo-key"><svg viewBox="0 0 24 13" width="22" height="12"><rect x="0" y="0" width="24" height="13" rx="6.5" class="ipr-pill" /><text x="12" y="9.2" class="ipr-total">${esc(formatIprMm(40, lang))}</text></svg> ${esc(L.iprReduction)}</span>
+      <span class="plan-odo-key"><svg viewBox="0 0 12 9" width="13" height="10"><rect x="0" y="0" width="12" height="9" rx="2.2" class="ipr-badge-bg" /><text x="6" y="6.8" class="ipr-badge">3</text></svg> ${esc(L.iprStep)}</span>
     </div>`;
 
     return `<div class="plan-odo">
@@ -1329,7 +1611,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
         : items
             .map(
               (item) =>
-                `<span class="plan-ipr-item"><b>${item.left}|${item.right}</b> ${esc(displayIprValue(item.value, lang))} mm${
+                `<span class="plan-ipr-item"><b>${item.left}|${item.right}</b> ${esc(displayIprValue(item.value, lang))}&nbsp;mm${
                   item.note
                     ? ` <span class="plan-ipr-note">(${esc(item.note)})</span>`
                     : ''
@@ -1341,7 +1623,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
         const label =
           group.step === null ? L.iprNoStep : `${L.iprStepCol} ${group.step}`;
         return `<tr>
-          <td class="plan-ipr-step">${esc(label)}</td>
+          <td class="plan-ipr-step"><span class="plan-ipr-badge${group.step === null ? ' legacy' : ''}">${esc(label)}</span></td>
           <td>${cell(group.items.filter((item) => item.arch === 'upper'))}</td>
           <td>${cell(group.items.filter((item) => item.arch === 'lower'))}</td>
         </tr>`;
@@ -1366,6 +1648,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
   private renderOdontogram(
     dto: OrderResponseDto,
     lang: SheetLanguage = 'fr',
+    teeth: ToothPictures | null = null,
   ): string {
     const L = SHEET_L10N[lang];
     const marksByTooth = new Map<number, ToothInstructionType[]>();
@@ -1375,9 +1658,11 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       marksByTooth.set(inst.toothNumber, arr);
     }
 
-    const row = (teeth: number[], rowClass: 'upper' | 'lower') =>
-      `<div class="odo-row ${rowClass}">${teeth
-        .map((n) => this.renderTooth(n, rowClass, marksByTooth.get(n) ?? []))
+    const row = (numbers: number[], rowClass: 'upper' | 'lower') =>
+      `<div class="odo-row ${rowClass}">${numbers
+        .map((n) =>
+          this.renderTooth(n, rowClass, marksByTooth.get(n) ?? [], teeth),
+        )
         .join('')}</div>`;
 
     // Legend: only the instruction types actually present on the order.
@@ -1430,6 +1715,7 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
     toothNumber: number,
     rowClass: 'upper' | 'lower',
     types: ToothInstructionType[],
+    teeth: ToothPictures | null = null,
   ): string {
     const marks = types.map((tp) => MARK_STYLES[tp]);
     const first = marks[0];
@@ -1447,16 +1733,53 @@ export class OrderPdfService implements OnModuleInit, OnModuleDestroy {
       first && marks.length === 1 ? `&nbsp;${first.short}` : ''
     }${marks.length > 1 ? `&nbsp;×${marks.length}` : ''}</span>`;
 
-    // Stylised vector crowns — the same visual language as the IPR
-    // figure below. True vectors in the PDF: crisp at any zoom, a few
-    // hundred bytes, and never the rasterisation cost the sprite paid.
-    const glyph = this.renderVectorGlyph(toothNumber, marks, rowClass);
+    // The app's own tooth artwork, in the instruction colour(s); the
+    // stylised vector crown only when the artwork could not be drawn.
+    const picture = this.renderToothPicture(toothNumber, marks, teeth);
+    const glyph =
+      picture ?? this.renderVectorGlyph(toothNumber, marks, rowClass);
 
     return `<div class="odo-cell">
       ${rowClass === 'upper' ? chip : ''}
-      <div class="odo-glyph">${glyph}</div>
+      <div class="odo-glyph${picture ? ' pic' : ''}">${glyph}</div>
       ${rowClass === 'lower' ? chip : ''}
     </div>`;
+  }
+
+  /**
+   * One tooth as the app draws it: the sprite artwork in the instruction
+   * colour — several colours split the tooth into equal horizontal
+   * bands, as in the app. Null when a picture is missing (vector crown).
+   */
+  private renderToothPicture(
+    toothNumber: number,
+    marks: MarkStyle[],
+    teeth: ToothPictures | null,
+  ): string | null {
+    if (!teeth) return null;
+    const layers =
+      marks.length > 0
+        ? marks
+        : [{ hex: TOOTH_BASE_COLOR, outline: TOOTH_BASE_OUTLINE }];
+    const pictures: ToothPicture[] = [];
+    for (const layer of layers) {
+      const picture = teeth(toothNumber, layer.hex, layer.outline);
+      if (!picture) return null;
+      pictures.push(picture);
+    }
+    const first = pictures[0];
+    const width = Math.min(40, ODO_TOOTH_PX * first.aspect);
+    const n = pictures.length;
+    const images = pictures
+      .map((picture, i) => {
+        const clip =
+          n > 1
+            ? ` style="clip-path: inset(${((i * 100) / n).toFixed(2)}% 0 ${(100 - ((i + 1) * 100) / n).toFixed(2)}% 0)"`
+            : '';
+        return `<img src="${picture.src}" alt=""${clip} />`;
+      })
+      .join('');
+    return `<span class="odo-pic${first.mirrored ? ' mirrored' : ''}" style="width:${width.toFixed(1)}px;height:${ODO_TOOTH_PX}px">${images}</span>`;
   }
 
   /**

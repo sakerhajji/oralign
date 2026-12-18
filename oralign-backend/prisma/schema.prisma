@@ -1695,8 +1695,9 @@ model TreatmentPlanIpr {
 
   // Aligner step (1-based) at which this amount is removed. NULL = a row
   // written before steps existed, or by an older client: it is shown as
-  // "step not specified" and kept as it is (its note is never turned
-  // into a step automatically). A step is at most the plan's aligner
+  // "step not specified". Migration 20261218000000_ipr_note_steps turned
+  // the legacy notes that were just the step ("4", "S5", "étape 7") into
+  // steps; the rest stays step-less. A step is at most the plan's aligner
   // count for the contact's arch when the plan knows it (service rule).
   step            Int?
 

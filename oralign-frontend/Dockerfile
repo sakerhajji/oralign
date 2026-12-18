@@ -17,7 +17,10 @@ ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 ENV API_INTERNAL_URL=$API_INTERNAL_URL
 
 COPY package*.json ./
-RUN npm ci
+# npm's download cache lives in a BuildKit cache mount: a changed
+# package-lock.json re-installs from disk, not the network.
+RUN --mount=type=cache,id=oralign-npm-frontend,target=/root/.npm \
+    npm ci --prefer-offline --no-audit --no-fund
 
 # CACHE_BUST is an opaque token used to invalidate the source-copy layer
 # (and everything after it) on demand, while preserving the npm ci cache.
@@ -30,7 +33,11 @@ RUN echo "CACHE_BUST=$CACHE_BUST" > /tmp/cache-bust.txt
 COPY . .
 # No telemetry call from the build either (the runtime stage already sets it).
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# .next/cache holds Turbopack's build cache (on by default since Next 16).
+# Keeping it in a cache mount lets the next deploy recompile only what
+# changed instead of the whole site. It never ends up in the image.
+RUN --mount=type=cache,id=oralign-next-cache,target=/app/.next/cache,sharing=locked \
+    npm run build
 
 # ─── Stage 2: Runtime ────────────────────────────────────────────────────────
 # next build --output=standalone copies only what the server actually needs.

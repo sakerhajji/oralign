@@ -147,14 +147,22 @@ Le script s'arrête à la **première** erreur (`set -euo pipefail`). Étape par
 | 1. Environnement | Vérifie que `.env.production` existe, qu'il ne reste aucune valeur `__A_REMPLIR__`, puis le charge avec bash (`source`) et vérifie que 9 variables sont remplies : `COMPOSE_PROJECT_NAME`, `DATABASE_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_RESET_SECRET`, `FRONTEND_URL`, `NEXT_PUBLIC_API_URL`, `POSTGRES_HOST_DIR`, `UPLOADS_HOST_DIR`. | Rien n'a changé. Corriger le fichier et relancer. |
 | 2. Point de retour | Écrit le commit actuel dans `.deploy.previous`. | — |
 | 3. Code | `git fetch --prune origin`, `git checkout main`, `git pull --ff-only origin main`. Si la variable `DEPLOY_SHA` est donnée, vérifie que ce commit est dans `main` et se place dessus. | Le pull refuse si un fichier suivi par Git a été modifié sur le serveur. Le site tourne toujours. |
-| 4. Images | `docker compose ... build --pull` : images de base à jour, `npm ci`, **tests Jest du backend**, `nest build`, `next build`. Le site en place continue de tourner pendant ce temps. | Un test rouge ou une erreur de build arrête tout : le site tourne encore sur l'ancienne version, mais le code sur le disque est déjà le nouveau. Corriger sur `main` et relancer. |
+| 4. Images | `docker compose ... build` (avec `PULL=1` : `build --pull`, images de base à jour) : `npm ci`, **tests Jest du backend** en parallèle de `nest build`, `next build`. Affiche la durée du build. Le site en place continue de tourner pendant ce temps. | Un test rouge ou une erreur de build arrête tout : le site tourne encore sur l'ancienne version, mais le code sur le disque est déjà le nouveau. Corriger sur `main` et relancer. |
 | 5. Migrations | Démarre `postgres` si besoin, puis lance `prisma migrate deploy` avec la **nouvelle** image dans un conteneur jetable (`run --rm --no-deps backend`). | L'application en place n'est pas touchée. La migration en échec est notée dans la table `_prisma_migrations` ; Prisma refusera d'aller plus loin tant qu'elle n'est pas réglée (voir [3. Base de données](03-base-de-donnees.md)). |
 | 6. Démarrage | `up -d --remove-orphans` : remplace les conteneurs qui ont changé. Le backend relance `migrate.mjs` (plus rien à faire) puis démarre ; le frontend démarre quand le backend est « healthy ». | Pendant ces secondes, nginx affiche sa page 50x sur le site et un JSON 502 sur l'API. |
 | 7. Santé | Attend 5 s, puis interroge `http://127.0.0.1:3000/api/health` (jusqu'à 18 fois, toutes les 5 s) et `http://127.0.0.1:3001` (jusqu'à 12 fois). | Le site est probablement cassé : lire les logs, puis rollback. |
 | 8. Ménage | Supprime les images inutilisées de **ce projet seulement** (`label=com.docker.compose.project=oralign-app`). | — |
 | Fin | Affiche le commit déployé, le commit de retour et la commande pour lire les logs. | — |
 
-**Durée.** Surtout la construction des images. Environ 4 minutes ont été observées une fois ; plus si le cache Docker est vide ou si les images de base changent (À vérifier à chaque fois, notez-la). La coupure réelle du site (étape 6) dure de quelques secondes à environ une minute.
+**Durée.** Surtout la construction des images ; le script affiche « Images built in N s ». Environ 4 minutes ont été observées une fois ; beaucoup plus si les images de base changent (À vérifier à chaque fois, notez-la).
+
+**Ce qui rend le build plus court** (commit « build speed ») :
+
+- `--pull` n'est plus systématique. Une nouvelle `node:22-alpine` invalide tout le cache Docker (les trois `npm ci`, Chromium, les builds). Lancer `PULL=1 bash scripts/deploy.sh` environ une fois par mois pour les correctifs de sécurité des images de base. `rollback.sh` ne fait jamais `--pull`.
+- Les `npm ci` gardent le cache de téléchargement de npm dans un cache BuildKit (`--mount=type=cache`), plus le binaire ffmpeg (~80 Mo, GitHub) de `ffmpeg-static` dans `/root/.cache` : un `package-lock.json` modifié se réinstalle depuis le disque.
+- `next build` garde le cache Turbopack (`.next/cache`) dans un cache BuildKit : seules les pages modifiées sont recompilées.
+- Les tests Jest du backend ont leur propre étape (`tests`), en parallèle de `nest build`. L'image finale copie le fichier `/tmp/unit-tests-passed` de cette étape : un test rouge bloque toujours le déploiement.
+- `docker builder prune` vide ces caches : le build suivant redevient lent une fois. La coupure réelle du site (étape 6) dure de quelques secondes à environ une minute.
 
 **Le build a besoin d'Internet** : Docker Hub (images de base), le registre npm, GitHub (binaire `ffmpeg-static` téléchargé par `npm ci` du backend).
 

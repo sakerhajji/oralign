@@ -634,7 +634,7 @@ curl -sI https://oralign.com.tn/trouver-un-praticien | grep -i permissions-polic
 | `Could not connect to database` from backend | `DATABASE_URL` host wrong | Inside Docker the host is `postgres`, not `localhost`. |
 | `prisma migrate deploy` fails with "drift detected" | Manual schema changes were applied with `db push` previously | Reconcile by hand. Use `prisma migrate resolve --applied <name>` or recreate from backup. |
 | `502 Bad Gateway` from Nginx | App container down or port not bound | `docker compose -p oralign-app ps` then `logs <service>`. Check `127.0.0.1:3000` / `:3001` is listening with `ss -tlnp \| grep -E "3000\|3001"`. |
-| Frontend shows old API URL | `NEXT_PUBLIC_*` is **build-time** in Next.js | Rebuild: `bash scripts/deploy.sh` (it does `--pull` + rebuild). |
+| Frontend shows old API URL | `NEXT_PUBLIC_*` is **build-time** in Next.js | Rebuild: `bash scripts/deploy.sh` (`PULL=1 bash scripts/deploy.sh` also refreshes the base images). |
 | Certbot fails: "Could not bind to port 80" | Nginx not running or another service grabbed it | `sudo systemctl status nginx`, then `ss -tlnp \| grep :80`. |
 | Uploads disappear after deploy | Bind mount path mismatch | Verify `UPLOADS_HOST_DIR` in `.env.production` matches the directory created by setup-vps.sh, and that the backend container shows `/app/uploads` as the bind mount target: `docker inspect oralign-app-backend-1 \| grep -A2 Mounts`. |
 | GitHub Actions stuck on "Connect to host" | Wrong `VPS_PORT` / firewall blocks runner IP | Check VPS sshd_config and `ufw status`. Runner IPs change — port 22 must be open to the public. |

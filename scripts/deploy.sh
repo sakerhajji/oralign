@@ -4,12 +4,13 @@
 #
 # Run from the repo root (e.g. /opt/oralign-app):
 #   bash scripts/deploy.sh
+#   PULL=1 bash scripts/deploy.sh   # also refresh node:22-alpine (monthly)
 #
 # What it does:
 #   • validates required env vars
 #   • snapshots the current commit for rollback
 #   • git fetch + fast-forward pull from origin/main
-#   • builds new images with --pull for base-image security updates
+#   • builds new images (PULL=1 also fetches newer base images)
 #   • runs `prisma migrate deploy` in a one-shot container BEFORE
 #     restarting services (so a bad migration aborts deploy without
 #     touching the running app)
@@ -87,9 +88,19 @@ COMPOSE=(docker compose
   -p "${COMPOSE_PROJECT_NAME}")
 
 # ── 5. Build images ──────────────────────────────────────────────
+# Without PULL=1 the base images already on the VPS are reused. A newer
+# node:22-alpine invalidates every cached layer (npm ci, chromium, ...)
+# and makes the build several times longer, so it is opt-in: run
+# `PULL=1 bash scripts/deploy.sh` about once a month for security fixes.
 step "Building images"
-"${COMPOSE[@]}" build --pull
-ok "Images built"
+BUILD_FLAGS=()
+if [[ "${PULL:-0}" == "1" ]]; then
+  BUILD_FLAGS+=(--pull)
+  ok "PULL=1: fetching newer base images"
+fi
+build_started=${SECONDS}
+"${COMPOSE[@]}" build ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"}
+ok "Images built in $(( SECONDS - build_started )) s"
 
 # ── 6. Migrations BEFORE restart ─────────────────────────────────
 # Run in a one-shot container so a bad migration aborts the deploy

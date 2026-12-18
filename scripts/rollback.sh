@@ -63,7 +63,9 @@ COMPOSE=(docker compose
   -p "${COMPOSE_PROJECT_NAME}")
 
 step "Rebuilding"
-"${COMPOSE[@]}" build --pull
+# No --pull: a rollback must be quick, so the base images on the VPS
+# (and every cached layer built on them) are reused.
+"${COMPOSE[@]}" build
 ok "Built"
 
 step "Restarting"

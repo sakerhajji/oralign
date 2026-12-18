@@ -1,6 +1,14 @@
-# ─── Stage 1: Builder ────────────────────────────────────────────────────────
-# Installs ALL deps, generates Prisma client, compiles TypeScript.
-FROM node:22-alpine AS builder
+# Build speed (scripts/deploy.sh runs this on the VPS):
+#   • every `npm ci` keeps npm's download cache in a BuildKit cache mount,
+#     so a changed package-lock.json re-installs from disk, not the network;
+#     /root/.cache keeps the ~80 MB ffmpeg binary that ffmpeg-static's
+#     install script would otherwise fetch from GitHub twice per build;
+#   • the unit tests run in their own stage, side by side with the compile,
+#     instead of before it.
+
+# ─── Stage 1: Source ─────────────────────────────────────────────────────────
+# Installs ALL deps, generates the Prisma client, copies the sources.
+FROM node:22-alpine AS source
 
 WORKDIR /app
 
@@ -9,7 +17,9 @@ COPY package*.json ./
 # add @nestjs/event-emitter under NestJS 11 — without it `npm ci` will
 # refuse to install on a lockfile that resolved peer conflicts via
 # the legacy strategy.
-RUN npm ci --legacy-peer-deps
+RUN --mount=type=cache,id=oralign-npm,target=/root/.npm \
+    --mount=type=cache,id=oralign-dl-cache,target=/root/.cache \
+    npm ci --legacy-peer-deps --prefer-offline --no-audit --no-fund
 
 # Prisma config + schema must exist before generate
 COPY prisma.config.ts ./
@@ -23,21 +33,31 @@ ARG CACHE_BUST=1
 RUN echo "CACHE_BUST=$CACHE_BUST" > /tmp/cache-bust.txt
 
 COPY . .
-# Unit tests gate the image: a broken access rule / guard / error mapping
-# must never produce a deployable build. Fast (no DB): ~10 s.
-RUN npx jest --ci --silent
+
+# ─── Stage 2: Unit tests ─────────────────────────────────────────────────────
+# The tests gate the image: a broken access rule / guard / error mapping
+# must never produce a deployable build (no DB needed). The runtime stage
+# copies the marker below, so the image cannot be built when a test fails,
+# but this stage runs at the same time as the compile in stage 3.
+FROM source AS tests
+RUN npx jest --ci --silent && touch /tmp/unit-tests-passed
+
+# ─── Stage 3: Builder ────────────────────────────────────────────────────────
+FROM source AS builder
 RUN npm run build
 
-# ─── Stage 2: Production dependencies ────────────────────────────────────────
+# ─── Stage 4: Production dependencies ────────────────────────────────────────
 # Fresh install of production deps only — no TypeScript, @swc, jest, etc.
 FROM node:22-alpine AS prod-deps
 
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci --omit=dev --legacy-peer-deps
+RUN --mount=type=cache,id=oralign-npm,target=/root/.npm \
+    --mount=type=cache,id=oralign-dl-cache,target=/root/.cache \
+    npm ci --omit=dev --legacy-peer-deps --prefer-offline --no-audit --no-fund
 
-# ─── Stage 3: Runtime ────────────────────────────────────────────────────────
+# ─── Stage 5: Runtime ────────────────────────────────────────────────────────
 FROM node:22-alpine
 
 WORKDIR /app
@@ -61,6 +81,8 @@ RUN addgroup -g 1001 -S nodejs && \
 RUN mkdir -p /app/uploads/avatars && \
     chown -R nodejs:nodejs /app/uploads
 
+# Proof that the unit tests passed (see stage 2).
+COPY --from=tests /tmp/unit-tests-passed /tmp/unit-tests-passed
 # Production node_modules (no devDeps)
 COPY --from=prod-deps --chown=nodejs:nodejs /app/node_modules ./node_modules
 # Generated Prisma client (created in builder, not in prod-deps)

@@ -32,6 +32,11 @@ const STEP_MS = 7000;
  *
  * Phones: the screen and the three steps fit one view, so the screen is a
  * window on its useful half and only the current step is unfolded.
+ *
+ * A screen that cannot load (a page left open across an update asks for
+ * files that are gone, a dropped connection) takes the frame, its caption
+ * and its pause button away: the three steps read well alone, a blank
+ * phone does not.
  */
 export function PlatformTour() {
   const { lang } = useShowcaseLang();
@@ -41,6 +46,7 @@ export function PlatformTour() {
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [inView, setInView] = useState(false);
+  const [lost, setLost] = useState(false);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -87,7 +93,10 @@ export function PlatformTour() {
           </p>
         </Reveal>
 
-        <Reveal variant="group" className="mt-9 md:col-start-2 md:row-span-2 md:row-start-1 md:mt-0">
+        <Reveal
+          variant="group"
+          className={`mt-9 md:col-start-2 md:row-span-2 md:row-start-1 md:mt-0 ${lost ? "hidden" : ""}`}
+        >
           <div
             ref={boxRef}
             className="sc-fade relative mx-auto aspect-[25/31] w-[min(74vw,19rem)] overflow-hidden rounded-[1.4rem] bg-white md:aspect-[600/1299] md:w-full md:rounded-[2.2rem] md:border-[5px] md:border-[#343434]"
@@ -101,6 +110,7 @@ export function PlatformTour() {
                 fill
                 sizes="(min-width: 768px) 21rem, 74vw"
                 quality={85}
+                onError={() => setLost(true)}
                 className={[
                   /* Phones: the radiograph of the first screen, then the plan
                      from its first row of teeth down to « Approuver ». */
@@ -148,7 +158,9 @@ export function PlatformTour() {
               );
             })}
           </ol>
-          <div className="mt-4 flex items-center justify-between gap-4 text-[0.82rem] text-[rgba(242,245,239,0.66)]">
+          <div
+            className={`mt-4 items-center justify-between gap-4 text-[0.82rem] text-[rgba(242,245,239,0.66)] ${lost ? "hidden" : "flex"}`}
+          >
             <p>{c.caption[lang]}</p>
             <button
               type="button"

@@ -6,6 +6,7 @@ import type { Lang } from "../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import { pathFor } from "../../_lib/seo/routes";
 import { Reveal } from "../shared/reveal";
+import { AgirTotSection } from "./agir-tot-section";
 
 /**
  * "Aligneurs pour adolescents" page (/aligneurs-adolescents).
@@ -473,6 +474,8 @@ export function AdosPage() {
           </Reveal>
         </div>
       </section>
+
+      <AgirTotSection />
 
       {/* Why teenagers ask for aligners */}
       <section

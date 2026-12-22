@@ -61,10 +61,15 @@ const nextConfig: NextConfig = {
       { source: "/decouvrir", destination: "/", permanent: true },
       { source: "/en/discover", destination: "/en", permanent: true },
       { source: "/ar/discover", destination: "/ar", permanent: true },
+      // The before/after gallery left its own page for a section of the
+      // home (December 2026).
+      { source: "/cas", destination: "/#avant-apres", permanent: true },
+      { source: "/en/clinical-cases", destination: "/en#avant-apres", permanent: true },
+      { source: "/ar/clinical-cases", destination: "/ar#avant-apres", permanent: true },
       // Patient home now lives at "/" (the audience chooser is gone).
       { source: "/patient", destination: "/", permanent: true },
       // The whole /patient/* subtree was flattened to top-level routes
-      // (/patient/cas -> /cas, /patient/blog -> /blog, and so on). One
+      // (/patient/guide -> /guide, /patient/blog -> /blog, and so on). One
       // catch-all keeps every old patient URL — blog included — reachable.
       { source: "/patient/:path*", destination: "/:path*", permanent: true },
       // The old practitioner blog merged into the same public blog.

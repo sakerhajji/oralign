@@ -19,8 +19,10 @@ import {
   SmileConsultationCtaSection,
   SmileFreedomSection,
 } from "../../_components/patient/decouvrir-sections";
+import { CasesSection } from "../../_components/patient/decouvrir/cases-section";
 import { CitiesSection } from "../../_components/patient/decouvrir/cities-section";
 import { PriceSection } from "../../_components/patient/decouvrir/price-section";
+import { StoriesSection } from "../../_components/patient/decouvrir/stories-section";
 import { PatientStickyCta } from "../../_components/shared/page-sticky-cta";
 import {
   AlignerBasicsSection,
@@ -29,8 +31,7 @@ import {
 } from "../../_components/patient/decouvrir/patient-home-sections";
 import { dialablePhone } from "../contact-card";
 import { summarizeNetwork } from "../network";
-import { AgirTotSection } from "../../_components/patient/cas-sections";
-import { DashboardPreview } from "../../_components/dashboard-preview";
+import { getStories } from "../stories";
 import {
   CommunauteCta,
   PartagerSection,
@@ -47,7 +48,7 @@ import { LegalDocView } from "../../_components/legal/legal-doc-view";
 
 /**
  * Single source of truth for what each marketing page RENDERS. The French
- * pages (/decouvrir, /cas, …) and the localized /en + /ar variants all
+ * pages (/, /prix, …) and the localized /en + /ar variants all
  * mount this server component, so the three language versions of a page
  * can never drift apart structurally — only the language differs.
  *
@@ -85,16 +86,18 @@ async function readNetwork() {
 async function pageSections(page: MarketingPageKey, lang: Lang) {
   switch (page) {
     case "home": {
-      const network = await readNetwork();
+      const [network, stories] = await Promise.all([readNetwork(), getStories()]);
       return (
         <>
           <OralignHeroSection />
           <SmileFreedomSection />
           <AlignerBasicsSection />
           <BracesVsAlignersSection />
+          <CasesSection />
           <PrecisionSection />
           <HowItWorks />
           <PriceSection />
+          <StoriesSection stories={stories} />
           <CitiesSection network={network} />
           <PatientFaqSection />
           <SmileConsultationCtaSection />
@@ -102,14 +105,6 @@ async function pageSections(page: MarketingPageKey, lang: Lang) {
         </>
       );
     }
-    case "cases":
-      return (
-        <>
-          <DashboardPreview id="avant-apres" headingAs="h1" />
-          <AgirTotSection />
-          <PatientStickyCta network={await readNetwork()} />
-        </>
-      );
     case "finder": {
       // Server-read directory → every practice is in the crawlable HTML,
       // and described as a list of entities (ItemList of the profiles).
@@ -129,8 +124,8 @@ async function pageSections(page: MarketingPageKey, lang: Lang) {
     case "community":
       return (
         <>
-          <TemoignagesSection />
           <PartagerSection />
+          <TemoignagesSection />
           <CommunauteCta />
         </>
       );

@@ -11,7 +11,6 @@ import {
   PenLine,
   ShieldCheck,
   Sparkles,
-  Star,
   UploadCloud,
 } from "lucide-react";
 import { showcaseCases } from "../../_lib/case-gallery";
@@ -35,17 +34,6 @@ type Format = "photo" | "text";
 const copy = (fr: string, en: string, ar: string): Copy => ({ fr, en, ar });
 
 const pageCopy = {
-  hero: {
-    eyebrow: copy("Communauté ORALIGN", "The ORALIGN community", "مجتمع ORALIGN"),
-    title: copy("Ils sourient grâce à ORALIGN.", "They smile with ORALIGN.", "يبتسمون بفضل ORALIGN."),
-    subtitle: copy(
-      "Découvrez les témoignages de patients et de parents qui ont choisi les aligneurs ORALIGN. Leur expérience peut vous inspirer — et la vôtre peut rassurer d'autres familles.",
-      "Discover the stories of patients and parents who chose ORALIGN clear aligners. Their experience may inspire you — and yours may reassure another family.",
-      "اكتشف قصص المرضى والأهل الذين اختاروا أجهزة ORALIGN الشفافة. قد تلهمك تجربتهم وتطمئن عائلة أخرى.",
-    ),
-    primary: copy("Lire les témoignages", "Read the stories", "اقرأ الشهادات"),
-    secondary: copy("Partager le mien", "Share my story", "شارك قصتي"),
-  },
   testimonials: {
     eyebrow: copy("Témoignages", "Testimonials", "شهادات"),
     title: copy("Des sourires, des histoires,", "Smiles, stories,", "ابتسامات وقصص،"),
@@ -72,9 +60,10 @@ const pageCopy = {
     ongoing: copy("En cours", "In progress", "جارية"),
   } satisfies Record<Filter, Copy>,
   share: {
-    eyebrow: copy("Votre histoire", "Your story", "قصتك"),
-    title: copy("À votre tour de", "Now it is your turn to", "حان دورك لـ"),
-    emphasis: copy("faire sourire.", "make someone smile.", "تجعل شخصاً يبتسم."),
+    // The words of the button that leads here (home, #temoignages).
+    eyebrow: copy("Ajouter mon témoignage", "Add my story", "أضف شهادتي"),
+    title: copy("À votre tour de", "Now it is your turn to", "حان دورك"),
+    emphasis: copy("faire sourire.", "make someone smile.", "لتجعل شخصاً يبتسم."),
     subtitle: copy(
       "Votre expérience peut aider une autre personne à franchir le pas. Choisissez le format qui vous ressemble le plus.",
       "Your experience can help someone else take the first step. Choose the format that feels most like you.",
@@ -232,16 +221,6 @@ function text(value: Copy, lang: Lang) {
   return value[lang];
 }
 
-function Stars() {
-  return (
-    <div className="flex gap-1 text-[var(--sc-sun)]" aria-label="5/5">
-      {Array.from({ length: 5 }).map((_, index) => (
-        <Star key={index} className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-      ))}
-    </div>
-  );
-}
-
 function Tag({ value, tone }: { value: string; tone?: string }) {
   return (
     <span className={`rounded-full border px-2.5 py-1 text-[0.58rem] font-medium uppercase tracking-[0.14em] ${tone ?? "border-[var(--sc-grey)] bg-[rgba(25,25,25,0.035)] text-[var(--sc-text-mid)]"}`}>
@@ -259,7 +238,7 @@ function Field({ label, children, className = "" }: { label: string; children: R
   );
 }
 
-const inputClass = "min-h-11 w-full rounded-sm border border-[var(--sc-grey)] bg-[var(--sc-white)] px-3.5 text-sm text-[var(--sc-black)] outline-none transition-colors placeholder:text-[var(--sc-text-mid)]/60 focus:border-[var(--sc-sun-deep)] focus:ring-2 focus:ring-[var(--sc-sun-3)]";
+const inputClass = "min-h-11 w-full rounded-sm border border-[var(--sc-grey)] bg-[var(--sc-white)] px-3.5 text-base text-[var(--sc-black)] outline-none lg:text-sm transition-colors placeholder:text-[var(--sc-text-mid)]/60 focus:border-[var(--sc-sun-deep)] focus:ring-2 focus:ring-[var(--sc-sun-3)]";
 
 export function TemoignagesSection() {
   const { lang } = useShowcaseLang();
@@ -306,157 +285,119 @@ export function TemoignagesSection() {
   );
 
   return (
-    <>
-      <section
-        id="communaute-hero"
-        data-section-tone="dark"
-        className="relative isolate flex min-h-[min(720px,calc(100svh-5rem))] items-center justify-center overflow-hidden bg-[var(--sc-black)] px-5 pb-28 pt-24 text-center text-[var(--sc-white)] sm:px-8 lg:px-12"
-      >
-        <div className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[min(82vw,620px)] w-[min(82vw,620px)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[rgba(254,202,22,0.1)] opacity-70 [box-shadow:0_0_0_70px_rgba(254,202,22,0.018),0_0_0_140px_rgba(254,202,22,0.012)]" aria-hidden="true" />
-        <div className="mx-auto max-w-3xl">
-          <Reveal className="flex flex-col items-center">
-            <div className="mb-6 flex items-center gap-3 text-[0.6rem] uppercase tracking-[0.4em] text-[var(--sc-sun)]">
-              <span className="h-px w-7 bg-[var(--sc-sun)]" aria-hidden="true" />
-              <span>{text(pageCopy.hero.eyebrow, lang)}</span>
-              <span className="h-px w-7 bg-[var(--sc-sun)]" aria-hidden="true" />
-            </div>
-            <h1 className="sc-serif max-w-2xl text-[clamp(2.65rem,7vw,5.6rem)] font-normal leading-[0.98] tracking-[-0.03em]">
-              {text(pageCopy.hero.title, lang).split("ORALIGN")[0]}
-              <em className="text-[var(--sc-sun)]">ORALIGN.</em>
-            </h1>
-            <p className="mt-7 max-w-xl text-sm leading-7 text-[var(--sc-text-mid-on-dark)] sm:text-base">
-              {text(pageCopy.hero.subtitle, lang)}
-            </p>
-            <div className="mt-9 flex flex-wrap justify-center gap-3">
-              <a href="#temoignages" className="inline-flex min-h-11 items-center justify-center gap-2 bg-[var(--sc-sun)] px-5 py-3 text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-sun)]">
-                {text(pageCopy.hero.primary, lang)}
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </a>
-              <a href="#partager" className="inline-flex min-h-11 items-center justify-center border border-[rgba(242,245,239,0.22)] px-5 py-3 text-[0.68rem] font-medium uppercase tracking-[0.16em] text-[var(--sc-white)] transition-colors hover:border-[var(--sc-sun)] hover:text-[var(--sc-sun)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-sun)]">
-                {text(pageCopy.hero.secondary, lang)}
-              </a>
-            </div>
-          </Reveal>
-        </div>
-      </section>
+    <section id="temoignages" data-section-tone="light" className="bg-[var(--sc-white)] px-5 py-20 text-[var(--sc-black)] sm:px-8 sm:py-28 lg:px-12">
+      <div className="mx-auto max-w-[1120px]">
+        <Reveal>
+          <SectionHeading eyebrow={text(pageCopy.testimonials.eyebrow, lang)} align="center" id="temoignages-title">
+            {text(pageCopy.testimonials.title, lang)} <em className="font-normal italic text-[var(--sc-sun-deep)]">{text(pageCopy.testimonials.emphasis, lang)}</em>
+          </SectionHeading>
+          <p className="mx-auto mt-5 max-w-xl text-center text-sm leading-7 text-[var(--sc-text-mid)]">{text(pageCopy.testimonials.subtitle, lang)}</p>
+        </Reveal>
 
-      <section id="temoignages" data-section-tone="light" className="bg-[var(--sc-white)] px-5 py-20 text-[var(--sc-black)] sm:px-8 sm:py-28 lg:px-12">
-        <div className="mx-auto max-w-[1120px]">
-          <Reveal>
-            <SectionHeading eyebrow={text(pageCopy.testimonials.eyebrow, lang)} align="center" id="temoignages-title">
-              {text(pageCopy.testimonials.title, lang)} <em className="font-normal italic text-[var(--sc-sun-deep)]">{text(pageCopy.testimonials.emphasis, lang)}</em>
-            </SectionHeading>
-            <p className="mx-auto mt-5 max-w-xl text-center text-sm leading-7 text-[var(--sc-text-mid)]">{text(pageCopy.testimonials.subtitle, lang)}</p>
-          </Reveal>
-
-          <Reveal delay>
-            <article className="relative mt-14 overflow-hidden bg-[var(--sc-black)] p-6 text-[var(--sc-white)] sm:p-9 lg:p-12" aria-live="polite">
-              <div className="pointer-events-none absolute right-5 top-0 font-serif text-[9rem] leading-none text-[rgba(254,202,22,0.08)]" aria-hidden="true">“</div>
-              <Stars />
-              <p className="relative mt-5 min-h-[8.5rem] max-w-4xl text-lg italic leading-8 text-[var(--sc-white)] sm:min-h-36 sm:text-xl sm:leading-9">“{text(featuredSlide.quote, lang)}”</p>
-              <div className="mt-8 flex items-center gap-3 border-t border-[rgba(242,245,239,0.12)] pt-5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[rgba(254,202,22,0.12)] text-xs font-bold text-[var(--sc-sun)]">{featuredInitials}</div>
-                <div>
-                  <p className="text-sm font-medium">{text(featuredSlide.name, lang)}</p>
-                  <p className="text-xs text-[var(--sc-text-mid-on-dark)]">{text(featuredSlide.meta, lang)}</p>
-                </div>
-                <div className="ml-auto flex items-center gap-1.5" aria-label={text(pageCopy.testimonials.eyebrow, lang)}>
-                  <button type="button" aria-label={text(pageCopy.share.previous, lang)} onClick={() => setFeaturedIndex((current) => (current - 1 + featuredSlides.length) % featuredSlides.length)} className="grid h-9 w-9 place-items-center border border-[rgba(242,245,239,0.2)] text-lg transition-colors hover:border-[var(--sc-sun)] hover:text-[var(--sc-sun)] focus-visible:outline-2 focus-visible:outline-[var(--sc-sun)]">‹</button>
-                  <div className="hidden gap-1.5 sm:flex" role="tablist">
-                    {featuredSlides.map((slide, index) => <button key={slide.name.en} type="button" role="tab" aria-selected={featuredIndex === index} aria-label={`Testimonial ${index + 1}`} onClick={() => setFeaturedIndex(index)} className={`h-1.5 rounded-full transition-all ${featuredIndex === index ? "w-7 bg-[var(--sc-sun)]" : "w-1.5 bg-[rgba(242,245,239,0.35)]"}`} />)}
-                  </div>
-                  <button type="button" aria-label={text(pageCopy.share.next, lang)} onClick={() => setFeaturedIndex((current) => (current + 1) % featuredSlides.length)} className="grid h-9 w-9 place-items-center border border-[rgba(242,245,239,0.2)] text-lg transition-colors hover:border-[var(--sc-sun)] hover:text-[var(--sc-sun)] focus-visible:outline-2 focus-visible:outline-[var(--sc-sun)]">›</button>
-                </div>
+        <Reveal delay>
+          <article className="relative mt-14 overflow-hidden bg-[var(--sc-black)] p-6 text-[var(--sc-white)] sm:p-9 lg:p-12" aria-live="polite">
+            <div className="pointer-events-none absolute right-5 top-0 font-serif text-[9rem] leading-none text-[rgba(254,202,22,0.08)]" aria-hidden="true">“</div>
+            <p className="relative min-h-[8.5rem] max-w-4xl text-lg italic leading-8 text-[var(--sc-white)] sm:min-h-36 sm:text-xl sm:leading-9">“{text(featuredSlide.quote, lang)}”</p>
+            <div className="mt-8 flex items-center gap-3 border-t border-[rgba(242,245,239,0.12)] pt-5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[rgba(254,202,22,0.12)] text-xs font-bold text-[var(--sc-sun)]">{featuredInitials}</div>
+              <div>
+                <p className="text-sm font-medium">{text(featuredSlide.name, lang)}</p>
+                <p className="text-xs text-[var(--sc-text-mid-on-dark)]">{text(featuredSlide.meta, lang)}</p>
               </div>
-            </article>
-          </Reveal>
+              <div className="ml-auto flex items-center gap-1.5" aria-label={text(pageCopy.testimonials.eyebrow, lang)}>
+                <button type="button" aria-label={text(pageCopy.share.previous, lang)} onClick={() => setFeaturedIndex((current) => (current - 1 + featuredSlides.length) % featuredSlides.length)} className="grid h-9 w-9 place-items-center border border-[rgba(242,245,239,0.2)] text-lg transition-colors hover:border-[var(--sc-sun)] hover:text-[var(--sc-sun)] focus-visible:outline-2 focus-visible:outline-[var(--sc-sun)]">‹</button>
+                <div className="hidden gap-1.5 sm:flex" role="tablist">
+                  {featuredSlides.map((slide, index) => <button key={slide.name.en} type="button" role="tab" aria-selected={featuredIndex === index} aria-label={`Testimonial ${index + 1}`} onClick={() => setFeaturedIndex(index)} className={`h-1.5 rounded-full transition-all ${featuredIndex === index ? "w-7 bg-[var(--sc-sun)]" : "w-1.5 bg-[rgba(242,245,239,0.35)]"}`} />)}
+                </div>
+                <button type="button" aria-label={text(pageCopy.share.next, lang)} onClick={() => setFeaturedIndex((current) => (current + 1) % featuredSlides.length)} className="grid h-9 w-9 place-items-center border border-[rgba(242,245,239,0.2)] text-lg transition-colors hover:border-[var(--sc-sun)] hover:text-[var(--sc-sun)] focus-visible:outline-2 focus-visible:outline-[var(--sc-sun)]">›</button>
+              </div>
+            </div>
+          </article>
+        </Reveal>
 
-          <div className="mt-10 flex flex-wrap justify-center gap-2" role="tablist" aria-label={text(pageCopy.testimonials.eyebrow, lang)}>
-            {filterOrder.map((filter) => {
-              const selected = activeFilter === filter;
-              return (
-                <button
-                  key={filter}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setActiveFilter(filter)}
-                  className={`min-h-10 rounded-sm border px-4 py-2 text-[0.62rem] font-medium uppercase tracking-[0.16em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun-deep)] ${selected ? "border-[var(--sc-black)] bg-[var(--sc-black)] text-[var(--sc-white)]" : "border-[var(--sc-grey)] bg-transparent text-[var(--sc-text-mid)] hover:border-[var(--sc-black)] hover:text-[var(--sc-black)]"}`}
-                >
-                  {text(pageCopy.filters[filter], lang)}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-7 grid gap-4 md:grid-cols-2" aria-live="polite">
-            {visibleStories.map((story) => {
-              const item = caseImages[stories.indexOf(story)] ?? showcaseCases[0];
-              return (
-                <article key={story.name.en} className="group flex flex-col overflow-hidden border border-[var(--sc-grey)] bg-[var(--sc-white)] transition-colors hover:border-[var(--sc-sun-deep)]">
-                  <div className="relative aspect-[16/8] overflow-hidden border-b border-[var(--sc-grey)] bg-[var(--sc-grey)]">
-                    <Image src={item.after} alt={`${item.shortTitle[lang]} — ORALIGN`} fill quality={85} sizes="(min-width: 768px) 50vw, 100vw" className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]" />
-                    <span className="absolute left-4 top-4 bg-[var(--sc-white)]/90 px-2.5 py-1 text-[0.56rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)]">{item.shortTitle[lang]}</span>
-                  </div>
-                  <div className="flex flex-1 flex-col p-6 sm:p-7">
-                    <Stars />
-                    <p className="mt-4 flex-1 text-[0.94rem] italic leading-7 text-[var(--sc-black)]">“{text(story.quote, lang)}”</p>
-                    <div className="mt-6 flex flex-wrap gap-2">
-                      {story.tags.map((tag) => (
-                        <Tag key={tag} value={text(pageCopy.filters[tag], lang)} tone={tag === "done" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : tag === "ongoing" ? "border-[var(--sc-sun)]/25 bg-[var(--sc-sun-3)] text-[var(--sc-sun-deep)]" : "border-[var(--sc-grey)] bg-[rgba(25,25,25,0.035)] text-[var(--sc-text-mid)]"} />
-                      ))}
-                    </div>
-                    <div className="mt-6 flex items-center gap-3 border-t border-[var(--sc-grey)] pt-4">
-                      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold ${story.avatarClass}`}>{text(story.name, lang).slice(0, 2).toUpperCase()}</div>
-                      <div>
-                        <p className="text-sm font-medium">{text(story.name, lang)}</p>
-                        <p className="text-xs text-[var(--sc-text-mid)]">{text(story.meta, lang)}</p>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-            {visibleApprovedSubmissions.map((story) => {
-              const media = story.media[0];
-              const mediaUrl = media ? getAvatarUrl(media.relativePath) : null;
-              const statusLabel = story.treatmentStatus === CommunitySubmissionTreatmentStatus.COMPLETED
-                ? text(pageCopy.filters.done, lang)
-                : text(pageCopy.filters.ongoing, lang);
-              return (
-                <article key={story.id} className="group flex flex-col overflow-hidden border border-[var(--sc-grey)] bg-[var(--sc-white)] transition-colors hover:border-[var(--sc-sun-deep)]">
-                  {mediaUrl ? (
-                    <div className="relative aspect-[16/8] overflow-hidden border-b border-[var(--sc-grey)] bg-[var(--sc-grey)]">
-                      {media.mimeType.startsWith("video/") ? (
-                        <video src={mediaUrl} controls preload="metadata" className="h-full w-full object-cover" aria-label={`${story.firstName} — ORALIGN`} />
-                      ) : (
-                        <img src={mediaUrl} alt={`${story.firstName} — ORALIGN`} loading="lazy" className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]" />
-                      )}
-                      <span className="absolute left-4 top-4 bg-[var(--sc-white)]/90 px-2.5 py-1 text-[0.56rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)]">ORALIGN</span>
-                    </div>
-                  ) : null}
-                  <div className="flex flex-1 flex-col p-6 sm:p-7">
-                    <Stars />
-                    <p className="mt-4 flex-1 text-[0.94rem] italic leading-7 text-[var(--sc-black)]">“{story.message || story.journey}”</p>
-                    <div className="mt-6 flex flex-wrap gap-2">
-                      <Tag value={statusLabel} tone={story.treatmentStatus === CommunitySubmissionTreatmentStatus.COMPLETED ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-[var(--sc-sun)]/25 bg-[var(--sc-sun-3)] text-[var(--sc-sun-deep)]"} />
-                      {story.city ? <Tag value={story.city} /> : null}
-                    </div>
-                    <div className="mt-6 flex items-center gap-3 border-t border-[var(--sc-grey)] pt-4">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--sc-sun-3)] text-xs font-bold text-[var(--sc-sun-deep)]">{`${story.firstName}${story.lastNameInitial}`.slice(0, 2).toUpperCase()}</div>
-                      <div>
-                        <p className="text-sm font-medium">{story.firstName} {story.lastNameInitial}</p>
-                        <p className="text-xs text-[var(--sc-text-mid)]">{story.city || "ORALIGN"}</p>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+        <div className="mt-10 flex flex-wrap justify-center gap-2" role="tablist" aria-label={text(pageCopy.testimonials.eyebrow, lang)}>
+          {filterOrder.map((filter) => {
+            const selected = activeFilter === filter;
+            return (
+              <button
+                key={filter}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveFilter(filter)}
+                className={`min-h-10 rounded-sm border px-4 py-2 text-[0.62rem] font-medium uppercase tracking-[0.16em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun-deep)] ${selected ? "border-[var(--sc-black)] bg-[var(--sc-black)] text-[var(--sc-white)]" : "border-[var(--sc-grey)] bg-transparent text-[var(--sc-text-mid)] hover:border-[var(--sc-black)] hover:text-[var(--sc-black)]"}`}
+              >
+                {text(pageCopy.filters[filter], lang)}
+              </button>
+            );
+          })}
         </div>
-      </section>
-    </>
+
+        <div className="mt-7 grid gap-4 md:grid-cols-2" aria-live="polite">
+          {visibleStories.map((story) => {
+            const item = caseImages[stories.indexOf(story)] ?? showcaseCases[0];
+            return (
+              <article key={story.name.en} className="group flex flex-col overflow-hidden border border-[var(--sc-grey)] bg-[var(--sc-white)] transition-colors hover:border-[var(--sc-sun-deep)]">
+                <div className="relative aspect-[16/8] overflow-hidden border-b border-[var(--sc-grey)] bg-[var(--sc-grey)]">
+                  <Image src={item.after} alt={`${item.shortTitle[lang]} — ORALIGN`} fill quality={85} sizes="(min-width: 768px) 50vw, 100vw" className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]" />
+                  <span className="absolute left-4 top-4 bg-[var(--sc-white)]/90 px-2.5 py-1 text-[0.56rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)]">{item.shortTitle[lang]}</span>
+                </div>
+                <div className="flex flex-1 flex-col p-6 sm:p-7">
+                  <p className="flex-1 text-[0.94rem] italic leading-7 text-[var(--sc-black)]">“{text(story.quote, lang)}”</p>
+                  <div className="mt-6 flex flex-wrap gap-2">
+                    {story.tags.map((tag) => (
+                      <Tag key={tag} value={text(pageCopy.filters[tag], lang)} tone={tag === "done" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : tag === "ongoing" ? "border-[var(--sc-sun)]/25 bg-[var(--sc-sun-3)] text-[var(--sc-sun-deep)]" : "border-[var(--sc-grey)] bg-[rgba(25,25,25,0.035)] text-[var(--sc-text-mid)]"} />
+                    ))}
+                  </div>
+                  <div className="mt-6 flex items-center gap-3 border-t border-[var(--sc-grey)] pt-4">
+                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold ${story.avatarClass}`}>{text(story.name, lang).slice(0, 2).toUpperCase()}</div>
+                    <div>
+                      <p className="text-sm font-medium">{text(story.name, lang)}</p>
+                      <p className="text-xs text-[var(--sc-text-mid)]">{text(story.meta, lang)}</p>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+          {visibleApprovedSubmissions.map((story) => {
+            const media = story.media[0];
+            const mediaUrl = media ? getAvatarUrl(media.relativePath) : null;
+            const statusLabel = story.treatmentStatus === CommunitySubmissionTreatmentStatus.COMPLETED
+              ? text(pageCopy.filters.done, lang)
+              : text(pageCopy.filters.ongoing, lang);
+            return (
+              <article key={story.id} className="group flex flex-col overflow-hidden border border-[var(--sc-grey)] bg-[var(--sc-white)] transition-colors hover:border-[var(--sc-sun-deep)]">
+                {mediaUrl ? (
+                  <div className="relative aspect-[16/8] overflow-hidden border-b border-[var(--sc-grey)] bg-[var(--sc-grey)]">
+                    {media.mimeType.startsWith("video/") ? (
+                      <video src={mediaUrl} controls preload="metadata" className="h-full w-full object-cover" aria-label={`${story.firstName} — ORALIGN`} />
+                    ) : (
+                      <img src={mediaUrl} alt={`${story.firstName} — ORALIGN`} loading="lazy" className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]" />
+                    )}
+                    <span className="absolute left-4 top-4 bg-[var(--sc-white)]/90 px-2.5 py-1 text-[0.56rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)]">ORALIGN</span>
+                  </div>
+                ) : null}
+                <div className="flex flex-1 flex-col p-6 sm:p-7">
+                  <p className="flex-1 text-[0.94rem] italic leading-7 text-[var(--sc-black)]">“{story.message || story.journey}”</p>
+                  <div className="mt-6 flex flex-wrap gap-2">
+                    <Tag value={statusLabel} tone={story.treatmentStatus === CommunitySubmissionTreatmentStatus.COMPLETED ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-[var(--sc-sun)]/25 bg-[var(--sc-sun-3)] text-[var(--sc-sun-deep)]"} />
+                    {story.city ? <Tag value={story.city} /> : null}
+                  </div>
+                  <div className="mt-6 flex items-center gap-3 border-t border-[var(--sc-grey)] pt-4">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--sc-sun-3)] text-xs font-bold text-[var(--sc-sun-deep)]">{`${story.firstName}${story.lastNameInitial}`.slice(0, 2).toUpperCase()}</div>
+                    <div>
+                      <p className="text-sm font-medium">{story.firstName} {story.lastNameInitial}</p>
+                      <p className="text-xs text-[var(--sc-text-mid)]">{story.city || "ORALIGN"}</p>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -519,7 +460,7 @@ export function PartagerSection() {
     <section id="partager" data-section-tone="light" className="bg-[rgba(25,25,25,0.025)] px-5 py-20 text-[var(--sc-black)] sm:px-8 sm:py-28 lg:px-12">
       <div className="mx-auto max-w-[920px]">
         <Reveal>
-          <SectionHeading eyebrow={text(pageCopy.share.eyebrow, lang)} align="center" id="partager-title">
+          <SectionHeading eyebrow={text(pageCopy.share.eyebrow, lang)} align="center" id="partager-title" as="h1">
             {text(pageCopy.share.title, lang)} <em className="font-normal italic text-[var(--sc-sun-deep)]">{text(pageCopy.share.emphasis, lang)}</em>
           </SectionHeading>
           <p className="mx-auto mt-5 max-w-xl text-center text-sm leading-7 text-[var(--sc-text-mid)]">{text(pageCopy.share.subtitle, lang)}</p>
@@ -572,7 +513,7 @@ export function PartagerSection() {
             </div>
             <div className="mt-5 space-y-5">
               <Field label={text(pageCopy.share.message, lang)}>
-                <textarea name="message" className={`${inputClass} min-h-36 resize-y py-3`} placeholder={text(pageCopy.testimonials.featuredQuote, lang)} />
+                <textarea name="message" className={`${inputClass} min-h-36 resize-y py-3`} placeholder={text(pageCopy.share.message, lang)} />
               </Field>
               <Field label={`${text(pageCopy.share.status, lang)} *`}>
                 <div className="flex flex-wrap gap-5 pt-1">

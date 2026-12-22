@@ -7,7 +7,7 @@
 ## En bref
 
 - Le **site vitrine** (en anglais *showcase*) est la partie publique de `oralign-frontend`. Il présente les aligneurs transparents ORALIGN® aux patients et aux praticiens. Aucun prix n'y est publié.
-- Trois langues, chacune avec ses propres adresses : le français à la racine (`/`, `/cas`…), l'anglais sous `/en`, l'arabe sous `/ar` (écrit de droite à gauche, on dit **RTL**).
+- Trois langues, chacune avec ses propres adresses : le français à la racine (`/`, `/prix`…), l'anglais sous `/en`, l'arabe sous `/ar` (écrit de droite à gauche, on dit **RTL**).
 - Les visiteurs sont anonymes (rôle `PUBLIC` dans les captures). Les outils de contenu sont réservés aux rôles `admin` et `super_admin` (la constante `ADMIN_ROLES` du backend) : le blog, les balises marketing, les données légales de la société, les témoignages. Les rôles `dentist`, `designer` et `technician` n'y ont pas accès ; les dentistes approuvés apparaissent dans l'annuaire public.
 - Le **SEO** (référencement dans Google) est piloté par un **registre** écrit dans le code : un fichier qui donne, pour chaque page et chaque langue, l'adresse, le titre, la description et les mots-clés.
 - Objets principaux : le registre SEO (`routes.ts`), les articles `Blog` et leurs images `BlogImage`, la ligne unique `MarketingSettings` (balises), les données légales de `CompanyBillingSettings` (lues seulement), et `DentistProfile` pour l'annuaire (lu seulement).
@@ -17,13 +17,12 @@
 
 | Écran | URL | Rôle | Ce qu'on y fait |
 |---|---|---|---|
-| Accueil | `/`, `/en`, `/ar` | PUBLIC | Film plein écran, comparaison avec les bagues, étapes, prix, villes du réseau (chiffres lus dans l'annuaire), questions |
-| Cas cliniques | `/cas` (`/en/clinical-cases`, `/ar/clinical-cases`) | PUBLIC | Avant/après, « agir tôt » |
+| Accueil | `/`, `/en`, `/ar` | PUBLIC | Film plein écran, comparaison avec les bagues, avant/après (`#avant-apres`), étapes, prix, témoignages acceptés (`#temoignages`), villes du réseau (chiffres lus dans l'annuaire), questions. `/cas`, l'ancienne page avant/après, y renvoie en 308 |
 | Trouver un praticien | `/trouver-un-praticien` (`/en/find-a-practitioner`, `/ar/find-a-practitioner`) | PUBLIC | Liste ou carte des cabinets, fiche, demande de rendez-vous |
 | Fiche d'un cabinet | `/trouver-un-praticien/<cabinet>-<ville>-<uuid>` (+ `/en`, `/ar`) | PUBLIC | Adresse, horaires, rendez-vous |
 | Page d'une ville | `/trouver-un-praticien/ville/<ville>` (+ `/en`, `/ar`) | PUBLIC | Cabinets d'une ville |
 | Guide | `/guide` | PUBLIC | Port, entretien, FAQ |
-| Communauté | `/communaute` | PUBLIC | Témoignages, formulaire « partager mon expérience » |
+| Communauté | `/communaute` | PUBLIC | Formulaire « partager mon expérience » en premier, puis les témoignages. On y arrive par le bouton « Ajouter mon témoignage » de l'accueil |
 | Espace praticiens (B2B) | `/praticiens` (`/en/for-dentists`) | PUBLIC | Offre pour les dentistes : même film que l'accueil, carte, écrans de la plateforme, conditions, questions |
 | Prix, comparatif, ados | `/prix`, `/oralign-ou-invisalign`, `/aligneurs-adolescents` | PUBLIC | Pages d'intention de recherche (clés `pricing`, `comparison`, `teens`) |
 | Qui sommes-nous, contact | `/qui-sommes-nous`, `/contact` (+ `/en/about-us`, `/en/contact`, pas d'arabe) | PUBLIC | Texte légal + coordonnées |
@@ -169,7 +168,7 @@ Pas de ligne en base = rien de configuré, consentement demandé.
 ```mermaid
 flowchart TD
   A["URL demandée"] --> B{"Préfixe ?"}
-  B -- "aucun : /, /cas, /prix…" --> C["(showcase)/dossier/page.tsx, langue fr"]
+  B -- "aucun : /, /guide, /prix…" --> C["(showcase)/dossier/page.tsx, langue fr"]
   B -- "/en ou /ar" --> D["[lang]/page.tsx ou [lang]/[slug]/page.tsx, slug → clé"]
   C --> E["marketingMetadata(clé, langue) : titre, canonical, hreflang, OG"]
   D --> E
@@ -178,7 +177,7 @@ flowchart TD
   F --> G["Sections client : texte = xxxCopy[langue]"]
 ```
 
-1. Chaque page est identifiée par une **clé** (`home`, `cases`, `finder`, `guide`, `community`, `practitioners`, `pricing`, `comparison`, `teens`, `about`, `contact`) dans `routes.ts`.
+1. Chaque page est identifiée par une **clé** (`home`, `finder`, `guide`, `community`, `practitioners`, `pricing`, `comparison`, `teens`, `about`, `contact`) dans `routes.ts`.
 2. La version française vit dans un dossier de `(showcase)/` (le nom entre parenthèses est un « groupe de routes » de Next : il n'apparaît pas dans l'URL). Elle appelle `marketingMetadata(clé, "fr")` et `<MarketingPageBody page=clé lang="fr" />`.
 3. Les versions `/en/<slug>` et `/ar/<slug>` ne demandent **aucun fichier** : `[lang]/[slug]/page.tsx` retrouve la clé par `SLUG_TO_KEY` et monte le même corps. Elles sont fabriquées au build (`dynamicParams = false`) : un slug inconnu donne 404. L'accueil est servi à `/en` et `/ar` eux-mêmes.
 4. `PAGE_LANGS` dit dans quelles langues une page existe vraiment. `about` et `contact` n'ont pas d'arabe : leur texte vient de la prose légale, non traduite (l'arabe retomberait sur le français).
@@ -519,7 +518,7 @@ Plus de conseils : [Travailler avec une IA](../08-travailler-avec-une-ia.md).
 ## Pièges connus
 
 - **`<html lang="fr">` est figé** pour tout le site. Les arbres `/en` et `/ar` déclarent leur langue sur l'enveloppe `data-theme="showcase"`, et un effet client corrige `<html>` après chargement. La vraie correction (un layout racine par langue) n'est pas faite.
-- **Visiteur anglais sur une URL française** : si sa langue enregistrée est `en`, la page `/cas` passe en anglais sur place après chargement (le contenu saute). Pas corrigé.
+- **Visiteur anglais sur une URL française** : si sa langue enregistrée est `en`, la page `/prix` passe en anglais sur place après chargement (le contenu saute). Pas corrigé.
 - **Pages `/en` et `/ar` fabriquées au build** (`dynamicParams = false`) : une nouvelle page n'existe en anglais et en arabe qu'après un nouveau build.
 - **Titres** : un titre texte est affiché tel quel dans `(showcase)` et `[lang]` (le modèle `%s | ORALIGN®` de la racine ne s'y applique pas). Le commentaire de `marketingMetadata()` parle encore d'un modèle « %s · Oralign » : il est périmé.
 - **Build sans API** : le build sur le VPS n'atteint pas l'API. Les pages qui lisent l'API au build (annuaire, mentions légales…) partent avec des données vides ou « à compléter », puis se rafraîchissent (annuaire : jusqu'à 1 h). C'est pour cela que `/qr` est rendu à chaque visite.
@@ -537,7 +536,7 @@ Plus de conseils : [Travailler avec une IA](../08-travailler-avec-une-ia.md).
 - **Polices et carte OG sans arabe** : l'arabe s'affiche avec la police du système ; `/og.png` ne peut pas contenir d'arabe.
 - **Téléphone** : les champs de saisie de l'annuaire font 16 px (en dessous, iOS zoome) ; la carte Leaflet est dans un bloc `isolate` pour rester sous l'en-tête collant.
 - **nginx** : `nginx -t` ne vérifie pas que les pages de `error_page` existent ; déployer la configuration **et** les pages ensemble avec `scripts/apply-nginx.sh`. `proxy_intercept_errors` reste désactivé, sinon nginx remplace les pages 404/500 de Next.
-- **Témoignages en dur** : `communaute-sections.tsx` contient des témoignages nommés avec 5 étoiles écrits dans le code, en plus de ceux validés en base. Consentement des personnes : À vérifier avec le propriétaire.
+- **Témoignages en dur** : `communaute-sections.tsx` contient sept témoignages nommés écrits dans le code, en plus de ceux validés en base. Consentement des personnes : À vérifier avec le propriétaire. L'accueil ne les montre pas : il ne lit que les témoignages acceptés (`_lib/stories.ts`, trois au plus) et affiche une invitation quand il n'y en a aucun.
 - **`SOCIAL_PROFILES` est vide** (`meta.ts`) : y mettre les URLs des comptes officiels le jour où ils existent ; elles apparaîtront dans le JSON-LD (`sameAs`).
 - **Code mort** : `submitContact` dans `(showcase)/actions.ts` valide un formulaire puis ne fait rien, et rien ne l'appelle.
 - **Doc périmée** : `docs/seo-keyword-map.md` dit que `/qr` est bloqué dans `robots.txt` ; le code ne le bloque pas, exprès (le `noindex` doit être lu).
@@ -558,7 +557,7 @@ Il n'y a **pas** de test automatique pour le blog, le registre SEO, le sitemap n
 
 ```sh
 curl -s http://127.0.0.1:3001/ | grep -o '<title>[^<]*</title>'
-curl -s http://127.0.0.1:3001/en/clinical-cases | grep -o '<link rel="\(canonical\|alternate\)"[^>]*>'
+curl -s http://127.0.0.1:3001/en/aligner-cost | grep -o '<link rel="\(canonical\|alternate\)"[^>]*>'
 curl -s http://127.0.0.1:3001/ar | grep -o 'data-theme="showcase"[^>]*'
 curl -s http://127.0.0.1:3001/robots.txt
 curl -s http://127.0.0.1:3001/sitemap.xml | head -40

@@ -87,7 +87,6 @@ export function safeTags(tags: unknown): MarketingTags {
 export const SHOWCASE_SEGMENTS: readonly string[] = [
   'aligneurs-adolescents',
   'blog',
-  'cas',
   'communaute',
   'conditions-utilisation',
   'conditions-vente',

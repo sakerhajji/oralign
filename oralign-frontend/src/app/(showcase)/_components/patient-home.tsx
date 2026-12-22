@@ -4,7 +4,6 @@ import { ConfidenceSection } from "./confidence-section";
 import { SolutionSection } from "./solution-section";
 import { HowItWorks } from "./how-it-works";
 import { AdultBrochureSection, ParentBrochureSection } from "./brochure-sections";
-import { DashboardPreview } from "./dashboard-preview";
 import { Testimonials } from "./testimonials";
 import { FaqSection } from "./faq-section";
 import { FinalCta } from "./final-cta";

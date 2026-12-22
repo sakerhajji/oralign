@@ -61,6 +61,12 @@ export function Header() {
     // An in-page anchor (the practitioners nav) is active while its
     // section is on screen, not merely because the page is open.
     if (hash && !item.children?.length) return route === pathname && activeSection === hash;
+    // The page's own entry gives way to a section that has one in the bar.
+    const inOwnEntry = navItems.some((other) => {
+      const [r, h] = l(other.href).split("#");
+      return !other.children?.length && r === pathname && !!h && h === activeSection;
+    });
+    if (inOwnEntry) return false;
     return (
       pathname === route ||
       (item.children ?? []).some((c) => l(c.href).split("#")[0] === pathname)
@@ -81,12 +87,16 @@ export function Header() {
       .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => el !== null);
     if (els.length === 0) return;
+    const onScreen = new Set<string>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (visible) setActive(visible.target.id);
+        for (const e of entries) {
+          if (e.isIntersecting) onScreen.add(e.target.id);
+          else onScreen.delete(e.target.id);
+        }
+        // The band is 5 % of the screen high: at most the seam of two
+        // sections is in it, and the one coming in is the last added.
+        setActive([...onScreen].at(-1) ?? null);
       },
       { rootMargin: "-45% 0px -50% 0px", threshold: [0, 0.2, 0.5, 1] },
     );

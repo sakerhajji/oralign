@@ -30,41 +30,25 @@ export const PATIENT_NAV_ITEMS: readonly NavItem[] = [
     href: "/",
     children: [
       { id: "oralign", labelKey: "navOralign", href: "/#oralign" },
-      // The home has no Prime section: the only one rendered is the
-      // "ORALIGN PRIME" act-early block on the clinical cases page.
-      { id: "oralign-prime", labelKey: "oralignPrime", href: "/cas#agir-tot" },
+      { id: "aligners-or-braces", labelKey: "navBraces", href: "/#aligneurs-ou-bagues" },
       { id: "how-it-works", labelKey: "howItWorks", href: "/#how-it-works" },
-      // Points at the public practitioner finder, not an in-page anchor.
-      { id: "find-practitioner", labelKey: "findPractitioner", href: "/trouver-un-praticien" },
+      // The act-early block (ORALIGN PRIME) of the teenagers page.
+      { id: "oralign-prime", labelKey: "oralignPrime", href: "/aligneurs-adolescents#agir-tot" },
     ],
   },
-  {
-    id: "clinical-cases",
-    labelKey: "clinicalCases",
-    href: "/cas",
-    children: [
-      { id: "before-after", labelKey: "beforeAfter", href: "/cas#avant-apres" },
-      { id: "act-early", labelKey: "actEarly", href: "/cas#agir-tot" },
-    ],
-  },
-  {
-    id: "community",
-    labelKey: "community",
-    href: "/communaute",
-    children: [
-      { id: "testimonials", labelKey: "temoignages", href: "/communaute#temoignages" },
-      { id: "share-experience", labelKey: "shareExperience", href: "/communaute#partager" },
-    ],
-  },
+  // Sections of the home. The stories' section leads to the form (/communaute).
+  { id: "before-after", labelKey: "beforeAfter", href: "/#avant-apres" },
+  { id: "testimonials", labelKey: "temoignages", href: "/#temoignages" },
+  { id: "pricing", labelKey: "navPricing", href: "/prix" },
   {
     id: "guide",
     labelKey: "guide",
     href: "/guide",
     children: [
-      // High-intent patient questions. Linking them from the nav is what
-      // makes them discoverable — an orphan page is one Google has to be
-      // told about through the sitemap alone.
-      { id: "pricing", labelKey: "navPricing", href: "/prix" },
+      // The parent of a dropdown is not a link on phones (it unfolds), so
+      // its own page is listed too. High-intent questions follow: linking
+      // them from the nav is what makes them discoverable.
+      { id: "wear-guide", labelKey: "navWear", href: "/guide" },
       { id: "comparison", labelKey: "navComparison", href: "/oralign-ou-invisalign" },
       { id: "teens", labelKey: "navTeens", href: "/aligneurs-adolescents" },
     ],

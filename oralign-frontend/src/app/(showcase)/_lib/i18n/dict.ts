@@ -76,8 +76,6 @@ export const dict = {
 
     // ── Patient mega-menu (grouped nav) — short menu labels ──
     whyOralign: { fr: "Découvrir", en: "Discover", ar: "اكتشف" } as T,
-    clinicalCases: { fr: "Cas", en: "Cases", ar: "حالات" } as T,
-    community: { fr: "Communauté", en: "Community", ar: "المجتمع" } as T,
     guide: { fr: "Guide", en: "Guide", ar: "دليل" } as T,
     navPricing: { fr: "Prix", en: "Pricing", ar: "الأسعار" } as T,
     navComparison: {
@@ -85,6 +83,8 @@ export const dict = {
       en: "Oralign vs Invisalign",
       ar: "ORALIGN أم Invisalign",
     } as T,
+    navBraces: { fr: "Aligneurs ou bagues", en: "Aligners or braces", ar: "التقويم الشفاف أم المعدني" } as T,
+    navWear: { fr: "Porter ses aligneurs", en: "Wearing your aligners", ar: "ارتداء التقويم الشفاف" } as T,
     navTeens: { fr: "Adolescents", en: "Teenagers", ar: "المراهقون" } as T,
     shop: { fr: "Shop", en: "Shop", ar: "المتجر" } as T,
     blogs: { fr: "Blog", en: "Blog", ar: "مدوّنة" } as T,
@@ -92,9 +92,7 @@ export const dict = {
     oralignPrime: { fr: "Oralign Prime", en: "Oralign Prime", ar: "أورالاين برايم" } as T,
     findPractitioner: { fr: "Praticiens", en: "Practitioners", ar: "الأطباء" } as T,
     beforeAfter: { fr: "Avant / Après", en: "Before / After", ar: "قبل / بعد" } as T,
-    actEarly: { fr: "Agir tôt", en: "Act early", ar: "التدخّل مبكرًا" } as T,
     temoignages: { fr: "Témoignages", en: "Testimonials", ar: "شهادات" } as T,
-    shareExperience: { fr: "Partager", en: "Share", ar: "شارك" } as T,
   },
 
   // ── Public practitioner finder ("Trouver un praticien") ──

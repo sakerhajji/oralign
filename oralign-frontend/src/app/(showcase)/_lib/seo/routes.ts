@@ -4,7 +4,7 @@ import type { Lang } from "../i18n/dict";
  * SEO route registry for the public marketing site.
  *
  * One entry per marketing page, in three languages. French pages live at
- * the historical root paths (/decouvrir, /cas, …); English and Arabic
+ * the root paths (/, /prix, …); English and Arabic
  * live under /en/<slug> and /ar/<slug> so every language has a real,
  * crawlable URL — hreflang only means something when each language IS a
  * distinct URL. Legal pages and the blog are intentionally absent: legal
@@ -19,7 +19,6 @@ import type { Lang } from "../i18n/dict";
 
 export type MarketingPageKey =
   | "home"
-  | "cases"
   | "finder"
   | "guide"
   | "community"
@@ -31,7 +30,7 @@ export type MarketingPageKey =
   | "contact";
 
 export type PageSeo = {
-  /** Absolute path on the site, e.g. "/" or "/en/clinical-cases". */
+  /** Absolute path on the site, e.g. "/" or "/en/aligner-cost". */
   path: string;
   /** Full <title>, brand included. */
   title: string;
@@ -52,7 +51,6 @@ export function isLocalizedLang(v: string): v is LocalizedLang {
 /** Shared EN/AR slug per page (Arabic uses Latin slugs; content is Arabic). */
 export const PAGE_SLUGS: Record<MarketingPageKey, string> = {
   home: "discover",
-  cases: "clinical-cases",
   finder: "find-a-practitioner",
   guide: "guide",
   community: "community",
@@ -78,7 +76,6 @@ export const SLUG_TO_KEY: Record<string, MarketingPageKey> = Object.fromEntries(
  */
 export const PAGE_LANGS: Record<MarketingPageKey, readonly Lang[]> = {
   home: ["fr", "en", "ar"],
-  cases: ["fr", "en", "ar"],
   finder: ["fr", "en", "ar"],
   guide: ["fr", "en", "ar"],
   community: ["fr", "en", "ar"],
@@ -112,6 +109,7 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
         "appareil dentaire invisible",
         "aligneur dentaire Tunisie",
         "prix aligneurs Tunisie",
+        "avant après aligneurs",
         "alternative Invisalign Tunisie",
         "ORALIGN",
       ],
@@ -132,6 +130,7 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
         "teeth aligners",
         "clear aligner treatment",
         "clear aligners Tunisia",
+        "clear aligner before and after",
       ],
       breadcrumb: "Discover",
     },
@@ -151,55 +150,9 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
         "تقويم الأسنان بدون أسلاك",
         "تقويم الأسنان في تونس",
         "سعر تقويم الأسنان الشفاف",
+        "قبل وبعد التقويم الشفاف",
       ],
       breadcrumb: "اكتشف",
-    },
-  },
-  cases: {
-    fr: {
-      path: "/cas",
-      title: "Cas cliniques : avant / après aligneurs dentaires | ORALIGN®",
-      description:
-        "Résultats avant / après de traitements par aligneurs transparents ORALIGN : encombrement, supraclusion, béance. Pourquoi agir tôt simplifie le traitement orthodontique.",
-      keywords: [
-        "traitement par aligneurs",
-        "avant après aligneurs",
-        "cas cliniques orthodontie",
-        "encombrement dentaire",
-        "supraclusion",
-        "béance dentaire",
-        "traitement orthodontique",
-      ],
-      breadcrumb: "Cas cliniques",
-    },
-    en: {
-      path: "/en/clinical-cases",
-      title: "Clinical Cases: Clear Aligner Before & After | ORALIGN®",
-      description:
-        "Before and after results of ORALIGN clear aligner treatment: crowding, overbite, open bite. Why early orthodontic care makes treatment simpler.",
-      keywords: [
-        "clear aligner before and after",
-        "clear aligner treatment",
-        "orthodontic clinical cases",
-        "teeth crowding treatment",
-        "overbite aligners",
-        "invisible orthodontics results",
-      ],
-      breadcrumb: "Clinical cases",
-    },
-    ar: {
-      path: "/ar/clinical-cases",
-      title: "حالات سريرية: قبل وبعد التقويم الشفاف | ORALIGN®",
-      description:
-        "نتائج قبل وبعد علاج تقويم الأسنان بمصففات ORALIGN الشفافة: تزاحم الأسنان، العضة العميقة، العضة المفتوحة. لماذا يجعل العلاج المبكر تقويم الأسنان أبسط.",
-      keywords: [
-        "علاج تقويم الأسنان",
-        "قبل وبعد التقويم الشفاف",
-        "حالات تقويم الأسنان",
-        "تزاحم الأسنان",
-        "أفضل تقويم أسنان شفاف",
-      ],
-      breadcrumb: "حالات سريرية",
     },
   },
   finder: {

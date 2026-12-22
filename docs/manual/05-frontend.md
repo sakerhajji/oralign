@@ -22,7 +22,7 @@ Dans l'App Router, **un dossier = un morceau d'URL** et le fichier `page.tsx` de
 
 | URL | Dossier | Qui la voit |
 |---|---|---|
-| `/`, `/cas`, `/prix`, `/guide`, `/praticiens`, `/communaute`, `/aligneurs-adolescents`, `/qui-sommes-nous`, `/contact`, `/shop`, la page de comparaison, les pages légales (`/mentions-legales`, `/conditions-vente`, …) | `src/app/(showcase)/<dossier>/page.tsx` | Public (français) |
+| `/`, `/prix`, `/guide`, `/praticiens`, `/communaute`, `/aligneurs-adolescents`, `/qui-sommes-nous`, `/contact`, `/shop`, la page de comparaison, les pages légales (`/mentions-legales`, `/conditions-vente`, …) | `src/app/(showcase)/<dossier>/page.tsx` | Public (français) |
 | `/blog`, `/blog/<slug>` | `src/app/(showcase)/blog/` | Public |
 | `/trouver-un-praticien`, `/trouver-un-praticien/<praticien>`, `/trouver-un-praticien/ville/<ville>` | `src/app/(showcase)/trouver-un-praticien/` | Public |
 | `/en`, `/ar`, `/en/<slug>`, `/ar/<slug>`, `/<lang>/<slug>/<praticien>`, `/<lang>/<slug>/ville/<ville>` | `src/app/[lang]/` (seuls `en` et `ar` sont acceptés, le reste donne 404) | Public (anglais, arabe) |

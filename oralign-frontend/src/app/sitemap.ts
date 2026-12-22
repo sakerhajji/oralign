@@ -51,7 +51,6 @@ const PAGE_RANK: Record<
 > = {
   home: { priority: 1.0, changeFrequency: 'weekly' },
   practitioners: { priority: 0.9, changeFrequency: 'monthly' },
-  cases: { priority: 0.8, changeFrequency: 'monthly' },
   // High-intent patient queries — the pages we actively want ranked.
   pricing: { priority: 0.9, changeFrequency: 'monthly' },
   comparison: { priority: 0.8, changeFrequency: 'monthly' },

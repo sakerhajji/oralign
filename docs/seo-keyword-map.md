@@ -96,7 +96,9 @@ Exception : `/qui-sommes-nous` et `/contact` n'existent qu'en **fr + en**
 
 ### 4. Preuve clinique (considération)
 
-**Page : `/cas` · `/en/clinical-cases` · `/ar/clinical-cases`** — priorité 0.8
+**Section de l'accueil : `/#avant-apres` · `/en#avant-apres` · `/ar#avant-apres`**
+(depuis décembre 2026 ; l'ancienne page `/cas` · `/en/clinical-cases` ·
+`/ar/clinical-cases` y renvoie en 308)
 
 - FR : traitement par aligneurs, avant après aligneurs, encombrement dentaire,
   supraclusion, béance dentaire

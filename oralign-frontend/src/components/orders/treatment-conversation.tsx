@@ -26,10 +26,12 @@ import {
 } from '@/components/ui/select';
 import { cn, getAvatarUrl } from '@/lib/utils';
 import { useT } from '@/lib/i18n/lang-context';
+import { readPlanSystemMessage } from '@/lib/orders/plan-system-message';
 import { treatmentPlansService } from '@/lib/api/treatment-plans.service';
 import { useSendTreatmentMessage } from '@/lib/hooks/use-treatment-plans';
 import { useAuthedImage } from '@/lib/hooks';
 import { ImageLightbox } from '@/components/ui/image-lightbox';
+import { dateLocaleOf } from './treatment-plan-patient-link';
 import {
   TreatmentAttachmentCategory,
   TreatmentMessageType,
@@ -203,7 +205,9 @@ export function TreatmentConversation({
   };
 
   return (
-    <div className="flex h-[640px] flex-col overflow-hidden rounded-xl border bg-card">
+    // A phone takes the height of the messages (up to the desktop box less a
+    // third), edge to edge: an empty box there was half the page.
+    <div className="flex flex-col overflow-hidden border bg-card max-sm:-mx-4 max-sm:-mb-4 max-sm:max-h-[30rem] max-sm:border-x-0 max-sm:border-b-0 sm:h-[640px] sm:rounded-xl">
       {/* Connection chip */}
       <div className="flex items-center justify-between border-b bg-muted/30 px-3 py-2 text-xs">
         <span className="font-medium uppercase tracking-wide text-muted-foreground">
@@ -234,7 +238,7 @@ export function TreatmentConversation({
       {/* Timeline */}
       <div
         ref={scrollerRef}
-        className="flex-1 overflow-y-auto bg-gradient-to-b from-muted/10 to-background px-3 py-4 sm:px-5"
+        className="flex-1 overflow-y-auto bg-gradient-to-b from-muted/10 to-background px-4 py-4 max-sm:min-h-32 sm:px-5"
       >
         {items.length === 0 ? (
           <p className="grid h-full place-items-center text-sm text-muted-foreground">
@@ -388,11 +392,14 @@ export function TreatmentConversation({
 // ─── Render helpers ────────────────────────────────────────────────────────
 
 function DateSeparator({ date }: { date: string }) {
+  const { lang } = useT();
   return (
     <div className="my-3 flex items-center gap-3">
       <span className="h-px flex-1 bg-border" />
       <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-        {format(new Date(date), 'EEE, MMM d')}
+        {format(new Date(date), lang === 'fr' ? 'EEE d MMM' : 'EEE, MMM d', {
+          locale: dateLocaleOf(lang),
+        })}
       </span>
       <span className="h-px flex-1 bg-border" />
     </div>
@@ -403,6 +410,22 @@ function SystemRow({ message }: { message: TreatmentMessage }) {
   const isRejection = message.type === TreatmentMessageType.REJECTION;
   const isApproval = message.type === TreatmentMessageType.APPROVAL;
   const Icon = isRejection ? X : isApproval ? CheckCheck : null;
+  const { t } = useT();
+  const known = readPlanSystemMessage(message.message);
+  let text = message.message;
+  if (known?.kind === 'planRejected') {
+    text = [
+      t('treatmentChat.system.planRejected'),
+      known.reason && t('treatmentChat.system.reason', { reason: known.reason }),
+    ]
+      .filter(Boolean)
+      .join('\n');
+  } else if (known) {
+    text = t(
+      `treatmentChat.system.${known.kind}`,
+      'name' in known ? { name: known.name } : undefined,
+    );
+  }
 
   return (
     <div className="my-2 flex justify-center">
@@ -417,9 +440,7 @@ function SystemRow({ message }: { message: TreatmentMessage }) {
         )}
       >
         {Icon && <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
-        <span className="whitespace-pre-wrap break-words">
-          {message.message}
-        </span>
+        <span className="whitespace-pre-wrap break-words">{text}</span>
       </div>
     </div>
   );

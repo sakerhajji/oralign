@@ -42,6 +42,13 @@ export const IPR_CHART_WIDE_MIN_PX = 800;
 export const IPR_CHART_COMPACT_MAX_PX = 420;
 
 /**
+ * From this container width (px) the tickets are drawn a size larger: a
+ * phone 360 px wide gives the chart 320 px, about 34 px per contact, and a
+ * 12 px « 0,25 » takes 28.
+ */
+export const IPR_CHART_ROOMY_MIN_PX = 316;
+
+/**
  * Steps a contact's stack shows on the split chart; the others are counted
  * in a « +n » chip there. The wide chart has the room for every entry.
  */

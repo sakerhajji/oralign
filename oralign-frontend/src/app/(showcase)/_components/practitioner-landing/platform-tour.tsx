@@ -12,14 +12,14 @@ import { platform } from "./copy";
     patients (captured at 375 px; the app speaks French and English). */
 const SCREENS = {
   fr: [
-    "/showcase/pro/plateforme-dossier-fr.dabce7b4.webp",
-    "/showcase/pro/plateforme-plan-fr.bdb58510.webp",
-    "/showcase/pro/plateforme-suivi-fr.47b06cc7.webp",
+    "/showcase/pro/plateforme-dossier-fr.89fe9c14.webp",
+    "/showcase/pro/plateforme-plan-fr.b0aa4567.webp",
+    "/showcase/pro/plateforme-suivi-fr.b0b1a10e.webp",
   ],
   en: [
-    "/showcase/pro/plateforme-dossier-en.02364e26.webp",
-    "/showcase/pro/plateforme-plan-en.c9dbb4e0.webp",
-    "/showcase/pro/plateforme-suivi-en.7dcce0ab.webp",
+    "/showcase/pro/plateforme-dossier-en.f38f7c3b.webp",
+    "/showcase/pro/plateforme-plan-en.83387b88.webp",
+    "/showcase/pro/plateforme-suivi-en.941f2a24.webp",
   ],
 } as const;
 
@@ -90,7 +90,7 @@ export function PlatformTour() {
         <Reveal variant="group" className="mt-9 md:col-start-2 md:row-span-2 md:row-start-1 md:mt-0">
           <div
             ref={boxRef}
-            className="sc-fade relative mx-auto aspect-[6/7] w-[min(74vw,19rem)] overflow-hidden rounded-[1.4rem] bg-white md:aspect-[600/1299] md:w-full md:rounded-[2.2rem] md:border-[5px] md:border-[#343434]"
+            className="sc-fade relative mx-auto aspect-[25/31] w-[min(74vw,19rem)] overflow-hidden rounded-[1.4rem] bg-white md:aspect-[600/1299] md:w-full md:rounded-[2.2rem] md:border-[5px] md:border-[#343434]"
           >
             {screens.map((src, index) => (
               <Image
@@ -102,8 +102,9 @@ export function PlatformTour() {
                 sizes="(min-width: 768px) 21rem, 74vw"
                 quality={85}
                 className={[
-                  /* The plan's « Approuver » button is at its foot. */
-                  index === 1 ? "object-bottom" : "object-top",
+                  /* Phones: the radiograph of the first screen, then the plan
+                     from its first row of teeth down to « Approuver ». */
+                  index < 2 ? "object-bottom" : "object-top",
                   "object-cover transition-opacity duration-1000 ease-[var(--sc-ease)] motion-reduce:transition-none",
                   index === step ? "opacity-100" : "opacity-0",
                 ].join(" ")}

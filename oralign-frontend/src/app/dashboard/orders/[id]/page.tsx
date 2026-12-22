@@ -554,12 +554,14 @@ export default function OrderDetailPage() {
   };
   const visibleTabCount =
     2 + Number(showsTreatmentPlans) + Number(showsQuote);
+  // Three tabs share one line on a phone too: a lone tab on a second line
+  // read as something else, and pushed the plan down.
   const tabListColumns =
     visibleTabCount === 4
-      ? 'sm:grid-cols-2 lg:grid-cols-4'
+      ? 'grid-cols-2 lg:grid-cols-4'
       : visibleTabCount === 3
-        ? 'sm:grid-cols-3'
-        : 'sm:grid-cols-2';
+        ? 'grid-cols-[minmax(0,5fr)_minmax(0,7fr)_minmax(0,6fr)] sm:grid-cols-3'
+        : 'grid-cols-2';
 
   // Extractions summary — the doctor marks teeth for extraction on the
   // odontogram (tooth instructions of type 'extract'); `order.extractions`
@@ -771,7 +773,7 @@ export default function OrderDetailPage() {
       >
         <div className="w-full rounded-xl border bg-muted/50 p-1.5 shadow-sm">
           <TabsList
-            className={`grid !h-auto w-full grid-cols-2 items-stretch gap-1 bg-transparent p-0 ${tabListColumns}`}
+            className={`grid !h-auto w-full items-stretch gap-1 bg-transparent p-0 ${tabListColumns}`}
           >
             <TabsTrigger value="order" className={ORDER_DETAIL_TAB_TRIGGER_CLASS}>
               <span className={ORDER_DETAIL_TAB_ICON_CLASS}>
@@ -793,7 +795,12 @@ export default function OrderDetailPage() {
                   {t('orderDetail.tabs.treatmentPlan')}
                 </span>
                 {hasTreatmentPlans && (
-                  <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary tabular-nums">
+                  // « 1 » says nothing on a phone, where the room is short.
+                  <span
+                    className={`shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary tabular-nums ${
+                      (order.treatmentPlansCount ?? 0) > 1 ? '' : 'max-sm:hidden'
+                    }`}
+                  >
                     {order.treatmentPlansCount}
                   </span>
                 )}
@@ -1521,7 +1528,9 @@ function TreatmentPlansSection({
 
   return (
     <div className="space-y-4">
-      {plans.length > 0 && (
+      {/* One plan and nothing to create: its card right below already gives
+          its name and status, a single button would only repeat them. */}
+      {(plans.length > 1 || (plans.length === 1 && canCreate)) && (
         <div className="flex flex-wrap items-center gap-2">
           {plans.map((p) => (
             <Button
@@ -1864,7 +1873,7 @@ function TreatmentFeeGateBanner({
 
   if (isPaid) {
     return (
-      <Card className="border-emerald-200 bg-emerald-50">
+      <Card className="border-emerald-200 bg-emerald-50 max-sm:py-0">
         <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold text-emerald-900">

@@ -339,6 +339,7 @@ export const treatmentDomainDict = {
         fr: 'Saisies avant l’ajout des étapes ; la note est affichée telle quelle.',
       } as T,
       stepTotal: { en: '{mm} mm in total', fr: '{mm} mm au total' } as T,
+      stepTotalShort: { en: 'Total {mm} mm', fr: 'Total {mm} mm' } as T,
       archTotals: { en: 'Total per arch', fr: 'Total par arcade' } as T,
       emptyPlanner: {
         en: 'No IPR yet. Tap a contact on the chart, or add one here.',
@@ -381,6 +382,37 @@ export const treatmentDomainDict = {
       stripQ2: { en: 'Q2 · upper left', fr: 'Q2 · haut gauche' } as T,
       stripQ3: { en: 'Q3 · lower left', fr: 'Q3 · bas gauche' } as T,
       stripQ4: { en: 'Q4 · lower right', fr: 'Q4 · bas droit' } as T,
+    },
+
+    // ─── The doctor's reading of the plan ────────────────────────────
+    // The planner's page explains how to fill the plan; the doctor only
+    // reads it: short words, and nothing that asks for an upload.
+    reader: {
+      chartTitle: { en: 'IPR and attachments', fr: 'IPR et taquets' } as T,
+      keyBar: { en: 'Contact to reduce', fr: 'Contact à réduire' } as T,
+      keyStep: { en: 'Step and mm', fr: 'Étape et mm' } as T,
+      keyTotal: { en: 'Contact total', fr: 'Total du contact' } as T,
+      mark: {
+        attachment: { en: 'Attachment', fr: 'Taquet' } as T,
+        no_attachments: { en: 'No attachment', fr: 'Pas de taquet' } as T,
+        do_not_move: { en: 'Do not move', fr: 'Ne pas bouger' } as T,
+        no_ipr: { en: 'No IPR', fr: 'Pas d’IPR' } as T,
+        extract: { en: 'Extraction', fr: 'Extraction' } as T,
+        precision_cut: { en: 'Cutout', fr: 'Découpe' } as T,
+      },
+      tableDesc: {
+        en: 'Restorations, root canals and extractions, tooth by tooth.',
+        fr: 'Soins, traitements de canal et extractions, dent par dent.',
+      } as T,
+      notAddedYet: {
+        en: 'Not added by the lab yet.',
+        fr: 'Pas encore ajouté par le laboratoire.',
+      } as T,
+      noPhotos: {
+        en: 'No photo was sent with this case.',
+        fr: 'Aucune photo envoyée avec ce dossier.',
+      } as T,
+      missingPhotos: { en: 'Not sent: {list}', fr: 'Non envoyées : {list}' } as T,
     },
 
     // ─── IPR mode toggle (segmented control) ─────────────────────────
@@ -518,10 +550,6 @@ export const treatmentDomainDict = {
         en: 'Paste from clipboard',
         fr: 'Coller depuis le presse-papiers',
       } as T,
-      readonlyEmpty: {
-        en: 'The dental treatment table will appear here once the planner uploads it.',
-        fr: 'Le tableau de traitement dentaire apparaîtra ici une fois que le planificateur l’aura téléversé.',
-      } as T,
       lightboxAlt: {
         en: 'Dental treatment table — full view',
         fr: 'Tableau de traitement dentaire — plein écran',
@@ -613,10 +641,6 @@ export const treatmentDomainDict = {
       } as T,
       checking: { en: 'Checking the file…', fr: 'Vérification du fichier…' } as T,
       progressAria: { en: 'Upload progress', fr: 'Progression de l’envoi' } as T,
-      readonlyEmpty: {
-        en: 'Not available yet. It will appear here once the lab adds it.',
-        fr: 'Pas encore disponible. Elle apparaîtra ici dès que le laboratoire l’aura ajoutée.',
-      } as T,
       loadingPreview: { en: 'Loading the PDF…', fr: 'Chargement du PDF…' } as T,
       loadFailed: {
         en: 'The PDF could not be loaded.',
@@ -823,6 +847,23 @@ export const treatmentDomainDict = {
       en: 'No messages yet. Start the conversation below.',
       fr: 'Aucun message pour le moment. Démarrez la conversation ci-dessous.',
     } as T,
+
+    // The server writes these lines in English; the page says them in the
+    // reader's language (treatment-conversation.tsx).
+    system: {
+      planReady: { en: 'Plan ready for review', fr: 'Plan prêt pour examen' } as T,
+      planApproved: { en: 'Plan approved', fr: 'Plan approuvé' } as T,
+      planRejected: { en: 'Plan rejected', fr: 'Plan rejeté' } as T,
+      reason: { en: 'Reason: {reason}', fr: 'Motif : {reason}' } as T,
+      replacement: {
+        en: 'Replacement plan created: {name}',
+        fr: 'Plan de remplacement créé : {name}',
+      } as T,
+      draftFromRejected: {
+        en: '{name}: draft created from the rejected plan.',
+        fr: '{name} : brouillon créé à partir du plan rejeté.',
+      } as T,
+    },
 
     // ─── Composer ────────────────────────────────────────────────────
     messagePlaceholder: {

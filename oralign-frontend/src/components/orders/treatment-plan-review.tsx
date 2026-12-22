@@ -198,7 +198,7 @@ export function TreatmentPlanReview({
   const showApproval = isDoctor && !requestClosed;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PlanHeader review={review} role={role} isDoctor={isDoctor} />
 
       {/* A closed request is read first, right under the plan header: it
@@ -854,6 +854,8 @@ function TreatmentViewerCard({
                 already big enough and the extra button just made the
                 card noisy. */}
           </>
+        ) : isDoctor ? (
+          <NotAddedYet />
         ) : (
           <div className="rounded-md border border-dashed bg-muted/30 p-6 text-center text-sm text-muted-foreground">
             {t('treatmentReview.viewer.notAvailable')}
@@ -922,6 +924,19 @@ function TreatmentViewerCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * A part of the plan the lab has not added: one line for the doctor. The
+ * empty frames of the planner's page pushed the plan itself off a phone.
+ */
+function NotAddedYet() {
+  const { t } = useT();
+  return (
+    <p className="text-sm text-muted-foreground">
+      {t('treatmentReview.reader.notAddedYet')}
+    </p>
   );
 }
 
@@ -1313,7 +1328,9 @@ function MovementTableSection({
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <CardTitle className="flex items-center gap-2">
           <Stethoscope className="h-4 w-4 text-primary" />
-          {t('treatmentReview.odontogram.cardTitle')}
+          {canEdit
+            ? t('treatmentReview.odontogram.cardTitle')
+            : t('treatmentReview.reader.chartTitle')}
         </CardTitle>
         {canEdit && (
           <IprModeToggle value={iprMode} onChange={setIprMode} />
@@ -1321,6 +1338,9 @@ function MovementTableSection({
       </CardHeader>
       <CardContent className="space-y-6">
         <OdontogramSelector
+          // The doctor reads the plan: a short key instead of the planner's
+          // instructions and colour guide.
+          reader={!canEdit}
           // mode="attachments" → the picker shows ONLY the pink
           // ATTACHMENT swatch. The planner can click teeth to add /
           // remove attachments and can click between-tooth contacts
@@ -1648,20 +1668,21 @@ function ClinicalImageGallery({
   onPreview: (preview: { src: string; label: string; name?: string }) => void;
 }) {
   const { t } = useT();
-  const uploadedCount = slots.filter((slot) => slot.file).length;
+  const missing = slots.filter((slot) => !slot.file);
+  const uploadedCount = slots.length - missing.length;
 
   return (
     <div className="rounded-2xl border bg-card p-4 shadow-sm">
-      <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+      <div className="mb-4 flex justify-between gap-3 max-sm:items-start sm:items-end">
+        <div className="min-w-0">
           <h3 className="text-base font-semibold">
             {t('treatmentReview.clinical.galleryTitle')}
           </h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground max-sm:hidden">
             {t('treatmentReview.clinical.galleryDesc')}
           </p>
         </div>
-        <Badge variant="secondary" className="w-fit rounded-full">
+        <Badge variant="secondary" className="w-fit shrink-0 rounded-full">
           {t('treatmentReview.clinical.uploadedBadge', {
             n: uploadedCount,
             total: slots.length,
@@ -1669,7 +1690,9 @@ function ClinicalImageGallery({
         </Badge>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      {/* Phones and tablets show the photos that exist, two by two, and name
+          the others in one line instead of an empty frame for each. */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         {slots.map((slot) => (
           <ClinicalImageCard
             key={slot.category}
@@ -1679,6 +1702,20 @@ function ClinicalImageGallery({
           />
         ))}
       </div>
+      {missing.length > 0 ? (
+        <p
+          className={cn(
+            'text-sm text-muted-foreground lg:hidden',
+            uploadedCount > 0 && 'mt-3',
+          )}
+        >
+          {uploadedCount === 0
+            ? t('treatmentReview.reader.noPhotos')
+            : t('treatmentReview.reader.missingPhotos', {
+                list: missing.map((slot) => slot.label).join(', '),
+              })}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -1697,10 +1734,17 @@ function ClinicalImageCard({
   const file = slot.file;
 
   return (
-    <div className="rounded-xl border bg-background p-3">
+    <div
+      className={cn(
+        'min-w-0 sm:rounded-xl sm:border sm:bg-background sm:p-3',
+        !file && 'max-lg:hidden',
+      )}
+    >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-sm font-medium leading-tight">{slot.label}</p>
-        {file && <ImageIcon className="h-4 w-4 text-primary" />}
+        <p className="text-sm leading-tight max-sm:truncate max-sm:text-xs max-sm:text-muted-foreground sm:font-medium">
+          {slot.label}
+        </p>
+        {file && <ImageIcon className="h-4 w-4 text-primary max-sm:hidden" />}
       </div>
 
       {file ? (
@@ -1716,7 +1760,7 @@ function ClinicalImageCard({
               })
             }
             disabled={!preview.objectUrl}
-            className="group relative flex h-40 w-full items-center justify-center overflow-hidden rounded-lg border bg-muted/20 disabled:cursor-not-allowed sm:h-44"
+            className="group relative flex h-32 w-full items-center justify-center overflow-hidden rounded-lg border bg-muted/20 disabled:cursor-not-allowed sm:h-44"
           >
             {preview.loading ? (
               <span className="flex items-center text-xs text-muted-foreground">
@@ -1729,7 +1773,7 @@ function ClinicalImageCard({
                 <img
                   src={preview.objectUrl}
                   alt={slot.label}
-                  className="h-full w-full object-contain p-2"
+                  className="h-full w-full object-contain sm:p-2"
                 />
                 <span className="absolute inset-x-3 bottom-3 flex items-center justify-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
                   <Maximize2 className="h-3.5 w-3.5" />
@@ -1743,7 +1787,7 @@ function ClinicalImageCard({
             )}
           </button>
           <p
-            className="mt-2 truncate text-[11px] text-muted-foreground"
+            className="mt-2 truncate text-[11px] text-muted-foreground max-sm:hidden"
             title={file.originalName}
           >
             {file.originalName}
@@ -1958,9 +2002,11 @@ function DentalTreatmentTableSection({
         <CardTitle className="flex items-center gap-2">
           <ImageIcon className="h-4 w-4 text-primary" />
           {t('treatmentReview.dentalTable.cardTitle')}
-          <span className="text-xs font-normal text-muted-foreground">
-            {t('treatmentReview.dentalTable.cardSubtitle')}
-          </span>
+          {canEdit ? (
+            <span className="text-xs font-normal text-muted-foreground">
+              {t('treatmentReview.dentalTable.cardSubtitle')}
+            </span>
+          ) : null}
         </CardTitle>
         {canEdit && imageUrl && (
           <div className="flex flex-wrap gap-2">
@@ -2009,9 +2055,13 @@ function DentalTreatmentTableSection({
         )}
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm text-muted-foreground">
-          {t('treatmentReview.dentalTable.desc')}
-        </p>
+        {canEdit || imageUrl ? (
+          <p className="text-sm text-muted-foreground">
+            {canEdit
+              ? t('treatmentReview.dentalTable.desc')
+              : t('treatmentReview.reader.tableDesc')}
+          </p>
+        ) : null}
 
         {imageUrl ? (
           // tabIndex + onPaste mirror the empty-state dropzone so the
@@ -2128,9 +2178,7 @@ function DentalTreatmentTableSection({
             </div>
           </div>
         ) : (
-          <div className="rounded-2xl border bg-muted/10 p-6 text-center text-sm text-muted-foreground">
-            {t('treatmentReview.dentalTable.readonlyEmpty')}
-          </div>
+          <NotAddedYet />
         )}
 
         <input
@@ -2303,16 +2351,20 @@ function ApprovalActions({
           (p-4, lg:p-6). The end padding keeps both buttons 8 px clear of
           the doctor's support bubble (fixed, 16 px from the edge then 24 px
           from md, 56 px wide), which would otherwise sit on the end of
-          « Approuver » while this bar is pinned. */}
-      <div className="sticky bottom-0 -mx-4 mt-4 border-t bg-background/95 py-3 ps-4 pe-20 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:pe-[5.5rem] lg:-mx-6 lg:ps-6">
-        <div className="mx-auto grid max-w-3xl gap-3 sm:grid-cols-2">
+          « Approuver » while this bar is pinned.
+          On a phone the decision and the bubble share ONE line, centred on
+          each other (44 px above the safe area): « Rejeter », « Approuver »,
+          chat. Two stacked buttons hid a fifth of the plan. The ground is
+          solid there, so the chart's colours do not show through. */}
+      <div className="sticky bottom-0 -mx-4 mt-4 border-t bg-background ps-4 pe-20 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:bg-background/95 sm:pb-3 sm:backdrop-blur sm:supports-[backdrop-filter]:bg-background/80 md:pe-[5.5rem] lg:-mx-6 lg:ps-6">
+        <div className="mx-auto grid max-w-3xl grid-cols-[minmax(5.75rem,2fr)_minmax(0,3fr)] gap-2 sm:grid-cols-2 sm:gap-3">
           <Button
             type="button"
             variant="outline"
             size="lg"
             onClick={() => setRejectOpen(true)}
             disabled={busy}
-            className="h-12 gap-2 border-red-300 bg-white text-red-700 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-12 gap-2 border-red-300 bg-white max-sm:gap-1.5 max-sm:px-2 text-red-700 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {reject.isPending ? (
               <Loader2 className="h-5 w-5 animate-spin" />
@@ -2326,7 +2378,7 @@ function ApprovalActions({
             size="lg"
             onClick={() => approve.mutate(review.id)}
             disabled={busy}
-            className="h-12 gap-2 bg-emerald-600 text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-12 gap-2 bg-emerald-600 font-semibold text-white max-sm:gap-1.5 max-sm:px-2 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {approve.isPending ? (
               <Loader2 className="h-5 w-5 animate-spin" />

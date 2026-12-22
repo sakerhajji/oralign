@@ -247,6 +247,23 @@ function DocumentSlot({
 
   const uploading = progress !== null;
 
+  // Nothing to read yet: one line for the doctor, not an empty frame.
+  if (!document && !canEdit) {
+    return (
+      <section aria-label={title} className="flex min-w-0 items-start gap-2">
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+          <Icon className="size-4" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold leading-7">{title}</h3>
+          <p className="text-sm text-muted-foreground">
+            {t('treatmentReview.reader.notAddedYet')}
+          </p>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section aria-label={title} className="flex min-w-0 flex-col gap-2.5">
       <div className="flex items-center gap-2">
@@ -415,12 +432,7 @@ function DocumentSlot({
             </span>
           </button>
         )
-      ) : (
-        <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border bg-muted/10 p-6 text-center text-sm text-muted-foreground">
-          <Icon className="h-6 w-6 opacity-60" aria-hidden="true" />
-          {t('treatmentReview.analyses.readonlyEmpty')}
-        </div>
-      )}
+      ) : null}
 
       {canEdit && (
         <input

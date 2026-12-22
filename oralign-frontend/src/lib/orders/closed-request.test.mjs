@@ -247,7 +247,12 @@ describe('order page wiring', () => {
     // the 72 px (80 px) the bubble takes.
     const bar = review.slice(review.indexOf('<div className="sticky bottom-0'));
     assert.match(bar, /^<div className="sticky bottom-0 -mx-4 [^"]*\bps-4 pe-20\b[^"]*\bmd:pe-\[5\.5rem\] lg:-mx-6 lg:ps-6"/);
-    assert.doesNotMatch(bar.slice(0, bar.indexOf('>')), /\bpx-|\bsm:/);
+    // Nothing else sets the side paddings, at any width.
+    assert.doesNotMatch(bar.slice(0, bar.indexOf('>')), /\bpx-|\bsm:p[xes]-/);
+    // On a phone both buttons share one line, level with the bubble: 20 px
+    // under a 48 px button = its middle 44 px up, like the bubble's (16 + 28).
+    assert.match(bar, /^[^>]*\bpb-\[calc\(1\.25rem\+env\(safe-area-inset-bottom\)\)\]/);
+    assert.match(bar, /max-w-3xl grid-cols-\[minmax\(5\.75rem,2fr\)_minmax\(0,3fr\)\]/);
     // Plan pills, « Nouveau plan » and « Créer le premier plan ».
     assert.match(page, /const PLAN_TAB_TAP = 'h-11 sm:h-7 pointer-coarse:h-12';/);
     const section = page.slice(

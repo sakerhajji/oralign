@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useSupplementalOrders } from '@/lib/hooks/use-supplemental-orders';
 import { useT } from '@/lib/i18n/lang-context';
 import type { SupplementalOrderView } from '@/lib/types';
+import { cn } from '@/lib/utils';
 import { DeleteDraftDialog } from './delete-draft-dialog';
 import { isSupplementalKind } from './supplemental-constants';
 import { SupplementalOrderActions } from './supplemental-order-actions';
@@ -21,6 +22,10 @@ export function SupplementalOrdersPanel({ parentOrderId }: { parentOrderId: stri
   const { t } = useT();
   const list = useSupplementalOrders(parentOrderId);
   const [deleting, setDeleting] = useState<SupplementalOrderView | null>(null);
+
+  // No request yet: a phone keeps the title and the button. The menu itself
+  // explains each kind, and the case's own content starts right below.
+  const empty = list.data?.length === 0;
 
   let body: ReactNode;
   if (list.isPending) {
@@ -59,22 +64,26 @@ export function SupplementalOrdersPanel({ parentOrderId }: { parentOrderId: stri
 
   return (
     <>
-      <Card className="overflow-hidden rounded-lg">
-        <CardHeader className="border-b bg-muted/20 px-4 py-4 sm:px-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 items-start gap-3">
+      <Card className={cn('overflow-hidden rounded-lg', empty && 'max-sm:py-0')}>
+        <CardHeader
+          className={cn('border-b bg-muted/20 px-4 py-4 sm:px-5', empty && 'max-sm:border-b-0')}
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:gap-4 sm:items-start sm:justify-between">
+            <div className={cn('flex min-w-0 items-start gap-3', empty && 'max-sm:items-center')}>
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-background ring-1 ring-border">
                 <ClipboardPlus className="h-4 w-4" aria-hidden />
               </span>
               <div className="min-w-0">
                 <CardTitle className="text-base">{t('supplemental.sectionTitle')}</CardTitle>
-                <p className="mt-1 text-sm text-muted-foreground">{t('supplemental.sectionHint')}</p>
+                <p className={cn('mt-1 text-sm text-muted-foreground', empty && 'max-sm:hidden')}>
+                  {t('supplemental.sectionHint')}
+                </p>
               </div>
             </div>
             <SupplementalOrderActions parentOrderId={parentOrderId} />
           </div>
         </CardHeader>
-        <CardContent className="p-0">{body}</CardContent>
+        <CardContent className={cn('p-0', empty && 'max-sm:hidden')}>{body}</CardContent>
       </Card>
       <DeleteDraftDialog view={deleting} onClose={() => setDeleting(null)} />
     </>

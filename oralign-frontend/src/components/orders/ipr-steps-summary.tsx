@@ -8,6 +8,9 @@
  * Read-only for the doctor. For the planner each contact opens its editor,
  * and a contact picker adds IPR without aiming at the chart's thin slots —
  * the comfortable path on a phone.
+ *
+ * A phone reads it as a list, one row per step (step on the left, its
+ * contacts on the right); from sm each step is a card.
  */
 
 import { useId, useMemo, useState } from 'react';
@@ -51,13 +54,13 @@ export function IprStepsSummary<R extends IprRowLike & { id: string }>({
       : t('treatmentReview.iprSteps.lowerShort');
 
   return (
-    <section aria-labelledby={titleId} className="rounded-xl border bg-card">
-      <div className="flex flex-col gap-3 border-b px-4 py-3 md:flex-row md:items-end md:justify-between">
+    <section aria-labelledby={titleId} className="sm:rounded-xl sm:border sm:bg-card">
+      <div className="flex flex-col gap-3 border-b pb-3 sm:px-4 sm:pt-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
           <h3 id={titleId} className="text-sm font-semibold text-foreground">
             {t('treatmentReview.iprSteps.summaryTitle')}
           </h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground max-sm:hidden">
             {t('treatmentReview.iprSteps.summaryHint')}
           </p>
         </div>
@@ -103,35 +106,59 @@ export function IprStepsSummary<R extends IprRowLike & { id: string }>({
         ) : null}
       </div>
 
-      <div className="p-3 sm:p-4">
+      <div className="sm:p-4">
         {groups.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground max-sm:pt-3">
             {t('treatmentReview.iprSteps.emptyPlanner')}
           </p>
         ) : (
-          <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ol className="max-sm:divide-y sm:grid sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
             {groups.map((group) => (
               <li
                 key={group.step ?? 'none'}
-                className="flex flex-col gap-2 rounded-lg border bg-background p-3"
+                className={cn(
+                  'max-sm:py-2.5 sm:flex sm:flex-col sm:gap-2 sm:rounded-lg sm:border sm:bg-background sm:p-3',
+                  // The rows without a step have a long title: over the list.
+                  group.step === null
+                    ? 'max-sm:space-y-2'
+                    : 'max-sm:grid max-sm:grid-cols-[5rem_minmax(0,1fr)] max-sm:gap-x-4',
+                )}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex gap-2 max-sm:flex-col max-sm:gap-1 sm:items-center sm:justify-between">
                   <h4
                     className={cn(
-                      'inline-flex h-7 items-center rounded-md px-2 text-sm font-semibold tabular-nums',
+                      'inline-flex h-7 items-center rounded-md px-2 text-sm font-semibold tabular-nums max-sm:self-start',
                       group.step === null
                         ? 'border border-dashed border-violet-500/70 text-violet-700 dark:text-violet-300'
-                        : 'bg-violet-600 text-white',
+                        : 'bg-violet-600 text-white max-sm:w-full max-sm:justify-center max-sm:px-1',
                     )}
                   >
                     {group.step === null
                       ? t('treatmentReview.iprSteps.noStepHeading')
                       : t('treatmentReview.iprSteps.stepHeading', { step: group.step })}
                   </h4>
-                  <span className="text-xs font-semibold tabular-nums text-muted-foreground">
-                    {t('treatmentReview.iprSteps.stepTotal', {
-                      mm: formatIprMm(group.totalHundredths, lang),
-                    })}
+                  <span
+                    className={cn(
+                      'text-xs font-semibold tabular-nums text-muted-foreground',
+                      // One contact: its amount is already the total.
+                      group.items.length === 1
+                        ? 'max-sm:sr-only'
+                        : group.step !== null && 'max-sm:text-center',
+                    )}
+                  >
+                    <span className={cn(group.step !== null && 'max-sm:hidden')}>
+                      {t('treatmentReview.iprSteps.stepTotal', {
+                        mm: formatIprMm(group.totalHundredths, lang),
+                      })}
+                    </span>
+                    {/* Under the step of a phone row: one short line. */}
+                    {group.step !== null ? (
+                      <span className="whitespace-nowrap text-[11px] sm:hidden">
+                        {t('treatmentReview.iprSteps.stepTotalShort', {
+                          mm: formatIprMm(group.totalHundredths, lang),
+                        })}
+                      </span>
+                    ) : null}
                   </span>
                 </div>
                 {group.step === null ? (
@@ -139,61 +166,78 @@ export function IprStepsSummary<R extends IprRowLike & { id: string }>({
                     {t('treatmentReview.iprSteps.noStepHint')}
                   </p>
                 ) : null}
-                {(['upper', 'lower'] as const).map((arch) => {
-                  const items = group.items.filter(({ place }) => place.arch === arch);
-                  if (items.length === 0) return null;
-                  return (
-                    <div key={arch} className="flex flex-col gap-1">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                        {archLabel(arch)}
-                      </p>
-                      <ul className="flex flex-wrap gap-1.5">
-                        {items.map(({ place, entry }) => {
-                          const contact = iprContactLabel(place);
-                          const amount =
-                            entry.hundredths !== null
-                              ? formatIprMm(entry.hundredths, lang)
-                              : entry.mm;
-                          const content = (
-                            <>
-                              <span className="font-semibold">{contact}</span>
-                              <span>{t('treatmentReview.iprSteps.mm', { mm: amount })}</span>
-                              {entry.note ? (
-                                <span className="text-xs text-muted-foreground">
-                                  · {entry.note}
-                                </span>
-                              ) : null}
-                            </>
-                          );
-                          const chip =
-                            'inline-flex items-center gap-1.5 rounded-md border px-2 text-sm tabular-nums';
-                          return (
-                            <li key={entry.row.id}>
-                              {onOpenContact ? (
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenContact(place)}
-                                  aria-label={`${t('treatmentReview.iprSteps.editContactAria', {
-                                    contact,
-                                  })} · ${amount} mm`}
-                                  className={cn(
-                                    chip,
-                                    'min-h-11 bg-card hover:bg-muted md:min-h-8',
-                                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                                  )}
-                                >
-                                  {content}
-                                </button>
-                              ) : (
-                                <span className={cn(chip, 'min-h-8 bg-card')}>{content}</span>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  );
-                })}
+                <div className="flex min-w-0 flex-col gap-1.5 sm:gap-2">
+                  {(['upper', 'lower'] as const).map((arch) => {
+                    const items = group.items.filter(({ place }) => place.arch === arch);
+                    if (items.length === 0) return null;
+                    return (
+                      <div key={arch} className="flex flex-col gap-1">
+                        {/* The tooth numbers already say the arch in a row. */}
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground max-sm:sr-only">
+                          {archLabel(arch)}
+                        </p>
+                        <ul
+                          className={cn(
+                            'sm:flex sm:flex-wrap sm:gap-1.5',
+                            onOpenContact
+                              ? 'max-sm:flex max-sm:flex-wrap max-sm:gap-1.5'
+                              : 'max-sm:grid max-sm:grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] max-sm:gap-x-3',
+                          )}
+                        >
+                          {items.map(({ place, entry }) => {
+                            const contact = iprContactLabel(place);
+                            const amount =
+                              entry.hundredths !== null
+                                ? formatIprMm(entry.hundredths, lang)
+                                : entry.mm;
+                            const content = (
+                              <>
+                                <span className="font-semibold">{contact}</span>
+                                <span>{t('treatmentReview.iprSteps.mm', { mm: amount })}</span>
+                                {entry.note ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    · {entry.note}
+                                  </span>
+                                ) : null}
+                              </>
+                            );
+                            const chip =
+                              'inline-flex items-center gap-1.5 rounded-md border px-2 text-sm tabular-nums';
+                            return (
+                              <li key={entry.row.id}>
+                                {onOpenContact ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenContact(place)}
+                                    aria-label={`${t('treatmentReview.iprSteps.editContactAria', {
+                                      contact,
+                                    })} · ${amount} mm`}
+                                    className={cn(
+                                      chip,
+                                      'min-h-11 bg-card hover:bg-muted md:min-h-8',
+                                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                                    )}
+                                  >
+                                    {content}
+                                  </button>
+                                ) : (
+                                  <span
+                                    className={cn(
+                                      chip,
+                                      'min-h-8 bg-card max-sm:min-h-7 max-sm:border-0 max-sm:bg-transparent max-sm:px-0',
+                                    )}
+                                  >
+                                    {content}
+                                  </span>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
               </li>
             ))}
           </ol>

@@ -42,6 +42,7 @@ import {
 import { useT } from '@/lib/i18n/lang-context';
 import {
   IPR_CHART_COMPACT_MAX_PX,
+  IPR_CHART_ROOMY_MIN_PX,
   IPR_CHART_WIDE_MIN_PX,
   iprChartArch,
   iprHasLongBadge,
@@ -387,6 +388,7 @@ export const OdontogramSelector = memo(function OdontogramSelector({
   onIprStageOpen,
   activeIprAnchor,
   chartFooter,
+  reader = false,
   readonlyValue,
   mode = 'movement',
   palette,
@@ -466,6 +468,13 @@ export const OdontogramSelector = memo(function OdontogramSelector({
   activeIprAnchor?: number | null;
   /** Rendered inside the chart card, under the arches (e.g. IPR totals). */
   chartFooter?: ReactNode;
+  /**
+   * The chart is only read (the doctor's plan): no heading, no colour
+   * guide to open and no empty-marks note — one short key above the chart
+   * draws the chart's own signs and lists the marked teeth. The caller
+   * gives the title.
+   */
+  reader?: boolean;
   /**
    * Tooth instructions painted as a READ-ONLY background layer. The
    * treatment-plan editor passes the doctor's order colours through
@@ -900,57 +909,65 @@ export const OdontogramSelector = memo(function OdontogramSelector({
   }, [popup, closePopup]);
 
   return (
-    <div className="space-y-5">
+    <div className={reader ? 'space-y-3' : 'space-y-5'}>
       <style>{ODONTOGRAM_CSS}</style>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
-            {title ??
-              (mode === 'attachments'
-                ? t('orderForm.files.tooth.attachmentsTitle')
-                : mode === 'treatment'
-                  ? t('orderForm.files.tooth.treatmentTitle')
-                  : t('orderForm.files.tooth.selectorTitle'))}
-            {saving && (
-              <span
-                role="status"
-                aria-live="polite"
-                className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-              >
+      {reader ? (
+        <ReaderKey
+          assignments={assignments}
+          readonlyAssignments={readonlyAssignments}
+          staged={staged && contactCounts.values > 0}
+        />
+      ) : (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+              {title ??
+                (mode === 'attachments'
+                  ? t('orderForm.files.tooth.attachmentsTitle')
+                  : mode === 'treatment'
+                    ? t('orderForm.files.tooth.treatmentTitle')
+                    : t('orderForm.files.tooth.selectorTitle'))}
+              {saving && (
                 <span
-                  aria-hidden
-                  className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
-                />
-                {t('orderForm.files.tooth.saving')}
-              </span>
-            )}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {subtitle ??
-              (mode === 'attachments'
-                ? t('orderForm.files.tooth.attachmentsHint')
-                : mode === 'treatment'
-                  ? t('orderForm.files.tooth.treatmentHint')
-                : t('orderForm.files.tooth.selectorHint'))}
-          </p>
+                  role="status"
+                  aria-live="polite"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                >
+                  <span
+                    aria-hidden
+                    className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+                  />
+                  {t('orderForm.files.tooth.saving')}
+                </span>
+              )}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {subtitle ??
+                (mode === 'attachments'
+                  ? t('orderForm.files.tooth.attachmentsHint')
+                  : mode === 'treatment'
+                    ? t('orderForm.files.tooth.treatmentHint')
+                  : t('orderForm.files.tooth.selectorHint'))}
+            </p>
+          </div>
+          {!hideLegendToggle && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="justify-start text-primary"
+              onClick={() => setShowLegend((s) => !s)}
+            >
+              <Palette className="mr-2 h-4 w-4" />
+              {showLegend
+                ? t('orderForm.files.tooth.hideGuide')
+                : t('orderForm.files.tooth.viewGuide')}
+            </Button>
+          )}
         </div>
-        {!hideLegendToggle && (
-          <Button
-            type="button"
-            variant="ghost"
-            className="justify-start text-primary"
-            onClick={() => setShowLegend((s) => !s)}
-          >
-            <Palette className="mr-2 h-4 w-4" />
-            {showLegend
-              ? t('orderForm.files.tooth.hideGuide')
-              : t('orderForm.files.tooth.viewGuide')}
-          </Button>
-        )}
-      </div>
+      )}
 
-      {showLegend && (
+      {!reader && showLegend && (
         <ColorLegend
           assignments={assignments}
           readonlyAssignments={readonlyAssignments}
@@ -965,7 +982,15 @@ export const OdontogramSelector = memo(function OdontogramSelector({
         />
       )}
 
-      <div className="rounded-2xl border bg-card shadow-sm">
+      <div
+        className={cn(
+          'rounded-2xl border bg-card shadow-sm',
+          // The plan's chart takes the whole width of its card on a phone:
+          // a frame inside the frame only made the teeth smaller.
+          staged &&
+            'max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none',
+        )}
+      >
         {/* Skeleton while the tooth artwork downloads: same layout box
             (fixed glyph heights), a soft pulse behind each glyph slot and
             an accessible status line. Disappears the moment every tooth
@@ -1099,14 +1124,16 @@ export const OdontogramSelector = memo(function OdontogramSelector({
           </div>
         </div>
         {chartFooter ? (
-          <div className="border-t px-3 py-3 sm:px-5">{chartFooter}</div>
+          <div className={cn('border-t px-3 py-3 sm:px-5', staged && 'max-sm:px-4')}>
+            {chartFooter}
+          </div>
         ) : null}
 
       </div>
 
       {/* Marks strip: what the chart edits. A chart with no editable colour
           (contacts only) has no marks to list. */}
-      {!selectable ? null : assignments.size > 0 ? (
+      {!selectable || reader ? null : assignments.size > 0 ? (
         <div className="flex flex-wrap gap-2">{markBadges}</div>
       ) : (
         <div className="flex items-center gap-2 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
@@ -1173,6 +1200,91 @@ export const OdontogramSelector = memo(function OdontogramSelector({
  */
 const CONTACT_VALUE_HEX = '#feca16'; // brand amber — matches `.odo-ipr-value`
 const CONTACT_STEP_HEX = '#7c3aed'; // violet-600 — matches `.odo-ipr-note`
+
+/**
+ * The key of a chart that is only read. It shows the chart's own signs (the
+ * violet bar, a step ticket, the amber total) next to what they mean, then
+ * the marks that are really on this plan with their teeth: a colour with no
+ * tooth is not listed.
+ */
+const ReaderKey = memo(function ReaderKey({
+  assignments,
+  readonlyAssignments,
+  staged,
+}: {
+  assignments: Map<number, ToothInstructionType[]>;
+  readonlyAssignments: Map<number, ToothInstructionType[]>;
+  /** The chart carries IPR by step: explain its three signs. */
+  staged: boolean;
+}) {
+  const { t, lang } = useT();
+  const sample = (mm: string) => (lang === 'fr' ? mm.replace('.', ',') : mm);
+  // The plan's own marks first, then the doctor's prescription.
+  const marks = [assignments, readonlyAssignments].flatMap((map) =>
+    COLORS.map((c) => ({ entry: c, teeth: teethWithMark(map, c.type) })).filter(
+      (mark) => mark.teeth.length > 0,
+    ),
+  );
+  if (!staged && marks.length === 0) return null;
+
+  return (
+    <div className="space-y-2.5 text-sm">
+      {staged ? (
+        <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 text-muted-foreground">
+          <li className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className="h-5 w-1.5 rounded-full bg-[#a855f7] ring-1 ring-[#7c3aed]"
+            />
+            {t('treatmentReview.reader.keyBar')}
+          </li>
+          <li className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className="flex h-5 items-center overflow-hidden rounded-[5px] bg-[#7c3aed]/10 text-[11px] font-bold tabular-nums text-foreground ring-1 ring-inset ring-[#7c3aed]/30"
+            >
+              <span className="grid h-full place-items-center bg-[#7c3aed] px-1 text-white">
+                12
+              </span>
+              <span className="px-1">{sample('0.3')}</span>
+            </span>
+            {t('treatmentReview.reader.keyStep')}
+          </li>
+          <li className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className="grid h-5 place-items-center rounded-full bg-[#feca16] px-1.5 text-[11px] font-bold tabular-nums text-[#191919]"
+            >
+              {sample('0.4')}
+            </span>
+            {t('treatmentReview.reader.keyTotal')}
+          </li>
+        </ul>
+      ) : null}
+      {marks.length > 0 ? (
+        <ul className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
+          {marks.map(({ entry, teeth }) => (
+            <li key={entry.type} className="flex min-w-0 items-baseline gap-2">
+              <span
+                aria-hidden
+                className="size-2.5 shrink-0 self-center rounded-full"
+                style={{ background: entry.hex }}
+              />
+              <span className="min-w-0">
+                <span className="font-semibold">
+                  {t(`treatmentReview.reader.mark.${entry.type}`)}
+                </span>{' '}
+                <span className="tabular-nums text-muted-foreground">
+                  {teeth.join(', ')}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+});
 
 /** Teeth carrying `type` in a tooth → marks map, in FDI order. */
 function teethWithMark(
@@ -3375,6 +3487,13 @@ const ODONTOGRAM_CSS = /* css */ `
   .odo-sarch-lower .odo-strip-gutter,
   .odo-sarch-lower .odo-midline-col { padding: 0 0 var(--odo-reserve); }
   .odo-half-row { gap: 0; }
+  /* The tooth numbers are what the reader looks for first. */
+  .odo-staged .odo-chip { font-size: 11px; }
+  .odo-staged .odo-chip:not(.odo-chip-on) { color: rgb(75, 85, 99); }
+  /* A marked tooth keeps its number in the mark's colour. « 13 | ATT » is
+     wider than the tooth here, and the cell cut the number itself. */
+  .odo-staged .odo-chip-sep,
+  .odo-staged .odo-chip-code { display: none; }
   /* The midline, drawn at each strip's inner edge; its contact sits in
      the left strip's gutter, named « 11|21 », its stack aligned inward. */
   .odo-midline-line,
@@ -3429,6 +3548,28 @@ const ODONTOGRAM_CSS = /* css */ `
   }
   .odo-staged .odo-tooth { padding-left: 1px; padding-right: 1px; }
 ${iprTicketCss('.odo-staged')}
+}
+/* The usual phones (from 360 px): about 40 px per contact, so the tickets
+   and the totals are drawn a size larger. Below, or with a three-character
+   badge, the compact ones above keep the stacks apart. */
+@container odo-chart (${IPR_CHART_ROOMY_MIN_PX}px <= width < ${IPR_CHART_COMPACT_MAX_PX}px) {
+  .odo-staged:not([data-ipr-long]) {
+    --odo-base: 27px;  /* 4 px off the slot + 2 × 1 padding + 21 total chip */
+    --odo-row: 37px;   /* 34 ticket + gap */
+    --odo-hit-w: 32px;
+  }
+  .odo-staged:not([data-ipr-long]) .odo-stack-row { height: 34px; min-width: 28px; }
+  .odo-staged:not([data-ipr-long]) .odo-stack-step,
+  .odo-staged:not([data-ipr-long]) .odo-stack-mm {
+    height: 17px;
+    line-height: 17px;
+    font-size: 12px;
+  }
+  .odo-staged:not([data-ipr-long]) .odo-stack-total {
+    height: 21px;
+    min-width: 28px;
+    font-size: 12px;
+  }
 }
 /* A step badge of three characters (a step of 100 or more, an old row's
    note; data-ipr-long): a « 112 0,25 » line outgrows the room between two

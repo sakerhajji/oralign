@@ -91,7 +91,8 @@ Dossier principal : `oralign-backend/src/treatment-plans/`.
 | `oralign-frontend/src/components/orders/ipr-steps-editor.tsx` | Éditeur d'un contact IPR : tiroir (« drawer ») sur téléphone, popover sur PC. |
 | `oralign-frontend/src/components/orders/ipr-steps-summary.tsx` | Liste « IPR par étape » sous l'odontogramme. |
 | `oralign-frontend/src/lib/orders/ipr-steps.ts` | Copie côté navigateur des règles IPR du backend (mm, étapes, totaux). |
-| `oralign-frontend/src/lib/orders/ipr-chart-layout.ts` | Règles de mise en page du graphique IPR sur téléphone (seuils 800 px et 420 px). |
+| `oralign-frontend/src/lib/orders/ipr-chart-layout.ts` | Règles de mise en page du graphique IPR sur téléphone (seuils 800, 420 et 316 px). |
+| `oralign-frontend/src/lib/orders/plan-system-message.ts` | Traduit les lignes automatiques de la conversation (plan prêt, approuvé, rejeté). |
 | `oralign-frontend/src/components/orders/treatment-plan-documents.tsx` | Carte des analyses PDF (dépôt par bouton ou glisser-déposer, aperçu, plein écran). |
 | `oralign-frontend/src/lib/pdf/pdf-document.ts` | Chargement paresseux de pdf.js (`pdfjs-dist` 4.10.38, build « legacy ») et un seul worker partagé. |
 | `oralign-frontend/src/components/orders/treatment-plan-patient-link.tsx` | Panneau « Lien patient » (`PatientLinkPanel`) : aucun lien / actif / expiré. |
@@ -206,9 +207,20 @@ Tout se fait dans `treatment-plan-review.tsx`, carte par carte :
 Le graphique est un « conteneur CSS » (il s'adapte à sa propre largeur, pas à celle de l'écran) :
 - 800 px ou plus : une rangée par arcade (18 → 28 et 48 → 38), toutes les étapes de chaque contact sont visibles ;
 - moins de 800 px : chaque arcade est coupée en deux demi-bandes l'une sous l'autre (18→11, 21→28, puis 48→41, 31→38). Le contact du milieu (11|21, 41|31) est dessiné une seule fois. Chaque contact montre 3 lignes puis « +n » ;
-- moins de 420 px : les pastilles deviennent des « tickets » (étape au-dessus, mm en dessous).
+- moins de 420 px : les pastilles deviennent des « tickets » (étape au-dessus, mm en dessous). Le numéro d'une dent marquée reste seul dans sa couleur (pas de « | ATT », trop large) ;
+- entre 316 et 420 px (téléphones de 360 px et plus) : les tickets et les totaux sont dessinés une taille au-dessus.
 
-Les seuils sont dans `oralign-frontend/src/lib/orders/ipr-chart-layout.ts`, le dessin dans `odontogram-selector.tsx`. Sous le graphique, `ipr-steps-summary.tsx` affiche la liste « IPR par étape » que le dentiste suit au fauteuil.
+Sur téléphone, le graphique va d'un bord à l'autre de sa carte : chaque pixel de largeur compte pour la lisibilité.
+
+Les seuils sont dans `oralign-frontend/src/lib/orders/ipr-chart-layout.ts`, le dessin dans `odontogram-selector.tsx`. Sous le graphique, `ipr-steps-summary.tsx` affiche la liste « IPR par étape » que le dentiste suit au fauteuil : une ligne par étape sur téléphone, des cartes à partir de 640 px.
+
+### 4 bis. Ce que voit le dentiste (lecture seule)
+
+Le même composant sert aux deux côtés : `canEdit` est vrai pour le labo, faux pour le dentiste. Côté dentiste :
+- `OdontogramSelector` reçoit `reader` : une légende courte (`ReaderKey`) remplace le guide des couleurs, et seules les marques présentes sont listées avec leurs dents ;
+- une partie que le labo n'a pas remplie tient en une ligne : « Pas encore ajouté par le laboratoire. » ;
+- sur téléphone, « Rejeter » et « Approuver » tiennent sur une ligne, à la hauteur de la bulle d'aide (le test `closed-request.test.mjs` vérifie ces marges) ;
+- les lignes automatiques de la conversation (plan prêt, approuvé, rejeté) arrivent en anglais du serveur ; `lib/orders/plan-system-message.ts` les traduit. Si vous changez une de ces phrases dans le backend, changez aussi ce fichier.
 
 ### 5. Envoyer le plan au dentiste
 

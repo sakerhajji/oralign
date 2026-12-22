@@ -11,27 +11,21 @@ type PrecisionBenefitCopy = {
   description: string;
 };
 
-const precisionCopy: Record<
-  Lang,
-  {
-    title: string;
-    intro: string;
-    benefits: [
-      PrecisionBenefitCopy,
-      PrecisionBenefitCopy,
-      PrecisionBenefitCopy,
-      PrecisionBenefitCopy,
-    ];
-    filmLabel: string;
-  }
-> = {
+export type FilmBenefitsCopy = {
+  title: string;
+  intro: string;
+  benefits: PrecisionBenefitCopy[];
+  filmLabel: string;
+};
+
+const precisionCopy: Record<Lang, FilmBenefitsCopy> = {
   fr: {
     title: "Votre sourire, aligné avec précision.",
     intro:
       "Un système de traitement complet, pensé dans les moindres détails pour allier confort, discrétion et efficacité clinique.",
     benefits: [
       {
-        title: "Aligneurs invisibles sur mesure",
+        title: "Aligneurs transparents sur mesure",
         description:
           "Chaque aligneur est fabriqué spécifiquement pour votre anatomie dentaire unique.",
       },
@@ -113,11 +107,17 @@ const precisionCopy: Record<
 
 export function PrecisionSection() {
   const { lang } = useShowcaseLang();
-  const copy = precisionCopy[lang];
+  return <FilmBenefitsSection id="precision" copy={precisionCopy[lang]} />;
+}
 
+/**
+ * The laser film as the ground of four short promises. The practitioners
+ * page tells its own four over the same film (practitioner-landing.tsx).
+ */
+export function FilmBenefitsSection({ id, copy }: { id: string; copy: FilmBenefitsCopy }) {
   return (
     <section
-      id="precision"
+      id={id}
       data-section-tone="dark"
       aria-label={copy.title}
       className="relative isolate min-h-[calc(100svh-4rem)] overflow-hidden bg-[var(--sc-black)] text-[var(--sc-white)] sm:min-h-[calc(100svh-4.5rem)] lg:min-h-[calc(100svh-5rem)]"
@@ -130,7 +130,7 @@ export function PrecisionSection() {
         <PrecisionFilm media="(min-width: 1024px)" label={copy.filmLabel} />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[linear-gradient(90deg,rgba(10,10,10,0.9)_0%,rgba(10,10,10,0.58)_24%,rgba(10,10,10,0.08)_44%,rgba(10,10,10,0.08)_56%,rgba(10,10,10,0.58)_76%,rgba(10,10,10,0.9)_100%)]"
+          className="absolute inset-0 bg-[linear-gradient(90deg,rgba(10,10,10,0.94)_0%,rgba(10,10,10,0.8)_25%,rgba(10,10,10,0.08)_46%,rgba(10,10,10,0.08)_54%,rgba(10,10,10,0.8)_75%,rgba(10,10,10,0.94)_100%)]"
         />
         <div
           aria-hidden="true"

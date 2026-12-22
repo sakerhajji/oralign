@@ -209,7 +209,7 @@ export function OralignHeroSection() {
             </p>
 
             <Link
-              href="#aligneur"
+              href="#smile-freedom"
               className="mt-8 inline-flex w-fit items-center gap-3 text-[0.58rem] uppercase tracking-[0.28em] text-[rgba(242,245,239,0.56)] no-underline transition-colors hover:text-[var(--sc-sun)] sm:mt-10"
             >
               <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />

@@ -2,111 +2,81 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState } from "react";
-import { ArrowRight, Plus, Stethoscope } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useLocalizedHref, useShowcaseLang } from "../../../_lib/i18n/lang-context";
-import { SectionHeading } from "../../shared/section-heading";
-import { Reveal } from "../../shared/reveal";
+import type { Lang } from "../../../_lib/i18n/dict";
 import { BeforeAfterSlider } from "../../shared/before-after-slider";
-import {
-  PATIENT_IMAGES,
-  basicsCopy,
-  compareCopy,
-  digitalCopy,
-  journeyCopy,
-  patientFaqCopy,
-  type CompareSide,
-} from "./patient-home-copy";
+import { DarkPhotoSection } from "../../shared/dark-photo-section";
+import { Reveal, revealDelay } from "../../shared/reveal";
+import { RevealWords } from "../../shared/split-words";
+import { PATIENT_IMAGES, basicsCopy, compareCopy, patientFaqCopy } from "./patient-home-copy";
 
-const WRAP = "mx-auto max-w-[1400px] px-5 sm:px-10 lg:px-12";
-const PRIMARY_BTN =
-  "group inline-flex min-h-12 items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-3.5 text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)]";
+/**
+ * The patient chapters added to the original home, in its own language:
+ * edge-to-edge photographs, one serif sentence, a lot of air. No cards, no
+ * labels on the pictures, no boxes around the text.
+ */
 
-function Arrow() {
-  return (
-    <ArrowRight
-      aria-hidden="true"
-      className="size-4 shrink-0 transition-transform group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1"
-    />
-  );
-}
+const H2 = "sc-serif text-balance text-[clamp(1.9rem,4vw,3.5rem)] leading-[1.12]";
+const BODY = "text-pretty text-[1rem] leading-[1.75] text-[rgba(25,25,25,0.72)] sm:text-[1.05rem]";
 
 // ── 1. What an aligner is ──────────────────────────────────────────────
 
 export function AlignerBasicsSection() {
   const { lang } = useShowcaseLang();
   const c = basicsCopy;
-  const inCase = PATIENT_IMAGES.alignerInCase;
   return (
     <section
       id="aligneur"
       data-section-tone="light"
       aria-labelledby="aligneur-title"
-      className="bg-[var(--sc-white)] text-[var(--sc-black)]"
+      className="overflow-clip bg-[var(--sc-white)] text-[var(--sc-black)]"
     >
-      <div className={`${WRAP} py-16 sm:py-20 lg:py-24`}>
-        <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-16">
-          <Reveal>
-            <SectionHeading eyebrow={c.eyebrow[lang]} id="aligneur-title">
-              {c.title[lang]}
-            </SectionHeading>
-            <p className="mt-5 max-w-[34rem] text-pretty text-[1.02rem] leading-[1.75] text-[var(--sc-text-mid)]">
-              {c.lead[lang]}
-            </p>
-            <ul className="mt-6 flex list-none flex-wrap gap-2">
-              {c.chips.map((chip) => (
-                <li
-                  key={chip.fr}
-                  className="border border-[var(--sc-black)] px-3 py-1.5 text-[0.66rem] font-semibold uppercase tracking-[0.16em]"
-                >
-                  {chip[lang]}
-                </li>
-              ))}
-            </ul>
-            <div className="relative mt-8 w-full overflow-hidden bg-[#0f0f0f]" style={{ aspectRatio: String(inCase.ratio) }}>
-              <Image
-                src={inCase.src}
-                alt={c.imageAlt[lang]}
-                fill
-                sizes="(min-width: 1024px) 40vw, 100vw"
-                className="object-cover"
-              />
-            </div>
-          </Reveal>
+      <div className="mx-auto grid max-w-[1400px] px-5 py-20 sm:px-10 sm:py-24 lg:min-h-[calc(100svh-5rem)] lg:grid-cols-[1fr_1.15fr] lg:content-center lg:gap-x-[clamp(3rem,6vw,7rem)] lg:px-12">
+        <Reveal variant="group" className="lg:self-end">
+          <RevealWords id="aligneur-title" className={H2} text={c.title[lang]} />
+          <div className={`sc-stagger mt-6 max-w-[34rem] space-y-4 ${BODY}`} style={revealDelay(260)}>
+            <p>{c.lead[lang]}</p>
+            <p>{c.plan[lang]}</p>
+          </div>
+        </Reveal>
 
-          <Reveal delay>
-            <h3 className="sc-serif text-[clamp(1.5rem,2.4vw,2.2rem)] font-light leading-tight">
-              {c.principleTitle[lang]}
-            </h3>
-            <p className="mt-3 max-w-[38rem] text-pretty text-[0.98rem] leading-[1.75] text-[var(--sc-text-mid)]">
-              {c.principleRule[lang]}
-            </p>
+        {/* The arch floats on the page: its picture shares the ground. */}
+        <Reveal
+          variant="group"
+          className="mt-12 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:self-center"
+        >
+          <div className="sc-fade">
             <BeforeAfterSlider
-              className="mt-6"
-              ratio={PATIENT_IMAGES.simulationBefore.ratio}
-              sizes="(min-width: 1024px) 50vw, 100vw"
+              className="aspect-[1005/800]"
+              line="dark"
+              sizes="(min-width: 1024px) 52vw, 100vw"
               before={{ src: PATIENT_IMAGES.simulationBefore.src, alt: c.beforeAlt[lang] }}
               after={{ src: PATIENT_IMAGES.simulationAfter.src, alt: c.afterAlt[lang] }}
-              labels={{
-                before: c.sliderLabels.before[lang],
-                after: c.sliderLabels.after[lang],
-                slider: c.sliderLabels.slider[lang],
-              }}
+              label={c.sliderLabels.slider[lang]}
             />
-            <p className="mt-3 text-[0.8rem] leading-[1.6] text-[var(--sc-text-mid)]">{c.sliderCaption[lang]}</p>
-          </Reveal>
-        </div>
-
-        <dl className="mt-12 grid gap-px overflow-hidden border border-[var(--sc-grey)] bg-[var(--sc-grey)] sm:grid-cols-3 lg:mt-16">
-          {c.facts.map((fact) => (
-            <div key={fact.value.fr} className="flex flex-col gap-1 bg-[var(--sc-white)] px-5 py-5 sm:px-6 sm:py-7">
-              <dt className="sc-serif text-[clamp(1.9rem,3vw,2.6rem)] font-light leading-none">
-                {fact.value[lang]}
-              </dt>
-              <dd className="text-[0.9rem] leading-[1.6] text-[var(--sc-text-mid)]">{fact.label[lang]}</dd>
+            {/* Left-to-right in every language: the words name the sides. */}
+            <div dir="ltr" className="mt-4 flex items-baseline justify-between gap-4 text-[0.92rem]">
+              <span>{c.sliderLabels.before[lang]}</span>
+              <span dir="auto" className="text-center text-[0.84rem] text-[rgba(25,25,25,0.62)]">{c.sliderCaption[lang]}</span>
+              <span>{c.sliderLabels.after[lang]}</span>
             </div>
-          ))}
-        </dl>
+          </div>
+        </Reveal>
+
+        <Reveal variant="group" className="mt-14 lg:mt-12 lg:self-start">
+          <dl className="sc-stagger max-w-[34rem] border-y border-[rgba(25,25,25,0.16)]">
+            {c.facts.map((fact) => (
+              <div
+                key={fact.value.fr}
+                className="grid grid-cols-[7.75rem_1fr] items-baseline gap-4 border-b border-[rgba(25,25,25,0.12)] py-4 last:border-b-0 sm:grid-cols-[9.5rem_1fr] sm:py-5"
+              >
+                <dt className="sc-serif text-[1.25rem] leading-tight sm:text-[1.45rem]">{fact.value[lang]}</dt>
+                <dd className="text-[0.94rem] leading-[1.6] text-[rgba(25,25,25,0.72)]">{fact.label[lang]}</dd>
+              </div>
+            ))}
+          </dl>
+        </Reveal>
       </div>
     </section>
   );
@@ -114,52 +84,25 @@ export function AlignerBasicsSection() {
 
 // ── 2. The same day, with braces and with ORALIGN ──────────────────────
 
-function SideSwitch({
+/** One side of the day, under its half of the picture. */
+function SideCaption({
   side,
-  onChange,
+  lang,
+  text,
+  className = "",
 }: {
-  side: CompareSide;
-  onChange: (side: CompareSide) => void;
+  side: "braces" | "aligners";
+  lang: Lang;
+  text: string;
+  className?: string;
 }) {
-  const { lang } = useShowcaseLang();
-  const c = compareCopy;
-  const sides: CompareSide[] = ["braces", "aligners"];
   return (
-    <div
-      role="group"
-      aria-label={c.switchLabel[lang]}
-      className="relative grid grid-cols-2 border border-[var(--sc-black)] bg-[var(--sc-white)] p-1"
-    >
-      {/* The sliding block under the active choice. */}
-      <span
-        aria-hidden="true"
-        className={[
-          "absolute inset-y-1 w-[calc(50%-0.25rem)] transition-[inset-inline-start,background-color] duration-300 ease-[var(--sc-ease)]",
-          side === "braces" ? "start-1 bg-[var(--sc-black)]" : "start-1/2 bg-[var(--sc-sun)]",
-        ].join(" ")}
-      />
-      {sides.map((s) => {
-        const active = side === s;
-        return (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(s)}
-            className={[
-              "relative z-10 min-h-11 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.14em] transition-colors duration-300 sm:text-[0.74rem]",
-              active
-                ? s === "braces"
-                  ? "text-[var(--sc-white)]"
-                  : "text-[var(--sc-black)]"
-                : "text-[var(--sc-text-mid)] hover:text-[var(--sc-black)]",
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun-deep)]",
-            ].join(" ")}
-          >
-            {c.sides[s][lang]}
-          </button>
-        );
-      })}
+    <div className={className}>
+      <p dir="auto" className="inline-flex items-center gap-2 text-[0.8rem] leading-none text-[rgba(25,25,25,0.62)]">
+        {side === "aligners" ? <span aria-hidden="true" className="size-2 bg-[var(--sc-sun)]" /> : null}
+        {compareCopy.sides[side][lang]}
+      </p>
+      <p dir="auto" className="mt-2 text-pretty text-[0.98rem] leading-[1.5] sm:text-[1.05rem] sm:leading-[1.6]">{text}</p>
     </div>
   );
 }
@@ -168,303 +111,199 @@ export function BracesVsAlignersSection() {
   const { lang } = useShowcaseLang();
   const l = useLocalizedHref();
   const c = compareCopy;
-  const [side, setSide] = useState<CompareSide>("braces");
-  const timeline = useRef<HTMLOListElement | null>(null);
-  const other: CompareSide = side === "braces" ? "aligners" : "braces";
-
-  const flip = () => {
-    setSide(other);
-    const top = timeline.current?.getBoundingClientRect().top;
-    if (top !== undefined && top < 0) {
-      timeline.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  };
+  const am = c.morning;
 
   return (
-    <section
-      id="aligneurs-ou-bagues"
-      data-section-tone="light"
-      aria-labelledby="aligneurs-ou-bagues-title"
-      className="border-t border-[var(--sc-grey)] bg-[var(--sc-white)] text-[var(--sc-black)]"
-    >
-      <div className={`${WRAP} py-16 sm:py-20 lg:py-24`}>
-        <Reveal className="max-w-[52rem]">
-          <SectionHeading eyebrow={c.eyebrow[lang]} id="aligneurs-ou-bagues-title">
-            {c.title[lang]}
-          </SectionHeading>
-          <p className="mt-5 max-w-[38rem] text-pretty text-[1.02rem] leading-[1.75] text-[var(--sc-text-mid)]">
+    <>
+      <section
+        id="aligneurs-ou-bagues"
+        data-section-tone="light"
+        aria-labelledby="aligneurs-ou-bagues-title"
+        className="bg-[var(--sc-white)] text-[var(--sc-black)]"
+      >
+        <Reveal
+          variant="group"
+          className="mx-auto max-w-[920px] px-5 pb-12 pt-20 text-center sm:px-8 sm:pb-14 sm:pt-28"
+        >
+          <RevealWords id="aligneurs-ou-bagues-title" className={H2} text={c.title[lang]} />
+          <p className={`sc-fade mx-auto mt-5 max-w-[620px] ${BODY}`} style={revealDelay(320)}>
             {c.lead[lang]}
           </p>
         </Reveal>
 
-        {/* The switch stays under the header while the day scrolls by (and
-            only then: the wrapper ends after the verdict), so the reader can
-            flip at any moment and see the same scene change. */}
-        <div>
-          <div className="sticky top-16 z-20 -mx-5 mt-8 bg-[var(--sc-white)]/95 px-5 py-3 backdrop-blur-sm sm:top-[72px] sm:-mx-10 sm:px-10 lg:top-20 lg:-mx-12 lg:px-12">
-            <div className="max-w-[30rem]">
-              <SideSwitch side={side} onChange={setSide} />
-            </div>
-          </div>
-
-          <ol
-            ref={timeline}
-            className="mt-6 grid scroll-mt-40 list-none gap-10 sm:grid-cols-2 sm:gap-x-8 sm:gap-y-12 lg:grid-cols-3"
+        {/* 08:00 — one smile, half braces, half ORALIGN. */}
+        <BeforeAfterSlider
+          className="aspect-[5/4] sm:aspect-[16/10] lg:aspect-auto lg:h-[min(78svh,58vw)]"
+          sizes="100vw"
+          before={{ src: PATIENT_IMAGES[am.braces.image].src, alt: am.braces.alt[lang] }}
+          after={{ src: PATIENT_IMAGES[am.aligners.image].src, alt: am.aligners.alt[lang] }}
+          label={c.sliderLabel[lang]}
+        />
+        <div
+          dir="ltr"
+          className="relative grid grid-cols-2 gap-6 px-5 pb-20 pt-5 sm:gap-[22rem] sm:px-10 sm:pb-24 sm:pt-7 lg:px-12"
+        >
+          <h3
+            dir="auto"
+            className="col-span-2 flex items-baseline justify-center gap-3 sm:pointer-events-none sm:absolute sm:inset-x-0 sm:top-6 sm:flex-col sm:items-center sm:gap-1"
           >
-            {c.moments.map((m) => (
-              <li key={m.id} className="flex flex-col">
-                <div className="flex items-baseline gap-3 border-t border-[var(--sc-black)] pt-3">
-                  <span className="sc-serif text-[1.5rem] font-light leading-none tabular-nums">{m.time[lang]}</span>
-                  <h3 className="text-[0.72rem] font-semibold uppercase tracking-[0.16em]">{m.title[lang]}</h3>
-                </div>
-                {/* Both versions sit in the same grid cell: switching never
-                    moves the page, and both texts are in the HTML. */}
-                <div className="mt-4 grid">
-                  {(["braces", "aligners"] as const).map((s) => {
-                    const shot = m[s];
-                    const img = PATIENT_IMAGES[shot.image];
-                    const active = side === s;
-                    return (
-                      <div
-                        key={s}
-                        aria-hidden={!active}
-                        className={[
-                          "[grid-area:1/1] transition-opacity duration-500",
-                          active ? "opacity-100" : "pointer-events-none invisible opacity-0",
-                        ].join(" ")}
-                      >
-                        <div className="relative w-full overflow-hidden bg-[var(--sc-grey)]" style={{ aspectRatio: "4 / 3" }}>
-                          <Image
-                            src={img.src}
-                            alt={shot.alt[lang]}
-                            fill
-                            sizes="(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 100vw"
-                            className="object-cover"
-                          />
-                          <span
-                            className={[
-                              "absolute start-3 top-3 px-2.5 py-1 text-[0.6rem] font-semibold uppercase tracking-[0.16em]",
-                              s === "braces"
-                                ? "bg-[var(--sc-black)] text-[var(--sc-white)]"
-                                : "bg-[var(--sc-sun)] text-[var(--sc-black)]",
-                            ].join(" ")}
-                          >
-                            {c.sides[s][lang]}
-                          </span>
-                        </div>
-                        <p className="mt-3 text-pretty text-[1rem] leading-[1.65]">{shot.text[lang]}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </li>
-            ))}
-          </ol>
-
-          <div
-            className={[
-              "mt-12 flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8",
-              side === "braces" ? "bg-[var(--sc-black)] text-[var(--sc-white)]" : "bg-[var(--sc-sun)] text-[var(--sc-black)]",
-            ].join(" ")}
-          >
-            <p className="sc-serif max-w-[36rem] text-balance text-[clamp(1.35rem,2.2vw,1.9rem)] font-light leading-snug">
-              {c.verdict[side][lang]}
-            </p>
-            <button
-              type="button"
-              onClick={flip}
-              className={[
-                "group inline-flex min-h-12 shrink-0 items-center justify-center gap-3 px-5 py-3 text-[0.7rem] font-semibold uppercase tracking-[0.14em] transition-colors",
-                side === "braces"
-                  ? "bg-[var(--sc-sun)] text-[var(--sc-black)] hover:bg-[var(--sc-sun-2)]"
-                  : "bg-[var(--sc-black)] text-[var(--sc-white)] hover:bg-[#333]",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current",
-              ].join(" ")}
-            >
-              {c.tryOther[side][lang]}
-              <Arrow />
-            </button>
-          </div>
+            <span className="sc-serif text-[1.75rem] leading-none tabular-nums sm:text-[2.4rem]">{am.time[lang]}</span>
+            <span className="text-[0.92rem] text-[rgba(25,25,25,0.62)]">{am.title[lang]}</span>
+          </h3>
+          <SideCaption side="braces" lang={lang} text={am.braces.text[lang]} className="text-left" />
+          <SideCaption side="aligners" lang={lang} text={am.aligners.text[lang]} className="text-right" />
         </div>
 
-        <div className="mt-12 grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-14">
-          <aside className="h-fit border-s-2 border-[var(--sc-sun)] bg-[var(--sc-sun-3)] p-6 sm:p-7">
-            <div className="flex items-center gap-3">
-              <Stethoscope aria-hidden="true" className="size-5" strokeWidth={1.6} />
-              <h3 className="text-[0.74rem] font-semibold uppercase tracking-[0.16em]">{c.honestTitle[lang]}</h3>
-            </div>
-            <p className="mt-4 text-pretty text-[0.98rem] leading-[1.75]">{c.honestText[lang]}</p>
-          </aside>
-
-          <div className="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
-            <table className="w-full min-w-[20rem] border-collapse text-start text-[0.86rem] sm:text-[0.94rem]">
-              <caption className="pb-4 text-start text-[0.74rem] font-semibold uppercase tracking-[0.16em]">
-                {c.tableCaption[lang]}
-              </caption>
-              <thead>
-                <tr className="border-b border-[var(--sc-black)]">
-                  <th scope="col" className="w-[34%] py-2.5 pe-3 text-start text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-[var(--sc-text-mid)]">
-                    {c.tableHead.criterion[lang]}
-                  </th>
-                  <th scope="col" className="w-[33%] py-2.5 pe-3 text-start text-[0.66rem] font-semibold uppercase tracking-[0.12em]">
-                    {c.tableHead.braces[lang]}
-                  </th>
-                  <th scope="col" className="w-[33%] bg-[var(--sc-sun-3)] px-3 py-2.5 text-start text-[0.66rem] font-semibold uppercase tracking-[0.12em]">
-                    {c.tableHead.aligners[lang]}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {c.tableRows.map((row) => (
-                  <tr key={row.criterion.fr} className="border-b border-[var(--sc-grey)] align-top">
-                    <th scope="row" className="py-3 pe-3 text-start font-semibold">
-                      {row.criterion[lang]}
-                    </th>
-                    <td className="py-3 pe-3 leading-[1.5] text-[var(--sc-text-mid)]">{row.braces[lang]}</td>
-                    <td className="bg-[var(--sc-sun-3)] px-3 py-3 leading-[1.5]">{row.aligners[lang]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="mt-10 flex flex-col items-start gap-3">
-          <Link href={l("/trouver-un-praticien")} className={PRIMARY_BTN}>
-            {c.cta[lang]}
-            <Arrow />
-          </Link>
-          <p className="text-[0.76rem] text-[var(--sc-text-mid)]">{c.illustration[lang]}</p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// ── 3. The plan, seen before the first aligner ─────────────────────────
-
-export function DigitalPlanSection() {
-  const { lang } = useShowcaseLang();
-  const c = digitalCopy;
-  return (
-    <section
-      id="orthodontie-digitale"
-      data-section-tone="dark"
-      aria-labelledby="orthodontie-digitale-title"
-      className="bg-[var(--sc-black)] text-[var(--sc-white)]"
-    >
-      <div className={`${WRAP} py-16 sm:py-20 lg:py-24`}>
-        <Reveal className="max-w-[48rem]">
-          <SectionHeading eyebrow={c.eyebrow[lang]} id="orthodontie-digitale-title" tone="dark">
-            {c.title[lang]}
-          </SectionHeading>
-          <p className="mt-5 max-w-[38rem] text-pretty text-[1.02rem] leading-[1.75] text-[var(--sc-text-mid-on-dark)]">
-            {c.lead[lang]}
-          </p>
-        </Reveal>
-        <ol className="mt-10 grid list-none gap-8 sm:grid-cols-3 sm:gap-6">
-          {c.cards.map((card, i) => {
-            const img = PATIENT_IMAGES[card.image];
-            return (
-              <Reveal as="li" key={card.title.fr} delay={i * 120}>
-                <div className="relative w-full overflow-hidden" style={{ aspectRatio: String(img.ratio) }}>
-                  <Image src={img.src} alt={card.alt[lang]} fill sizes="(min-width: 640px) 32vw, 100vw" className="object-cover" />
+        {/* The rest of the day: each moment fills the screen and the next
+            one slides over it (.sc-day, showcase.css). Sticky only — no
+            script, and every word is in the HTML. */}
+        <ol className="list-none">
+          {c.moments.map((m) => (
+            <li key={m.id} className="sc-day bg-[var(--sc-white)]">
+              <h3 className="sc-day-time flex items-baseline gap-3 px-5 py-3.5 sm:flex-col sm:items-center sm:gap-1 sm:px-0 sm:py-0">
+                <span className="sc-serif text-[1.75rem] leading-none tabular-nums sm:text-[2.4rem]">{m.time[lang]}</span>
+                <span className="text-[0.92rem] text-[rgba(25,25,25,0.62)]">{m.title[lang]}</span>
+              </h3>
+              {(["braces", "aligners"] as const).map((side) => (
+                <div key={side} className="contents">
+                  <div className={`sc-day-${side}-photo relative min-h-0 overflow-clip bg-[var(--sc-grey)]`}>
+                    <Image
+                      src={PATIENT_IMAGES[m[side].image].src}
+                      alt={m[side].alt[lang]}
+                      fill
+                      sizes="(min-width: 640px) 50vw, 100vw"
+                      quality={85}
+                      className="object-cover"
+                    />
+                  </div>
+                  <SideCaption
+                    side={side}
+                    lang={lang}
+                    text={m[side].text[lang]}
+                    className={[
+                      `sc-day-${side}-text px-5 pb-4 pt-3 sm:pb-8 sm:pt-7`,
+                      side === "braces" ? "sm:pe-28 sm:ps-10 lg:pe-40 lg:ps-12" : "sm:pe-10 sm:ps-28 sm:text-end lg:pe-12 lg:ps-40",
+                    ].join(" ")}
+                  />
                 </div>
-                <div className="mt-4 flex items-baseline gap-3">
-                  <span aria-hidden="true" className="sc-serif text-[1.3rem] font-light text-[var(--sc-sun)]">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <h3 className="text-[1.02rem] font-semibold">{card.title[lang]}</h3>
-                </div>
-                <p className="mt-1.5 text-[0.94rem] leading-[1.7] text-[var(--sc-text-mid-on-dark)]">{card.text[lang]}</p>
-              </Reveal>
-            );
-          })}
-        </ol>
-        <p className="mt-8 text-[0.76rem] text-[var(--sc-text-mid-on-dark)]">{c.illustration[lang]}</p>
-      </div>
-    </section>
-  );
-}
-
-// ── 4. The journey, in five steps ──────────────────────────────────────
-
-export function PatientJourneySection() {
-  const { lang } = useShowcaseLang();
-  const c = journeyCopy;
-  return (
-    // Keeps the "how-it-works" anchor the nav already links to.
-    <section
-      id="how-it-works"
-      data-section-tone="light"
-      aria-labelledby="parcours-title"
-      className="bg-[var(--sc-white)] text-[var(--sc-black)]"
-    >
-      <div className={`${WRAP} py-16 sm:py-20 lg:py-24`}>
-        <Reveal>
-          <SectionHeading eyebrow={c.eyebrow[lang]} id="parcours-title">
-            {c.title[lang]}
-          </SectionHeading>
-        </Reveal>
-        <ol className="mt-10 grid list-none gap-5 lg:grid-cols-5 lg:gap-5">
-          {c.steps.map((step, i) => (
-            <Reveal
-              as="li"
-              key={step.title.fr}
-              delay={i * 90}
-              className="grid grid-cols-[5.5rem_1fr] gap-4 border-t border-[var(--sc-grey)] pt-5 sm:grid-cols-[8rem_1fr] lg:grid-cols-1 lg:gap-0 lg:border-t-0 lg:pt-0"
-            >
-              <div className="relative aspect-square w-full overflow-hidden bg-[var(--sc-grey)] lg:aspect-[4/5]">
-                <Image src={step.image} alt="" fill sizes="(min-width: 1024px) 18vw, 8rem" className="object-cover" />
-              </div>
-              <div className="lg:mt-4">
-                <span aria-hidden="true" className="sc-serif text-[1.25rem] font-light text-[var(--sc-sun-deep)]">
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                <h3 className="mt-1 text-[1rem] font-semibold">{step.title[lang]}</h3>
-                <p className="mt-1.5 text-[0.9rem] leading-[1.65] text-[var(--sc-text-mid)]">{step.text[lang]}</p>
-              </div>
-            </Reveal>
+              ))}
+            </li>
           ))}
         </ol>
-      </div>
-    </section>
+
+        {/* The honest word, and the whole comparison on one page. */}
+        <div className="relative bg-[var(--sc-white)]">
+          <div className="mx-auto grid max-w-[1280px] gap-14 px-5 py-20 sm:px-10 sm:py-28 lg:grid-cols-[0.85fr_1.15fr] lg:gap-[clamp(3rem,6vw,6.5rem)] lg:px-12">
+            <Reveal variant="group">
+              <RevealWords
+                as="h3"
+                className="sc-serif text-balance text-[clamp(1.6rem,2.6vw,2.3rem)] leading-[1.18]"
+                text={c.honestTitle[lang]}
+              />
+              <p className={`sc-fade mt-5 max-w-[34rem] ${BODY}`} style={revealDelay(260)}>
+                {c.honestText[lang]}
+              </p>
+            </Reveal>
+
+            <Reveal variant="group">
+              <table className="sc-fade w-full table-fixed border-collapse text-start text-[0.86rem] leading-[1.5] sm:text-[0.96rem] sm:leading-[1.6]">
+                <caption className="sr-only">{c.tableCaption[lang]}</caption>
+                <thead>
+                  <tr className="border-b border-[rgba(25,25,25,0.5)] align-bottom">
+                    <th scope="col" className="w-[30%] pb-4 pe-3 text-start font-normal text-[rgba(25,25,25,0.62)]">
+                      {c.tableHead.criterion[lang]}
+                    </th>
+                    <th scope="col" className="w-[35%] pb-4 pe-3 text-start font-normal">
+                      {c.tableHead.braces[lang]}
+                    </th>
+                    <th scope="col" className="w-[35%] pb-4 text-start font-semibold">
+                      {c.tableHead.aligners[lang]}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {c.tableRows.map((row) => (
+                    <tr key={row.criterion.fr} className="border-b border-[rgba(25,25,25,0.12)] align-top">
+                      <th scope="row" className="py-4 pe-3 text-start font-normal text-[rgba(25,25,25,0.62)]">
+                        {row.criterion[lang]}
+                      </th>
+                      <td className="py-4 pe-3 text-[rgba(25,25,25,0.72)]">{row.braces[lang]}</td>
+                      <td className="py-4 font-medium">{row.aligners[lang]}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-5 text-[0.8rem] text-[rgba(25,25,25,0.62)]">{c.illustration[lang]}</p>
+            </Reveal>
+          </div>
+        </div>
+      </section>
+
+      <DarkPhotoSection
+        id="journee-oralign"
+        image={{ src: PATIENT_IMAGES.alignerInCase.src, alt: c.verdictAlt[lang] }}
+        title={c.verdict[lang]}
+      >
+        <Link
+          href={l("/trouver-un-praticien")}
+          className="sc-lift inline-flex min-h-13 items-center justify-center bg-[var(--sc-sun)] px-7 py-3.5 text-[0.8rem] font-semibold text-[var(--sc-black)] no-underline hover:bg-[var(--sc-sun-2)]"
+        >
+          {c.cta[lang]}
+        </Link>
+      </DarkPhotoSection>
+    </>
   );
 }
 
-// ── 5. Questions (the FAQPage JSON-LD of the home describes these) ─────
+// ── 3. Questions (the FAQPage JSON-LD of the home describes these) ─────
 
 export function PatientFaqSection() {
   const { lang } = useShowcaseLang();
   const c = patientFaqCopy;
+  return <QuestionsSection id="questions" title={c.title[lang]} items={c.items} lang={lang} />;
+}
+
+/** One quiet column of questions; shared with the practitioners page. */
+export function QuestionsSection({
+  id,
+  title,
+  items,
+  lang,
+  children,
+}: {
+  id: string;
+  title: string;
+  items: readonly { q: Record<Lang, string>; a: Record<Lang, string> }[];
+  lang: Lang;
+  children?: React.ReactNode;
+}) {
   return (
     <section
-      id="questions"
+      id={id}
       data-section-tone="light"
-      aria-labelledby="questions-title"
-      className="border-t border-[var(--sc-grey)] bg-[var(--sc-white)] text-[var(--sc-black)]"
+      aria-labelledby={`${id}-title`}
+      className="bg-[var(--sc-white)] text-[var(--sc-black)]"
     >
-      <div className={`${WRAP} grid gap-10 py-16 sm:py-20 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16 lg:py-24`}>
-        <Reveal>
-          <SectionHeading eyebrow={c.eyebrow[lang]} id="questions-title">
-            {c.title[lang]}
-          </SectionHeading>
+      <div className="mx-auto max-w-[820px] px-5 py-20 sm:px-8 sm:py-28">
+        <Reveal variant="group" className="text-center">
+          <RevealWords id={`${id}-title`} className={H2} text={title} />
         </Reveal>
-        <div className="border-t border-[var(--sc-black)]">
-          {c.items.map((item) => (
-            <details key={item.q.fr} className="group border-b border-[var(--sc-grey)]">
-              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 text-[1rem] font-semibold [&::-webkit-details-marker]:hidden">
-                <h3 className="text-[1rem] font-semibold">{item.q[lang]}</h3>
+        <div className="mt-12 border-t border-[rgba(25,25,25,0.16)] sm:mt-14">
+          {items.map((item) => (
+            <details key={item.q.fr} className="group border-b border-[rgba(25,25,25,0.12)]">
+              <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-5 py-5 transition-colors hover:text-[rgba(25,25,25,0.72)] [&::-webkit-details-marker]:hidden">
+                <h3 className="text-[1.08rem] leading-snug sm:text-[1.2rem]">{item.q[lang]}</h3>
                 <Plus
                   aria-hidden="true"
-                  className="size-5 shrink-0 transition-transform duration-300 group-open:rotate-45"
-                  strokeWidth={1.6}
+                  className="size-5 shrink-0 transition-transform duration-500 ease-[var(--sc-ease)] group-open:rotate-45"
+                  strokeWidth={1.1}
                 />
               </summary>
-              <p className="pb-5 pe-8 text-pretty text-[0.96rem] leading-[1.75] text-[var(--sc-text-mid)]">{item.a[lang]}</p>
+              <p className={`max-w-[62ch] pb-7 pe-8 ${BODY}`}>{item.a[lang]}</p>
             </details>
           ))}
         </div>
+        {children}
       </div>
     </section>
   );

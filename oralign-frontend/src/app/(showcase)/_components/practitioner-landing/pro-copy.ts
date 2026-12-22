@@ -1,11 +1,3 @@
-import {
-  BadgePercent,
-  FileText,
-  Gift,
-  MessageCircle,
-  Smartphone,
-  type LucideIcon,
-} from "lucide-react";
 import type { Lang } from "../../_lib/i18n/dict";
 
 /**
@@ -23,32 +15,22 @@ import type { Lang } from "../../_lib/i18n/dict";
 type T = Record<Lang, string>;
 
 export const PRO_IMAGES = {
-  boxes: { src: "/showcase/pro/oralign-boxes.ceec4414.webp", ratio: 1200 / 675 },
-  boxOpen: { src: "/showcase/pro/oralign-box-open.85abe705.webp", ratio: 1200 / 675 },
-  plannedArch: { src: "/showcase/pro/planned-arch.3e967800.webp", ratio: 915 / 784 },
-  laser: { src: "/showcase/pro/laser-trimming.f5a0f997.webp", ratio: 832 / 384 },
-  controlScan: { src: "/showcase/pro/control-scan.f14e3699.webp", ratio: 1100 / 830 },
-  chairAligners: { src: "/showcase/pro/chair-aligners.7831222a.webp", ratio: 1100 / 830 },
-  newPatient: { src: "/showcase/pro/new-patient.c00a3784.webp", ratio: 1100 / 830 },
+  boxes: "/showcase/pro/oralign-boxes.ceec4414.webp",
+  boxOpen: "/showcase/pro/oralign-box-open.85abe705.webp",
+  controlScan: "/showcase/pro/control-scan.f14e3699.webp",
+  newPatient: "/showcase/pro/new-patient.c00a3784.webp",
 } as const;
 
-type ProImage = keyof typeof PRO_IMAGES;
-
 export const proHero = {
-  eyebrow: {
-    fr: "Pour les dentistes et les orthodontistes",
-    en: "For dentists and orthodontists",
-    ar: "لأطباء الأسنان وأخصائيي التقويم",
-  } as T,
   title: {
     fr: "Votre partenaire technologique et industriel en aligneurs transparents",
     en: "Your technology and manufacturing partner for clear aligners",
     ar: "شريكك التكنولوجي والصناعي في تقويم الأسنان الشفاف",
   } as T,
   intro: {
-    fr: "Une planification 3D précise, une fabrication en Tunisie, des délais tenus, une équipe qui répond, et des patients qui vous trouvent sur notre carte. Vous gardez la main sur chaque cas.",
-    en: "Precise 3D planning, manufacturing in Tunisia, deadlines kept, a team that answers, and patients who find you on our map. You stay in charge of every case.",
-    ar: "تخطيط ثلاثي الأبعاد دقيق، تصنيع في تونس، مواعيد محترمة، فريق يجيبك، ومرضى يجدونك على خريطتنا. وتبقى صاحب القرار في كل حالة.",
+    fr: "Planification 3D, fabrication en Tunisie, délais tenus, et des patients qui vous trouvent sur notre carte. Vous gardez la main sur chaque cas.",
+    en: "3D planning, manufacturing in Tunisia, deadlines kept, and patients who find you on our map. You stay in charge of every case.",
+    ar: "تخطيط ثلاثي الأبعاد، تصنيع في تونس، مواعيد محترمة، ومرضى يجدونك على خريطتنا. وتبقى صاحب القرار في كل حالة.",
   } as T,
   ctaJoin: {
     fr: "Créer mon compte praticien",
@@ -60,12 +42,6 @@ export const proHero = {
     en: "Sign in to my workspace",
     ar: "الدخول إلى حسابي",
   } as T,
-  proof: [
-    { fr: "Fabriqué en Tunisie", en: "Made in Tunisia", ar: "صُنع في تونس" },
-    { fr: "Planification 3D", en: "3D planning", ar: "تخطيط ثلاثي الأبعاد" },
-    { fr: "Monitoring à mi-traitement", en: "Mid-treatment monitoring", ar: "متابعة في منتصف العلاج" },
-    { fr: "Votre cabinet sur la carte", en: "Your practice on the map", ar: "عيادتك على الخريطة" },
-  ] as T[],
   imageAlt: {
     fr: "Coffrets ORALIGN jaune et noir",
     en: "Yellow and black ORALIGN boxes",
@@ -76,16 +52,15 @@ export const proHero = {
 // ── The map: a verified account brings patients ────────────────────────
 
 export const mapCopy = {
-  eyebrow: { fr: "Nouveaux patients", en: "New patients", ar: "مرضى جدد" } as T,
   title: {
-    fr: "Compte vérifié = votre cabinet sur la carte",
-    en: "Verified account = your practice on the map",
-    ar: "حساب موثَّق = عيادتك على الخريطة",
+    fr: "Votre compte vérifié met votre cabinet sur la carte",
+    en: "Your verified account puts your practice on the map",
+    ar: "حسابك الموثَّق يضع عيادتك على الخريطة",
   } as T,
   lead: {
-    fr: "Des patients cherchent chaque jour un praticien ORALIGN près de chez eux. Dès que votre compte est vérifié, votre cabinet apparaît sur notre carte : ils peuvent vous appeler, venir vous voir ou demander un rendez-vous.",
-    en: "Every day, patients look for an ORALIGN practitioner near them. As soon as your account is verified, your practice appears on our map: they can call you, come to see you or request an appointment.",
-    ar: "كل يوم يبحث مرضى عن طبيب ORALIGN قريب منهم. بمجرد توثيق حسابك، تظهر عيادتك على خريطتنا: يمكنهم الاتصال بك أو زيارتك أو طلب موعد.",
+    fr: "Un patient qui cherche un praticien ORALIGN près de chez lui ouvre notre carte. Dès que votre compte est vérifié, il y trouve votre cabinet : il vous appelle, lance l'itinéraire ou demande un rendez-vous.",
+    en: "A patient looking for an ORALIGN practitioner nearby opens our map. As soon as your account is verified, they find your practice on it: they call you, open directions or request an appointment.",
+    ar: "المريض الذي يبحث عن طبيب ORALIGN قريب منه يفتح خريطتنا. بمجرد توثيق حسابك، يجد عيادتك عليها: يتصل بك، أو يفتح الطريق إليك، أو يطلب موعداً.",
   } as T,
   steps: [
     {
@@ -129,10 +104,9 @@ export const mapCopy = {
   card: {
     name: { fr: "Votre nom", en: "Your name", ar: "اسمك" } as T,
     clinic: { fr: "Votre cabinet · Votre ville", en: "Your practice · Your city", ar: "عيادتك · مدينتك" } as T,
-    badge: { fr: "Praticien partenaire ORALIGN", en: "ORALIGN partner practitioner", ar: "طبيب شريك ORALIGN" } as T,
     call: { fr: "Appeler", en: "Call", ar: "اتصال" } as T,
     directions: { fr: "Itinéraire", en: "Directions", ar: "الطريق" } as T,
-    book: { fr: "Prendre rendez-vous", en: "Book an appointment", ar: "احجز موعداً" } as T,
+    book: { fr: "Rendez-vous", en: "Appointment", ar: "موعد" } as T,
     caption: {
       fr: "Aperçu de votre fiche sur la carte",
       en: "Preview of your profile on the map",
@@ -142,98 +116,63 @@ export const mapCopy = {
   cta: { fr: "Voir la carte", en: "See the map", ar: "شاهد الخريطة" } as T,
 } as const;
 
-// ── What the practice gains: the five needs ────────────────────────────
+// ── Four promises, told over the laser film ───────────────────────────
 
 export const gainsCopy = {
-  eyebrow: { fr: "Ce que vous gagnez", en: "What you gain", ar: "ماذا تربح" } as T,
   title: {
-    fr: "Cinq promesses, tenues cas après cas",
-    en: "Five promises, kept case after case",
-    ar: "خمسة وعود، نلتزم بها حالة بعد حالة",
+    fr: "Un partenaire sur qui compter, cas après cas",
+    en: "A partner you can count on, case after case",
+    ar: "شريك تعتمد عليه، حالة بعد حالة",
+  } as T,
+  intro: {
+    fr: "Ce que vous attendez d'un laboratoire : de la précision, une qualité constante, des délais tenus et quelqu'un qui répond.",
+    en: "What you expect from a laboratory: precision, consistent quality, deadlines kept and someone who answers.",
+    ar: "ما تنتظره من مخبر: الدقة، وجودة ثابتة، ومواعيد محترمة، ومن يجيبك.",
+  } as T,
+  filmLabel: {
+    fr: "Découpe laser d'un aligneur ORALIGN",
+    en: "Laser trimming of an ORALIGN aligner",
+    ar: "قص قالب ORALIGN بالليزر",
   } as T,
   items: [
     {
-      image: "plannedArch",
       title: { fr: "Une planification précise", en: "Precise planning", ar: "تخطيط دقيق" },
       text: {
-        fr: "Votre cas est planifié en 3D sur OnyxCeph par nos spécialistes. Vous voyez chaque étape, vous demandez des retouches et vous validez avant la fabrication.",
-        en: "Our specialists plan your case in 3D on OnyxCeph. You see every step, ask for changes and approve before manufacturing.",
-        ar: "يخطط مختصونا حالتك بتقنية ثلاثية الأبعاد على OnyxCeph. ترى كل مرحلة، تطلب التعديلات، وتصادق قبل التصنيع.",
-      },
-      alt: {
-        fr: "Arcade dentaire planifiée en 3D, vue occlusale",
-        en: "Dental arch planned in 3D, occlusal view",
-        ar: "قوس أسنان مخطط بتقنية ثلاثية الأبعاد، منظر علوي",
+        fr: "Votre cas est planifié en 3D sur OnyxCeph par nos spécialistes. Vous voyez chaque étape et vous validez avant la fabrication.",
+        en: "Our specialists plan your case in 3D on OnyxCeph. You see every step and approve before manufacturing.",
+        ar: "يخطط مختصونا حالتك بتقنية ثلاثية الأبعاد على OnyxCeph. ترى كل مرحلة وتصادق قبل التصنيع.",
       },
     },
     {
-      image: "laser",
       title: { fr: "Une qualité constante", en: "Consistent quality", ar: "جودة ثابتة" },
       text: {
-        fr: "Thermoformés sur film tricouche et découpés au laser : des aligneurs qui s'ajustent pareil, cas après cas.",
-        en: "Thermoformed on tri-layer film and laser-trimmed: aligners that fit the same way, case after case.",
-        ar: "مُشكَّلة حرارياً على غشاء ثلاثي الطبقات ومقصوصة بالليزر: قوالب تتطابق بنفس الدقة، حالة بعد حالة.",
-      },
-      alt: {
-        fr: "Découpe laser d'un aligneur",
-        en: "Laser trimming of an aligner",
-        ar: "قص قالب بالليزر",
+        fr: "Film tricouche, découpe laser : des aligneurs qui s'ajustent pareil, cas après cas.",
+        en: "Tri-layer film, laser trimming: aligners that fit the same way, case after case.",
+        ar: "غشاء ثلاثي الطبقات وقص بالليزر: قوالب تتطابق بنفس الدقة، حالة بعد حالة.",
       },
     },
     {
-      image: "boxOpen",
       title: { fr: "Des délais tenus", en: "Deadlines kept", ar: "مواعيد محترمة" },
       text: {
-        fr: "Dossier complet et plan validé : vos aligneurs sont fabriqués en Tunisie et livrés en 10 jours. Chaque livraison se suit dans votre espace.",
-        en: "Complete file and approved plan: your aligners are made in Tunisia and delivered in 10 days. Every delivery is tracked in your workspace.",
-        ar: "ملف كامل وخطة مصادق عليها: تُصنع قوالبك في تونس وتُسلَّم في 10 أيام. تتابع كل تسليم من حسابك.",
-      },
-      alt: {
-        fr: "Coffret ORALIGN ouvert avec l'étui des aligneurs",
-        en: "Open ORALIGN box with the aligner case",
-        ar: "علبة ORALIGN مفتوحة مع علبة القوالب",
+        fr: "Dossier complet et plan validé : vos aligneurs sont fabriqués en Tunisie et livrés en 10 jours.",
+        en: "Complete file and approved plan: your aligners are made in Tunisia and delivered in 10 days.",
+        ar: "ملف كامل وخطة مصادق عليها: تُصنع قوالبك في تونس وتُسلَّم في 10 أيام.",
       },
     },
     {
-      image: "chairAligners",
       title: { fr: "Une assistance qui répond", en: "Support that answers", ar: "دعم يجيبك" },
       text: {
-        fr: "Une question sur un cas ? Écrivez-nous sur WhatsApp ou depuis l'assistance de votre espace : une équipe dédiée vous répond.",
-        en: "A question about a case? Message us on WhatsApp or through your workspace support: a dedicated team answers.",
-        ar: "سؤال حول حالة؟ راسلنا على واتساب أو من خلال الدعم في حسابك: فريق مخصص يجيبك.",
-      },
-      alt: {
-        fr: "Une praticienne et sa patiente au fauteuil, aligneur en main",
-        en: "A practitioner and her patient in the chair, aligner in hand",
-        ar: "طبيبة ومريضتها على الكرسي، والقالب في اليد",
+        fr: "Une question sur un cas ? Par WhatsApp ou depuis votre espace, une équipe dédiée vous répond.",
+        en: "A question about a case? On WhatsApp or from your workspace, a dedicated team answers.",
+        ar: "سؤال حول حالة؟ عبر واتساب أو من حسابك، فريق مخصص يجيبك.",
       },
     },
-    {
-      image: "newPatient",
-      title: { fr: "Un cabinet plus rentable", en: "A more profitable practice", ar: "عيادة أكثر ربحاً" },
-      text: {
-        fr: "Moins d'urgences au fauteuil, des patients qui viennent vous chercher, et des packs adaptés à chaque cas.",
-        en: "Fewer chair-side emergencies, patients who come looking for you, and packs that fit each case.",
-        ar: "حالات طارئة أقل على الكرسي، مرضى يأتون إليك، وباقات تناسب كل حالة.",
-      },
-      alt: {
-        fr: "Un praticien accueille un nouveau patient",
-        en: "A practitioner welcomes a new patient",
-        ar: "طبيب يستقبل مريضاً جديداً",
-      },
-    },
-  ] as { image: ProImage; title: T; text: T; alt: T }[],
-  illustration: {
-    fr: "Certaines images sont des illustrations.",
-    en: "Some images are illustrations.",
-    ar: "بعض الصور توضيحية.",
-  } as T,
+  ] as { title: T; text: T }[],
 } as const;
 
 // ── Mid-treatment monitoring (owner's copy) ────────────────────────────
 
 export const monitoringCopy = {
-  eyebrow: { fr: "Sécurité du traitement", en: "Treatment safety", ar: "أمان العلاج" } as T,
   title: {
     fr: "Monitoring à mi-traitement",
     en: "Mid-treatment monitoring",
@@ -276,15 +215,23 @@ export const monitoringCopy = {
 // ── Business terms ─────────────────────────────────────────────────────
 
 export const businessCopy = {
-  eyebrow: { fr: "Votre cabinet", en: "Your practice", ar: "عيادتك" } as T,
   title: {
     fr: "Des conditions pensées pour votre rentabilité",
     en: "Terms built for your profitability",
     ar: "شروط مصممة لربحية عيادتك",
   } as T,
+  intro: {
+    fr: "Moins d'urgences au fauteuil, des patients qui viennent vous chercher, et des packs adaptés à chaque cas.",
+    en: "Fewer chair-side emergencies, patients who come looking for you, and packs that fit each case.",
+    ar: "حالات طارئة أقل على الكرسي، مرضى يأتون إليك، وباقات تناسب كل حالة.",
+  } as T,
+  imageAlt: {
+    fr: "Un praticien accueille un nouveau patient",
+    en: "A practitioner welcomes a new patient",
+    ar: "طبيب يستقبل مريضاً جديداً",
+  } as T,
   items: [
     {
-      icon: Gift,
       title: { fr: "Cadeau de bienvenue", en: "Welcome gift", ar: "هدية الترحيب" },
       text: {
         fr: "Frais d'étude et CBCT offerts sur votre premier cas.",
@@ -293,7 +240,6 @@ export const businessCopy = {
       },
     },
     {
-      icon: FileText,
       title: { fr: "L'étude déduite du pack", en: "Study deducted from the pack", ar: "الدراسة تُخصم من الباقة" },
       text: {
         fr: "Quand vous lancez le traitement, les frais d'étude sont déduits du prix du pack.",
@@ -302,7 +248,6 @@ export const businessCopy = {
       },
     },
     {
-      icon: BadgePercent,
       title: { fr: "Programme de fidélité", en: "Loyalty programme", ar: "برنامج الولاء" },
       text: {
         fr: "Plus vous traitez de cas dans le trimestre, plus votre remise est élevée.",
@@ -311,7 +256,6 @@ export const businessCopy = {
       },
     },
     {
-      icon: MessageCircle,
       title: { fr: "Le patient voit son sourire", en: "The patient sees their smile", ar: "المريض يرى ابتسامته" },
       text: {
         fr: "Envoyez la simulation 3D à votre patient par WhatsApp : il comprend, il se décide.",
@@ -320,7 +264,6 @@ export const businessCopy = {
       },
     },
     {
-      icon: Smartphone,
       title: { fr: "Tout en ligne", en: "Everything online", ar: "كل شيء عبر الإنترنت" },
       text: {
         fr: "Devis, paiement en plusieurs fois, factures et suivi des livraisons dans votre espace.",
@@ -328,13 +271,18 @@ export const businessCopy = {
         ar: "عروض الأسعار، الدفع بالتقسيط، الفواتير ومتابعة التسليم في حسابك.",
       },
     },
-  ] as { icon: LucideIcon; title: T; text: T }[],
+  ] as { title: T; text: T }[],
 } as const;
 
 // ── Questions (the practitioners FAQPage JSON-LD describes these) ──────
 
+export const joinAlt: T = {
+  fr: "Coffret ORALIGN ouvert avec l'étui des aligneurs",
+  en: "Open ORALIGN box with the aligner case",
+  ar: "علبة ORALIGN مفتوحة مع علبة القوالب",
+};
+
 export const proFaqCopy = {
-  eyebrow: { fr: "Questions de praticiens", en: "Practitioners ask", ar: "أسئلة الأطباء" } as T,
   title: {
     fr: "Avant de nous confier votre premier cas",
     en: "Before you send us your first case",
@@ -354,7 +302,7 @@ export const proFaqCopy = {
       },
     },
     {
-      q: { fr: "Qui planifie le traitement ?", en: "Who plans the treatment?", ar: "من يخطط العلاج؟" },
+      q: { fr: "Qui planifie le traitement ?", en: "Who plans the treatment?", ar: "من يخطط العلاج؟" },
       a: {
         fr: "Nos spécialistes planifient votre cas en 3D. Vous voyez chaque étape, vous demandez des modifications si besoin et vous validez le plan avant la fabrication.",
         en: "Our specialists plan your case in 3D. You see every step, ask for changes if needed and approve the plan before manufacturing.",
@@ -362,7 +310,7 @@ export const proFaqCopy = {
       },
     },
     {
-      q: { fr: "Quels fichiers dois-je envoyer ?", en: "Which files do I send?", ar: "ما الملفات التي أرسلها؟" },
+      q: { fr: "Quels fichiers dois-je envoyer ?", en: "Which files do I send?", ar: "ما الملفات التي أرسلها؟" },
       a: {
         fr: "Les scans intra-oraux (STL, PLY ou OBJ), les photos du patient et, si besoin, la radio ou le CBCT. Tout s'envoie depuis votre espace praticien.",
         en: "The intraoral scans (STL, PLY or OBJ), the patient's photos and, if needed, the X-ray or CBCT. Everything is sent from your workspace.",
@@ -382,7 +330,7 @@ export const proFaqCopy = {
       },
     },
     {
-      q: { fr: "Comment fonctionnent les tarifs ?", en: "How does pricing work?", ar: "كيف تعمل الأسعار؟" },
+      q: { fr: "Comment fonctionnent les tarifs ?", en: "How does pricing work?", ar: "كيف تعمل الأسعار؟" },
       a: {
         fr: "Vous choisissez un pack selon la complexité du cas. Les frais d'étude sont déduits du pack quand vous lancez le traitement, et le programme de fidélité baisse vos prix selon votre activité du trimestre.",
         en: "You choose a pack according to the complexity of the case. The study fee is deducted from the pack when you start the treatment, and the loyalty programme lowers your prices according to your activity in the quarter.",
@@ -390,7 +338,7 @@ export const proFaqCopy = {
       },
     },
     {
-      q: { fr: "Comment vous joindre ?", en: "How do I reach you?", ar: "كيف أتواصل معكم؟" },
+      q: { fr: "Comment vous joindre ?", en: "How do I reach you?", ar: "كيف أتواصل معكم؟" },
       a: {
         fr: "Par WhatsApp, par téléphone, ou depuis l'assistance de votre espace praticien.",
         en: "On WhatsApp, by phone, or through the support desk of your workspace.",

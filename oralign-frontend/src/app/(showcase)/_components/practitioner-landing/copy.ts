@@ -91,7 +91,7 @@ export const workflow = {
         ar: "خطة علاج ثلاثية الأبعاد",
       } as T,
       desc: {
-        fr: "Notre laboratoire orthodontique propose la planification ; vous validez chaque étape, IPR comprise.",
+        fr: "Notre laboratoire orthodontique propose la planification ; vous validez chaque étape, IPR comprise.",
         en: "Our orthodontic laboratory drafts the planning; you approve every step, IPR included.",
         ar: "يقترح مخبرنا خطة العلاج، وتعتمد أنت كل خطوة بما فيها برد الأسنان.",
       } as T,
@@ -128,7 +128,7 @@ export const why = {
         ar: "مصنع محلي",
       } as T,
       desc: {
-        fr: "Laboratoire dentaire en Tunisie, conception allemande : des délais courts sans compromis sur la qualité.",
+        fr: "Laboratoire dentaire en Tunisie, conception allemande : des délais courts sans compromis sur la qualité.",
         en: "A dental laboratory in Tunisia with German-engineered design: short lead times without compromising quality.",
         ar: "مخبر أسنان في تونس بتصميم ألماني: آجال قصيرة دون المساس بالجودة.",
       } as T,
@@ -141,7 +141,7 @@ export const why = {
         ar: "حضور محلي",
       } as T,
       desc: {
-        fr: "Votre cabinet apparaît sur notre carte « Trouver un praticien », consultée par les patients de toute la Tunisie.",
+        fr: "Votre cabinet apparaît sur notre carte « Trouver un praticien », consultée par les patients de toute la Tunisie.",
         en: "Your clinic appears on our patient-facing practitioner map, browsed by patients across Tunisia.",
         ar: "تظهر عيادتك على خريطة الأطباء الشركاء التي يتصفحها المرضى في كامل تونس.",
       } as T,
@@ -222,7 +222,7 @@ export const finalCta = {
     ar: "انضم إلى برنامج شركاء ORALIGN",
   } as T,
   desc: {
-    fr: "Créez votre compte praticien : l'équipe ORALIGN valide votre profil et vous accompagne dès votre premier cas.",
+    fr: "Créez votre compte praticien : l'équipe ORALIGN valide votre profil et vous accompagne dès votre premier cas.",
     en: "Create your practitioner account: the ORALIGN team verifies your profile and supports you from your very first case.",
     ar: "أنشئ حسابك كطبيب: يتحقق فريق ORALIGN من ملفك ويرافقك منذ حالتك الأولى.",
   } as T,
@@ -232,7 +232,7 @@ export const finalCta = {
     ar: "إنشاء حسابي كطبيب",
   } as T,
   contact: {
-    fr: "Une question ? Contactez-nous",
+    fr: "Une question ? Contactez-nous",
     en: "Questions? Contact us",
     ar: "لديك سؤال؟ اتصل بنا",
   } as T,

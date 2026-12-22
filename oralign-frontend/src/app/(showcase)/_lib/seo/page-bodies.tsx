@@ -12,18 +12,21 @@ import {
 import { getLegalCompany } from "../legal-info";
 import { getPublicPractitioners } from "../practitioners";
 import { groupByCity } from "../practitioner-url";
+import { HowItWorks } from "../../_components/how-it-works";
 import {
+  DailyLifeSection,
+  GuidePreviewSection,
   OralignHeroSection,
+  PrecisionSection,
   SmileConsultationCtaSection,
+  SmileFreedomSection,
   TreatmentDurationSection,
   WearAlignersVideoSection,
 } from "../../_components/patient/decouvrir-sections";
 import {
   AlignerBasicsSection,
   BracesVsAlignersSection,
-  DigitalPlanSection,
   PatientFaqSection,
-  PatientJourneySection,
 } from "../../_components/patient/decouvrir/patient-home-sections";
 import { dialablePhone } from "../contact-card";
 import { AgirTotSection } from "../../_components/patient/cas-sections";
@@ -80,11 +83,14 @@ async function pageSections(page: MarketingPageKey, lang: Lang) {
       return (
         <>
           <OralignHeroSection />
+          <SmileFreedomSection />
           <AlignerBasicsSection />
+          <DailyLifeSection />
           <BracesVsAlignersSection />
-          <DigitalPlanSection />
+          <GuidePreviewSection />
+          <PrecisionSection />
+          <HowItWorks />
           <TreatmentDurationSection />
-          <PatientJourneySection />
           <WearAlignersVideoSection />
           <PatientFaqSection />
           <SmileConsultationCtaSection />

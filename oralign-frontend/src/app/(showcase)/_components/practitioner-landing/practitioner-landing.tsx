@@ -2,14 +2,20 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { LogIn, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLocalizedHref, useShowcaseLang } from "../../_lib/i18n/lang-context";
+import { openCities, type Network } from "../../_lib/network";
+import { FilmHero } from "../patient/decouvrir/film-hero";
 import { FilmBenefitsSection } from "../patient/decouvrir/precision-section";
 import { QuestionsSection } from "../patient/decouvrir/patient-home-sections";
 import { DarkPhotoSection } from "../shared/dark-photo-section";
 import { Reveal, revealDelay } from "../shared/reveal";
 import { RevealWords } from "../shared/split-words";
-import { finalCta, platform, workflow } from "./copy";
+import { ProStickyCta } from "../shared/page-sticky-cta";
+import { useNetwork } from "../shared/use-network";
+import { finalCta } from "./copy";
+import { PlatformTour } from "./platform-tour";
 import { PracticeMap } from "./practice-map";
 import {
   PRO_IMAGES,
@@ -30,19 +36,26 @@ import {
  *
  * `whatsapp` is the company phone from CompanyBillingSettings as wa.me
  * digits, or null when the setting is empty (the links are then hidden).
+ * `network` is the public directory in figures, null when it is empty.
  */
-export function PractitionerLanding({ whatsapp }: { whatsapp: string | null }) {
+export function PractitionerLanding({
+  whatsapp,
+  network,
+}: {
+  whatsapp: string | null;
+  network: Network | null;
+}) {
   return (
     <>
       <ProHeroSection />
-      <MapSection />
+      <MapSection network={network} />
       <GainsSection />
+      <PlatformTour />
       <MonitoringSection />
-      <WorkflowSection />
-      <BusinessSection />
-      <PlatformSection />
+      <BusinessSection whatsapp={whatsapp} />
       <ProFaqSection whatsapp={whatsapp} />
       <JoinCtaSection whatsapp={whatsapp} />
+      <ProStickyCta />
     </>
   );
 }
@@ -57,50 +70,34 @@ const QUIET = "inline-flex min-h-11 items-center text-[0.92rem] underline decora
 const QUIET_LIGHT = `${QUIET} text-[var(--sc-black)] decoration-[rgba(25,25,25,0.35)] hover:decoration-[var(--sc-black)]`;
 const QUIET_DARK = `${QUIET} text-[var(--sc-white)] decoration-[rgba(242,245,239,0.4)] hover:decoration-[var(--sc-sun)]`;
 
+/** The same film as the patient home: one brand, two audiences. */
 function ProHeroSection() {
   const { lang } = useShowcaseLang();
   return (
-    <section
+    <FilmHero
       id="praticiens-hero"
-      data-section-tone="dark"
-      aria-labelledby="praticiens-title"
-      className="relative isolate overflow-clip bg-[#101010] text-[var(--sc-white)] lg:flex lg:min-h-[calc(100svh-5rem)] lg:items-center"
+      titleId="praticiens-title"
+      primary={{ href: "/signup", icon: UserPlus, label: proHero.ctaJoin[lang], hint: proHero.gift[lang] }}
+      secondary={{ href: "/login", icon: LogIn, label: proHero.ctaLogin[lang], hint: proHero.ctaLoginHint[lang] }}
     >
-      <div className="relative z-10 mx-auto w-full max-w-[1400px] px-5 pt-14 sm:px-10 sm:pt-20 lg:px-12 lg:py-20">
-        <div className="max-w-[640px] lg:max-w-[min(35rem,41vw)]">
-          <h1
-            id="praticiens-title"
-            className="sc-serif text-balance text-[clamp(2rem,4.1vw,3.7rem)] leading-[1.12]"
-          >
-            {proHero.title[lang]}
-          </h1>
-          <p className="mt-6 max-w-[34rem] text-pretty text-[1.02rem] leading-[1.75] text-[rgba(242,245,239,0.8)] sm:text-[1.1rem]">
-            {proHero.intro[lang]}
-          </p>
-          <div className="mt-9 flex flex-col items-start gap-x-8 gap-y-3 sm:flex-row sm:items-center">
-            <Link href="/signup" className={`${BTN_SUN} w-full sm:w-auto`}>
-              {proHero.ctaJoin[lang]}
-            </Link>
-            <Link href="/login" className={`${QUIET_DARK} self-center`}>
-              {proHero.ctaLogin[lang]}
-            </Link>
-          </div>
-        </div>
-      </div>
-      {/* Phones: the boxes come out of the section's own black. Desktop: a
-          clean half of the screen, like the home's photographs. */}
-      <div className="relative -mt-4 aspect-[5/4] w-full overflow-clip [mask-image:linear-gradient(180deg,transparent,#000_34%)] sm:aspect-[16/9] lg:absolute lg:inset-y-0 lg:end-0 lg:mt-0 lg:aspect-auto lg:w-1/2 lg:[mask-image:none]">
-        <Image
-          src={PRO_IMAGES.boxes}
-          alt={proHero.imageAlt[lang]}
-          fill
-          priority
-          quality={85}
-          sizes="(min-width: 1024px) 75vw, 100vw"
-          className="object-cover object-[30%_center] lg:object-[24%_center]"
-        />
-      </div>
-    </section>
+      <Reveal
+        variant="group"
+        className="mx-auto grid w-full max-w-[1240px] gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-end lg:gap-16"
+      >
+        <h1
+          id="praticiens-title"
+          className="sc-rise sc-serif text-balance text-[clamp(1.9rem,3.8vw,3.4rem)] leading-[1.14]"
+        >
+          {proHero.title[lang]}
+        </h1>
+        <p
+          className="sc-fade max-w-[34rem] text-pretty text-[1.02rem] leading-[1.75] text-[rgba(242,245,239,0.8)] sm:text-[1.1rem]"
+          style={revealDelay(300)}
+        >
+          {proHero.intro[lang]}
+        </p>
+      </Reveal>
+    </FilmHero>
   );
 }
 
@@ -146,9 +143,11 @@ function Lines({
   );
 }
 
-function MapSection() {
+function MapSection({ network: initial }: { network: Network | null }) {
   const { lang } = useShowcaseLang();
   const l = useLocalizedHref();
+  const network = useNetwork(initial);
+  const open = network ? openCities(network, lang) : [];
   const c = mapCopy;
   return (
     <section
@@ -186,10 +185,16 @@ function MapSection() {
         >
           <div className="lg:max-w-[620px]">
             <Lines numbered items={c.steps.map((s) => ({ title: s.title[lang], text: s.text[lang] }))} />
+            {/* Outside the reveal's hidden states: it may arrive after them. */}
+            {open.length > 1 ? (
+              <p className="sc-serif mt-8 text-pretty text-[clamp(1.2rem,1.7vw,1.5rem)] leading-[1.5]">
+                {c.first(new Intl.ListFormat(lang, { type: "conjunction" }).format(open))[lang]}
+              </p>
+            ) : null}
             <p className="sc-fade mt-6 text-[0.92rem] leading-[1.7] text-[rgba(25,25,25,0.62)]" style={revealDelay(420)}>
               {c.note[lang]}
             </p>
-            <div className="sc-fade mt-8 flex flex-col items-center gap-x-8 gap-y-3 sm:flex-row" style={revealDelay(520)}>
+            <div data-cta-rest className="sc-fade mt-8 flex flex-col items-center gap-x-8 gap-y-3 sm:flex-row" style={revealDelay(520)}>
               <Link href="/signup" className={`${BTN_INK} w-full sm:w-auto`}>
                 {proHero.ctaJoin[lang]}
               </Link>
@@ -290,8 +295,9 @@ function MonitoringSection() {
   );
 }
 
-function BusinessSection() {
+function BusinessSection({ whatsapp }: { whatsapp: string | null }) {
   const { lang } = useShowcaseLang();
+  const l = useLocalizedHref();
   const c = businessCopy;
   return (
     <SplitSection
@@ -306,81 +312,23 @@ function BusinessSection() {
       <div className="mt-9">
         <Lines items={c.items.map((item) => ({ title: item.title[lang], text: item.text[lang] }))} />
       </div>
-    </SplitSection>
-  );
-}
-
-function WorkflowSection() {
-  const { lang } = useShowcaseLang();
-  return (
-    <section
-      id="workflow"
-      data-section-tone="light"
-      aria-labelledby="workflow-title"
-      className="bg-[var(--sc-white)] text-[var(--sc-black)]"
-    >
-      <div className="mx-auto max-w-[1400px] px-5 py-20 sm:px-10 sm:py-24 lg:px-12 lg:py-32">
-        <Reveal variant="group" className="mx-auto max-w-[820px] text-center">
-          <RevealWords id="workflow-title" className={H2} text={workflow.title[lang]} />
-        </Reveal>
-        <Reveal variant="group">
-          <ol className="sc-stagger mt-14 grid list-none gap-x-10 gap-y-10 sm:grid-cols-2 lg:mt-20 lg:grid-cols-4">
-            {workflow.steps.map((step) => {
-              const Icon = step.icon;
-              return (
-                <li key={step.title.fr} className="grid grid-cols-[2.75rem_1fr] gap-x-4 sm:block">
-                  <Icon aria-hidden="true" className="size-8" strokeWidth={1} />
-                  <div className="sm:mt-6">
-                    <h3 className="text-[1.12rem] leading-snug">{step.title[lang]}</h3>
-                    <p className="mt-2 text-[0.95rem] leading-[1.7] text-[rgba(25,25,25,0.72)]">{step.desc[lang]}</p>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </Reveal>
-      </div>
-    </section>
-  );
-}
-
-function PlatformSection() {
-  const { lang } = useShowcaseLang();
-  return (
-    <section
-      id="plateforme"
-      data-section-tone="dark"
-      aria-labelledby="plateforme-title"
-      className="bg-[var(--sc-black)] text-[var(--sc-white)]"
-    >
-      <div className="mx-auto max-w-[1400px] px-5 py-20 sm:px-10 sm:py-24 lg:grid lg:grid-cols-2 lg:gap-[clamp(3rem,6vw,7rem)] lg:px-12 lg:py-32">
-        <Reveal variant="group">
-          <RevealWords id="plateforme-title" className={H2} text={platform.title[lang]} />
-          <p
-            className="sc-fade mt-6 max-w-[34rem] text-pretty text-[1rem] leading-[1.75] text-[rgba(242,245,239,0.76)] sm:text-[1.05rem]"
-            style={revealDelay(240)}
+      <div className="sc-fade mt-9" style={revealDelay(420)}>
+        {whatsapp ? (
+          <a
+            href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(c.pricesMessage[lang])}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${BTN_INK} w-full sm:w-auto`}
           >
-            {platform.intro[lang]}
-          </p>
-        </Reveal>
-        <Reveal variant="group" className="mt-12 lg:mt-0 lg:self-center">
-          <ul className="sc-stagger list-none border-y border-[rgba(242,245,239,0.2)]">
-            {platform.items.map((item) => {
-              const Icon = item.icon;
-              return (
-                <li
-                  key={item.text.fr}
-                  className="flex items-center gap-5 border-b border-[rgba(242,245,239,0.14)] py-6 last:border-b-0"
-                >
-                  <Icon aria-hidden="true" className="size-7 shrink-0 text-[var(--sc-sun)]" strokeWidth={1} />
-                  <span className="text-[1.02rem] leading-[1.6]">{item.text[lang]}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </Reveal>
+            {c.prices[lang]}
+          </a>
+        ) : (
+          <Link href={l("/contact")} className={`${BTN_INK} w-full sm:w-auto`}>
+            {c.prices[lang]}
+          </Link>
+        )}
       </div>
-    </section>
+    </SplitSection>
   );
 }
 

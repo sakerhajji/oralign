@@ -24,7 +24,7 @@ export function HowItWorks() {
       aria-labelledby="how-h2"
       className="
         relative isolate overflow-hidden bg-[var(--sc-white)]
-        px-5 py-24 sm:px-8 sm:py-28 lg:px-12 lg:py-32
+        px-5 py-20 sm:px-10 sm:py-24 lg:px-12 lg:py-32
       "
     >
       {/* Soft background atmosphere */}
@@ -78,7 +78,7 @@ export function HowItWorks() {
         {/* The timeline draws itself from its centre while the five steps
             rise one after another. */}
         <Reveal variant="group">
-          <div className="relative mt-16 sm:mt-20 lg:mt-24">
+          <div className="relative mt-10 sm:mt-14 lg:mt-24">
             {/* Desktop timeline line */}
             <div
               aria-hidden="true"
@@ -92,9 +92,9 @@ export function HowItWorks() {
 
             <ol
               className="
-                sc-stagger relative grid list-none grid-cols-1 gap-6
-                sm:grid-cols-2 sm:gap-8
-                lg:grid-cols-5 lg:gap-5
+                sc-stagger relative mx-auto grid max-w-[720px] list-none grid-cols-1
+                border-y border-[rgba(25,25,25,0.16)]
+                lg:max-w-none lg:grid-cols-5 lg:gap-5 lg:border-0
               "
             >
               {dict.how.steps.map((step, i) => (
@@ -105,7 +105,6 @@ export function HowItWorks() {
                   imageSrc={stepImagePaths[i]}
                   stepLabel={dict.how.stepLabel[lang]}
                   index={i}
-                  isLast={i === dict.how.steps.length - 1}
                 />
               ))}
             </ol>
@@ -122,7 +121,6 @@ function StepCard({
   imageSrc,
   stepLabel,
   index,
-  isLast,
 }: {
   title: string;
   description: string;
@@ -130,7 +128,6 @@ function StepCard({
   /** "Étape" / "Step" / "الخطوة", in the page's language. */
   stepLabel: string;
   index: number;
-  isLast: boolean;
 }) {
   const isEven = index % 2 === 0;
   const number = String(index + 1).padStart(2, "0");
@@ -138,25 +135,28 @@ function StepCard({
   return (
     <li
       className={`
-        group relative flex min-h-full flex-col
+        group relative border-b border-[rgba(25,25,25,0.12)] last:border-b-0
+        lg:flex lg:min-h-full lg:flex-col lg:border-0
         ${isEven ? "lg:pt-0" : "lg:pt-12"}
       `}
     >
       <article
         className="
-          relative flex h-full flex-col overflow-hidden rounded-none
-          border border-[rgba(17,17,17,0.08)]
-          bg-[rgba(255,255,255,0.72)] p-3
-          shadow-[0_22px_80px_rgba(17,17,17,0.07)]
-          backdrop-blur-xl transition-all duration-500
-          hover:-translate-y-2 hover:border-[rgba(254,202,22,0.45)]
-          hover:shadow-[0_32px_100px_rgba(17,17,17,0.12)]
+          relative grid grid-cols-[6.75rem_1fr] items-center gap-5 py-5
+          sm:grid-cols-[13rem_1fr] sm:gap-8 sm:py-6
+          lg:flex lg:h-full lg:flex-col lg:items-stretch lg:gap-0 lg:overflow-hidden
+          lg:border lg:border-[rgba(17,17,17,0.08)]
+          lg:bg-[rgba(255,255,255,0.72)] lg:p-3
+          lg:shadow-[0_22px_80px_rgba(17,17,17,0.07)]
+          lg:backdrop-blur-xl lg:transition-all lg:duration-500
+          lg:hover:-translate-y-2 lg:hover:border-[rgba(254,202,22,0.45)]
+          lg:hover:shadow-[0_32px_100px_rgba(17,17,17,0.12)]
         "
       >
         {/* Image block */}
         <div
           className="
-            relative aspect-[4/3] overflow-hidden rounded-none
+            relative aspect-square overflow-hidden rounded-none sm:aspect-[4/3]
             bg-[rgba(254,202,22,0.08)]
           "
         >
@@ -165,8 +165,8 @@ function StepCard({
             alt={title}
             fill
             sizes="
-              (max-width: 640px) 100vw,
-              (max-width: 1024px) 50vw,
+              (max-width: 640px) 7rem,
+              (max-width: 1024px) 13rem,
               20vw
             "
             quality={85}
@@ -178,7 +178,7 @@ function StepCard({
 
           <div
             aria-hidden="true"
-            className="absolute inset-0"
+            className="absolute inset-0 hidden lg:block"
             style={{
               background:
                 "linear-gradient(to bottom, transparent 34%, rgba(5,5,5,0.3))",
@@ -188,8 +188,8 @@ function StepCard({
           {/* Step number */}
           <div
             className="
-              absolute bottom-4 left-4 flex h-12 w-12 items-center
-              justify-center rounded-none
+              absolute bottom-4 left-4 hidden h-12 w-12 items-center
+              justify-center rounded-none lg:flex
               border border-[rgba(255,255,255,0.28)]
               text-[0.8rem] font-semibold tracking-[0.12em]
               shadow-[0_16px_40px_rgba(0,0,0,0.18)]
@@ -209,7 +209,7 @@ function StepCard({
           <div
             aria-hidden="true"
             className="
-              absolute right-4 top-4 h-2.5 w-2.5 rounded-none
+              absolute right-4 top-4 hidden h-2.5 w-2.5 rounded-none lg:block
               bg-[var(--sc-sun)] opacity-80
               shadow-[0_0_26px_rgba(254,202,22,0.75)]
             "
@@ -217,8 +217,11 @@ function StepCard({
         </div>
 
         {/* Content */}
-        <div className="flex flex-1 flex-col px-2 pb-4 pt-6">
-          <div className="mb-4 flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-col lg:px-2 lg:pb-4 lg:pt-6">
+          <span aria-hidden="true" className="sc-serif mb-1 text-[1.05rem] leading-none text-[var(--sc-sun-deep)] lg:hidden">
+            {index + 1}
+          </span>
+          <div className="mb-4 hidden items-center gap-3 lg:flex">
             <span
               aria-hidden="true"
               className="h-px w-8 bg-[var(--sc-sun)]"
@@ -235,7 +238,7 @@ function StepCard({
 
           <h3
             className="
-              sc-serif mb-3 text-[1.18rem] font-normal
+              sc-serif mb-1.5 text-[1.18rem] font-normal lg:mb-3
               leading-tight tracking-[-0.02em]
               text-[var(--sc-black)]
               sm:text-[1.28rem]
@@ -248,7 +251,7 @@ function StepCard({
 
           <p
             className="
-              max-w-[32rem] text-[0.88rem] leading-[1.75]
+              max-w-[32rem] text-[0.95rem] leading-[1.6] lg:leading-[1.75]
               lg:text-[0.8rem] xl:text-[0.86rem]
             "
             style={{ color: "var(--sc-text-mid)" }}
@@ -257,18 +260,6 @@ function StepCard({
           </p>
         </div>
       </article>
-
-      {/* Mobile/tablet connector */}
-      {!isLast && (
-        <div
-          aria-hidden="true"
-          className="
-            mx-auto my-2 h-10 w-px
-            bg-gradient-to-b from-[rgba(254,202,22,0.7)] to-transparent
-            lg:hidden
-          "
-        />
-      )}
 
       {/* Desktop connector dot */}
       <div

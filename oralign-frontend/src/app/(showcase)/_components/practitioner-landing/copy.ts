@@ -1,13 +1,7 @@
 import {
-  Box,
-  ClipboardCheck,
   Factory,
   Headset,
-  LayoutDashboard,
   MapPin,
-  ReceiptText,
-  ScanFace,
-  UploadCloud,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -47,69 +41,6 @@ export const hero = {
     en: "Sign in to my workspace",
     ar: "الدخول إلى حسابي",
   } as T,
-} as const;
-
-export const workflow = {
-  eyebrow: { fr: "Orthodontie digitale", en: "Digital orthodontics", ar: "تقويم رقمي" } as T,
-  title: {
-    fr: "Un flux de travail 100 % digital",
-    en: "A fully digital workflow",
-    ar: "سير عمل رقمي بالكامل",
-  } as T,
-  steps: [
-    {
-      icon: ScanFace as LucideIcon,
-      title: {
-        fr: "Empreinte numérique",
-        en: "Digital impression",
-        ar: "طبعة رقمية",
-      } as T,
-      desc: {
-        fr: "Scanner intra-oral ou empreintes classiques, photos cliniques et CBCT si nécessaire.",
-        en: "Intraoral scanner or conventional impressions, clinical photos and CBCT when needed.",
-        ar: "ماسح ضوئي للأسنان أو طبعات تقليدية، مع صور سريرية وأشعة CBCT عند الحاجة.",
-      } as T,
-    },
-    {
-      icon: UploadCloud as LucideIcon,
-      title: {
-        fr: "Dossier en ligne",
-        en: "Online case submission",
-        ar: "إرسال الملف عبر الإنترنت",
-      } as T,
-      desc: {
-        fr: "Créez la commande sur la plateforme et joignez scans, photos et imagerie en quelques minutes.",
-        en: "Create the order on the platform and attach scans, photos and imaging in minutes.",
-        ar: "أنشئ الطلب على المنصة وأرفق المسوحات والصور في دقائق.",
-      } as T,
-    },
-    {
-      icon: ClipboardCheck as LucideIcon,
-      title: {
-        fr: "Plan de traitement 3D",
-        en: "3D treatment plan",
-        ar: "خطة علاج ثلاثية الأبعاد",
-      } as T,
-      desc: {
-        fr: "Notre laboratoire orthodontique propose la planification ; vous validez chaque étape, IPR comprise.",
-        en: "Our orthodontic laboratory drafts the planning; you approve every step, IPR included.",
-        ar: "يقترح مخبرنا خطة العلاج، وتعتمد أنت كل خطوة بما فيها برد الأسنان.",
-      } as T,
-    },
-    {
-      icon: Box as LucideIcon,
-      title: {
-        fr: "Fabrication & livraison",
-        en: "Manufacturing & delivery",
-        ar: "التصنيع والتسليم",
-      } as T,
-      desc: {
-        fr: "Fabrication locale des aligneurs et livraison directement à votre cabinet, avec fiche de commande complète.",
-        en: "Aligners are manufactured locally and delivered straight to your practice with a complete order sheet.",
-        ar: "تُصنع المصففات محلياً وتُسلَّم مباشرة إلى عيادتك مع ملف طلب كامل.",
-      } as T,
-    },
-  ],
 } as const;
 
 export const why = {
@@ -176,43 +107,64 @@ export const why = {
 } as const;
 
 export const platform = {
-  eyebrow: { fr: "La plateforme", en: "The platform", ar: "المنصة" } as T,
   title: {
     fr: "Votre laboratoire, en ligne",
     en: "Your laboratory, online",
     ar: "مخبرك على الإنترنت",
   } as T,
   intro: {
-    fr: "Chaque étape du traitement orthodontique numérique de vos patients, centralisée dans un espace sécurisé.",
-    en: "Every step of your patients' digital orthodontic treatment, centralised in one secure workspace.",
-    ar: "كل خطوات العلاج الرقمي لمرضاك مجمّعة في فضاء آمن واحد.",
+    fr: "Un seul espace pour vos cas, du scan à la livraison. Il s'ouvre aussi bien sur votre téléphone que sur l'ordinateur du cabinet.",
+    en: "One workspace for your cases, from the scan to the delivery. It opens just as well on your phone as on the practice computer.",
+    ar: "حساب واحد لكل حالاتك، من المسح الضوئي إلى التسليم. يفتح على هاتفك كما على حاسوب العيادة.",
   } as T,
   items: [
     {
-      icon: LayoutDashboard as LucideIcon,
+      title: { fr: "Vous envoyez le cas", en: "You send the case", ar: "ترسل الحالة" } as T,
       text: {
-        fr: "Suivi des commandes et des patients en temps réel",
-        en: "Real-time order and patient tracking",
-        ar: "متابعة الطلبات والمرضى في الوقت الفعلي",
+        fr: "Scans 3D, photos et radios, déposés étape par étape. Pas de scanner ? Les empreintes classiques sont acceptées.",
+        en: "3D scans, photos and X-rays, added step by step. No scanner? Conventional impressions are accepted.",
+        ar: "المسح ثلاثي الأبعاد والصور والأشعة، خطوة بخطوة. لا تملك ماسحاً ضوئياً؟ نقبل الطبعات التقليدية.",
+      } as T,
+      alt: {
+        fr: "Écran d'envoi des radiographies et des empreintes 3D",
+        en: "Screen for sending radiographs and 3D scans",
+        ar: "شاشة إرسال الأشعة والمسح ثلاثي الأبعاد",
       } as T,
     },
     {
-      icon: ClipboardCheck as LucideIcon,
+      title: { fr: "Vous validez le plan", en: "You approve the plan", ar: "تصادق على الخطة" } as T,
       text: {
-        fr: "Validation en ligne des plans de traitement 3D",
-        en: "Online approval of 3D treatment plans",
-        ar: "اعتماد خطط العلاج ثلاثية الأبعاد عبر الإنترنت",
+        fr: "Chaque étape et chaque IPR, dent par dent. Vous approuvez ou vous demandez une modification.",
+        en: "Every step and every IPR, tooth by tooth. You approve, or you ask for a change.",
+        ar: "كل مرحلة وكل برد بين الأسنان، سناً بسن. تصادق أو تطلب تعديلاً.",
+      } as T,
+      alt: {
+        fr: "Écran du plan de traitement avec l'IPR par étape et le bouton Approuver",
+        en: "Treatment plan screen with the IPR per step and the Approve button",
+        ar: "شاشة خطة العلاج مع البرد حسب المرحلة وزر المصادقة",
       } as T,
     },
     {
-      icon: ReceiptText as LucideIcon,
+      title: { fr: "Vous suivez chaque patient", en: "You follow every patient", ar: "تتابع كل مريض" } as T,
       text: {
-        fr: "Devis, paiements et factures gérés depuis le cabinet",
-        en: "Quotations, payments and invoices handled from your practice",
-        ar: "عروض الأسعار والدفوعات والفواتير من عيادتك مباشرة",
+        fr: "L'état de chaque cas d'un coup d'œil, de la fabrication en Tunisie à la livraison au cabinet, avec les devis et les factures.",
+        en: "The status of every case at a glance, from manufacturing in Tunisia to delivery at your practice, with quotes and invoices.",
+        ar: "حالة كل ملف في لمحة، من التصنيع في تونس إلى التسليم في عيادتك، مع عروض الأسعار والفواتير.",
+      } as T,
+      alt: {
+        fr: "Liste des patients avec l'état de chaque cas",
+        en: "Patient list with the status of each case",
+        ar: "قائمة المرضى مع حالة كل ملف",
       } as T,
     },
   ],
+  caption: {
+    fr: "Écrans réels, patients fictifs.",
+    en: "Real screens, fictional patients.",
+    ar: "شاشات حقيقية، مرضى خياليون.",
+  } as T,
+  play: { fr: "Lire la démonstration", en: "Play the demo", ar: "تشغيل العرض" } as T,
+  pause: { fr: "Mettre la démonstration en pause", en: "Pause the demo", ar: "إيقاف العرض مؤقتاً" } as T,
 } as const;
 
 export const finalCta = {

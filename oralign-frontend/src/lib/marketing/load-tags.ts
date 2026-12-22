@@ -1,3 +1,4 @@
+import type { MarketingEvent } from './events';
 import type { MarketingTags } from './providers';
 
 export type { MarketingTags };
@@ -157,4 +158,52 @@ export function trackPageView(tags: MarketingTags): void {
     const uetq = w.uetq as { push?: (...args: unknown[]) => void } | undefined;
     uetq?.push?.('event', 'page_view', { page_path: location.pathname });
   }
+}
+
+const META_STANDARD: Partial<Record<MarketingEvent, string>> = {
+  find_practitioner: 'FindLocation',
+  whatsapp_click: 'Contact',
+  call_click: 'Contact',
+  booking_sent: 'Schedule',
+};
+
+const TIKTOK_STANDARD: Record<MarketingEvent, string> = {
+  find_practitioner: 'ClickButton',
+  signup_click: 'ClickButton',
+  whatsapp_click: 'Contact',
+  call_click: 'Contact',
+  booking_sent: 'SubmitForm',
+};
+
+/**
+ * One intent event (events.ts), sent by name only. Vendors that need an
+ * event created in their own console first (LinkedIn, X, Snapchat,
+ * OpenAI) can read it from Google Tag Manager's dataLayer.
+ */
+export function trackEvent(tags: MarketingTags, event: MarketingEvent): void {
+  const w = window as unknown as Record<string, Queue | unknown[] | undefined>;
+  const call = (name: string, ...args: unknown[]) => {
+    const fn = w[name];
+    if (typeof fn === 'function') fn(...args);
+  };
+  if (tags.googleTagManager && Array.isArray(w.dataLayer)) {
+    w.dataLayer.push({ event: `oralign.${event}` });
+  }
+  if (tags.googleAnalytics || tags.googleAds) call('gtag', 'event', event, { transport_type: 'beacon' });
+  if (tags.metaPixel) {
+    const standard = META_STANDARD[event];
+    if (standard) call('fbq', 'track', standard);
+    else call('fbq', 'trackCustom', 'SignupClick');
+  }
+  if (tags.tiktokPixel) {
+    const ttq = w.ttq as { track?: (name: string) => void } | undefined;
+    ttq?.track?.(TIKTOK_STANDARD[event]);
+  }
+  if (tags.microsoftAds) {
+    const uetq = w.uetq as { push?: (...args: unknown[]) => void } | undefined;
+    uetq?.push?.('event', event, {});
+  }
+  if (tags.microsoftClarity) call('clarity', 'event', event);
+  if (tags.hotjar) call('hj', 'event', event);
+  if (tags.pinterestTag && event === 'booking_sent') call('pintrk', 'track', 'lead');
 }

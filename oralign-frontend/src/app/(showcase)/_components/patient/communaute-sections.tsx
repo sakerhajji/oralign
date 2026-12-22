@@ -46,11 +46,6 @@ const pageCopy = {
     primary: copy("Lire les témoignages", "Read the stories", "اقرأ الشهادات"),
     secondary: copy("Partager le mien", "Share my story", "شارك قصتي"),
   },
-  stats: [
-    { value: "∞", label: copy("Des parcours uniques", "Unique journeys", "تجارب فريدة") },
-    { value: "6–18", label: copy("Mois de traitement", "Months of treatment", "أشهر العلاج") },
-    { value: "100%", label: copy("Suivis par un praticien", "Practitioner-supervised", "بإشراف الطبيب") },
-  ],
   testimonials: {
     eyebrow: copy("Témoignages", "Testimonials", "شهادات"),
     title: copy("Des sourires, des histoires,", "Smiles, stories,", "ابتسامات وقصص،"),
@@ -342,14 +337,6 @@ export function TemoignagesSection() {
               </a>
             </div>
           </Reveal>
-        </div>
-        <div className="absolute inset-x-0 bottom-0 grid grid-cols-1 border-t border-[rgba(242,245,239,0.08)] sm:grid-cols-3">
-          {pageCopy.stats.map((stat) => (
-            <div key={stat.label.en} className="flex items-center justify-center gap-3 border-b border-[rgba(242,245,239,0.08)] px-4 py-4 last:border-0 sm:border-b-0 sm:border-r sm:last:border-0">
-              <span className="sc-serif text-2xl text-[var(--sc-sun)]">{stat.value}</span>
-              <span className="text-[0.58rem] uppercase tracking-[0.15em] text-[var(--sc-text-mid-on-dark)]">{text(stat.label, lang)}</span>
-            </div>
-          ))}
         </div>
       </section>
 

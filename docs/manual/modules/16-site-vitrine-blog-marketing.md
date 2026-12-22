@@ -17,14 +17,14 @@
 
 | Écran | URL | Rôle | Ce qu'on y fait |
 |---|---|---|---|
-| Accueil | `/`, `/en`, `/ar` | PUBLIC | Film plein écran, sections de présentation, film « Comment porter vos aligneurs » |
+| Accueil | `/`, `/en`, `/ar` | PUBLIC | Film plein écran, comparaison avec les bagues, étapes, prix, villes du réseau (chiffres lus dans l'annuaire), questions |
 | Cas cliniques | `/cas` (`/en/clinical-cases`, `/ar/clinical-cases`) | PUBLIC | Avant/après, « agir tôt » |
 | Trouver un praticien | `/trouver-un-praticien` (`/en/find-a-practitioner`, `/ar/find-a-practitioner`) | PUBLIC | Liste ou carte des cabinets, fiche, demande de rendez-vous |
 | Fiche d'un cabinet | `/trouver-un-praticien/<cabinet>-<ville>-<uuid>` (+ `/en`, `/ar`) | PUBLIC | Adresse, horaires, rendez-vous |
 | Page d'une ville | `/trouver-un-praticien/ville/<ville>` (+ `/en`, `/ar`) | PUBLIC | Cabinets d'une ville |
 | Guide | `/guide` | PUBLIC | Port, entretien, FAQ |
 | Communauté | `/communaute` | PUBLIC | Témoignages, formulaire « partager mon expérience » |
-| Espace praticiens (B2B) | `/praticiens` (`/en/for-dentists`) | PUBLIC | Offre pour les dentistes |
+| Espace praticiens (B2B) | `/praticiens` (`/en/for-dentists`) | PUBLIC | Offre pour les dentistes : même film que l'accueil, carte, écrans de la plateforme, conditions, questions |
 | Prix, comparatif, ados | `/prix`, `/oralign-ou-invisalign`, `/aligneurs-adolescents` | PUBLIC | Pages d'intention de recherche (clés `pricing`, `comparison`, `teens`) |
 | Qui sommes-nous, contact | `/qui-sommes-nous`, `/contact` (+ `/en/about-us`, `/en/contact`, pas d'arabe) | PUBLIC | Texte légal + coordonnées |
 | Blog | `/blog`, `/blog/<slug>` | PUBLIC | Articles, onglets Tous / Patients / Praticiens |
@@ -94,7 +94,8 @@ Chemins depuis la racine du dépôt.
 | `src/app/(showcase)/blog/**` | Blog public (liste, article, rendu des blocs) |
 | `src/app/dashboard/blog/blog-content.tsx`, `src/components/blog/*` | Gestion du blog (liste, éditeur, constructeur de blocs) |
 | `src/lib/api/blog.service.ts`, `src/lib/hooks/use-blog.ts`, `src/lib/i18n/dict.blog-domain.ts` | Appels API, hooks et textes de l'admin blog |
-| `src/lib/marketing/` (`providers.ts`, `consent.ts`, `load-tags.ts`) | Fournisseurs, consentement, scripts des balises |
+| `src/lib/marketing/` (`providers.ts`, `consent.ts`, `load-tags.ts`, `events.ts`) | Fournisseurs, consentement, scripts des balises, événements (clics d'intention) |
+| `src/app/(showcase)/_components/shared/sticky-cta.tsx` | Barre d'action en bas du téléphone et de la tablette. Elle se cache quand un bloc `data-cta-rest` ou le pied de page est à l'écran |
 | `src/components/marketing/` | Chargeur, bannière cookies, formulaire admin |
 | `src/app/account/marketing/page.tsx`, `src/components/account/account-nav-tabs.tsx`, `src/lib/i18n/dict.settings-desk-domain.ts` | Onglets Configuration / Marketing |
 | `src/lib/legal/legal-content.ts`, `src/app/(showcase)/_lib/legal-info.ts`, `_components/legal/legal-doc-view.tsx` | Textes légaux + données de la société |
@@ -260,6 +261,7 @@ sequenceDiagram
 
 - Le chargeur est monté une fois dans `src/app/layout.tsx`, mais il ne fait rien hors du site vitrine : `isTrackedPath()` compare le premier segment de l'URL à la liste blanche `SHOWCASE_SEGMENTS` (`src/lib/marketing/providers.ts`). Raison : un pixel envoie l'URL complète au fournisseur, et les URLs de l'application peuvent contenir un jeton, un e-mail ou le plan d'un patient.
 - 14 fournisseurs, configurés **par ID seulement** : Google Tag Manager, Google Analytics 4, Google Ads, Meta Pixel, TikTok, Snapchat, Pinterest, X, LinkedIn, OpenAI (ChatGPT), Microsoft Ads, Microsoft Clarity, Hotjar, Cloudflare. Le site construit lui-même le script officiel autour de l'ID (`load-tags.ts`).
+- En plus des pages vues, cinq événements partent, par leur nom seulement (aucune donnée personnelle) : `find_practitioner`, `signup_click`, `whatsapp_click`, `call_click` (clics sur un lien, reconnus par son adresse dans `events.ts`) et `booking_sent` (demande de rendez-vous acceptée). Dans Google Tag Manager ils s'appellent `oralign.<nom>`. Envoi : `trackEvent()` dans `load-tags.ts`.
 - L'ID est vérifié par motif (expression régulière) trois fois : dans le formulaire, par le backend à l'écriture et à la lecture, puis par `safeTags()` juste avant d'entrer dans un `<script>`.
 - Le choix « Accepter » / « Tout refuser » est gardé 6 mois. Le lien « Cookies » du pied de page rouvre la bannière. Refuser après avoir accepté recharge la page. Aller d'une page vitrine vers l'application quand des balises sont chargées se fait par un chargement complet de page.
 - La bannière prend sa langue dans l'URL (`/en`, `/ar`, sinon français).

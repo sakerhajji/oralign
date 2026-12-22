@@ -15,7 +15,6 @@ import type { Lang } from "../../_lib/i18n/dict";
 type T = Record<Lang, string>;
 
 export const PRO_IMAGES = {
-  boxes: "/showcase/pro/oralign-boxes.ceec4414.webp",
   boxOpen: "/showcase/pro/oralign-box-open.85abe705.webp",
   controlScan: "/showcase/pro/control-scan.f14e3699.webp",
   newPatient: "/showcase/pro/new-patient.c00a3784.webp",
@@ -42,10 +41,15 @@ export const proHero = {
     en: "Sign in to my workspace",
     ar: "الدخول إلى حسابي",
   } as T,
-  imageAlt: {
-    fr: "Coffrets ORALIGN jaune et noir",
-    en: "Yellow and black ORALIGN boxes",
-    ar: "علب ORALIGN صفراء وسوداء",
+  ctaLoginHint: {
+    fr: "Vos patients et vos plans 3D",
+    en: "Your patients and 3D plans",
+    ar: "مرضاك وخططك ثلاثية الأبعاد",
+  } as T,
+  gift: {
+    fr: "1er cas : étude et CBCT offerts",
+    en: "First case: study and CBCT free",
+    ar: "أول حالة: الدراسة وCBCT مجاناً",
   } as T,
 } as const;
 
@@ -96,6 +100,11 @@ export const mapCopy = {
       },
     },
   ] as { title: T; text: T }[],
+  first: (cities: string): T => ({
+    fr: `Soyez le premier dans votre ville : ${cities} attendent encore leur praticien ORALIGN.`,
+    en: `Be the first in your city: ${cities} are still waiting for their ORALIGN practitioner.`,
+    ar: `كن الأول في مدينتك: ${cities} ما زالت تنتظر طبيب ORALIGN.`,
+  }),
   note: {
     fr: "Tous les boutons « Trouver un praticien » du site mènent à cette carte. Votre fiche reste visible tant que votre compte est actif.",
     en: "Every “Find a practitioner” button on the site leads to this map. Your profile stays visible as long as your account is active.",
@@ -272,6 +281,12 @@ export const businessCopy = {
       },
     },
   ] as { title: T; text: T }[],
+  prices: { fr: "Recevoir les tarifs", en: "Get the price list", ar: "احصل على الأسعار" } as T,
+  pricesMessage: {
+    fr: "Bonjour, je suis praticien et je souhaite recevoir les tarifs ORALIGN.",
+    en: "Hello, I am a practitioner and I would like to receive the ORALIGN price list.",
+    ar: "مرحباً، أنا طبيب أسنان وأرغب في الحصول على أسعار ORALIGN.",
+  } as T,
 } as const;
 
 // ── Questions (the practitioners FAQPage JSON-LD describes these) ──────
@@ -327,6 +342,19 @@ export const proFaqCopy = {
         fr: "En 10 jours, une fois le dossier complet et le plan validé. Les délais se comptent à partir de la réception de tous les éléments, comme le prévoient nos conditions générales de vente.",
         en: "In 10 days, once the file is complete and the plan approved. Lead times run from receipt of every item, as our terms of sale state.",
         ar: "في 10 أيام، بعد اكتمال الملف والمصادقة على الخطة. تُحسب المدة من استلام كل العناصر، كما تنص شروط البيع.",
+      },
+    },
+    {
+      // Same terms as the published complaints policy (lib/legal).
+      q: {
+        fr: "Et si un aligneur arrive avec un défaut ?",
+        en: "What if an aligner arrives with a defect?",
+        ar: "ماذا لو وصل قالب به عيب؟",
+      },
+      a: {
+        fr: "Signalez-le vite, avec des photos. Quand une erreur de fabrication, une détérioration ou une non-conformité qui relève d'ORALIGN est confirmée, nous proposons, selon la situation, une correction, une nouvelle fabrication, le remplacement des aligneurs concernés, un avoir ou un remboursement.",
+        en: "Report it quickly, with photos. When a manufacturing error, damage or non-conformity attributable to ORALIGN is confirmed, we offer, depending on the situation, a correction, a new manufacturing run, the replacement of the aligners concerned, a credit note or a refund.",
+        ar: "أبلغنا بسرعة مع صور. عند تأكيد خطأ في التصنيع أو تلف أو عدم مطابقة تعود مسؤوليته إلى ORALIGN، نقترح حسب الحالة تصحيحاً، أو تصنيعاً جديداً، أو استبدال القوالب المعنية، أو رصيداً، أو استرداداً للمبلغ.",
       },
     },
     {

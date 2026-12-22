@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
-import { injectTags, trackPageView } from '@/lib/marketing/load-tags';
+import { BOOKING_SENT_EVENT, eventForHref } from '@/lib/marketing/events';
+import { injectTags, trackEvent, trackPageView } from '@/lib/marketing/load-tags';
 import { isTrackedPath, safeTags, type MarketingTags } from '@/lib/marketing/providers';
 import { fetchPublicMarketingSettings } from '@/lib/api/marketing.service';
 import {
@@ -19,6 +20,9 @@ import { CookieBanner } from './cookie-banner';
 /** Server render and first client render: the choice is not known yet. */
 const UNKNOWN = '\u0000unknown';
 
+/** Lets the vendors' requests leave before a click unloads the page. */
+const EVENT_FLUSH_MS = 150;
+
 /**
  * The public site's marketing tags (Paramètres → Marketing), mounted
  * once in the root layout.
@@ -27,6 +31,8 @@ const UNKNOWN = '\u0000unknown';
  *   auth pages, the patient plan links and /qr never load a tag.
  * - With "consent required" on (the default), nothing loads before the
  *   visitor accepts the cookie banner; either choice is kept 6 months.
+ * - Intent clicks (events.ts) and an accepted booking request are sent
+ *   as named events, only once the tags are loaded.
  * - Leaving the public site for a private page once tags are loaded is a
  *   full page load (link clicks) or a reload (script navigation), so the
  *   vendors' scripts never run on an app URL.
@@ -91,22 +97,36 @@ export function MarketingTagsLoader() {
     if (settings) trackPageView(settings.tags);
   }, [pathname, settings]);
 
-  // Links into the app become full page loads once a tag is in the page.
+  // Clicks: intent events, and links into the app become full page loads
+  // once a tag is in the page.
   useEffect(() => {
-    if (!allowed) return;
+    if (!allowed || !settings) return;
     const onClick = (event: MouseEvent) => {
       if (!loadedRef.current || event.defaultPrevented || event.button !== 0) return;
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = (event.target as Element | null)?.closest?.('a[href]');
-      if (!(anchor instanceof HTMLAnchorElement) || (anchor.target && anchor.target !== '_self')) return;
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      const intent = isTrackedPath(window.location.pathname)
+        ? eventForHref(anchor.href, window.location.href)
+        : null;
+      if (intent) trackEvent(settings.tags, intent);
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (anchor.target && anchor.target !== '_self') return;
       const url = new URL(anchor.href, window.location.href);
       if (url.origin !== window.location.origin || isTrackedPath(url.pathname)) return;
       event.preventDefault();
-      window.location.assign(url.href);
+      if (intent) window.setTimeout(() => window.location.assign(url.href), EVENT_FLUSH_MS);
+      else window.location.assign(url.href);
+    };
+    const onBooking = () => {
+      if (loadedRef.current) trackEvent(settings.tags, 'booking_sent');
     };
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
-  }, [allowed]);
+    window.addEventListener(BOOKING_SENT_EVENT, onBooking);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      window.removeEventListener(BOOKING_SENT_EVENT, onBooking);
+    };
+  }, [allowed, settings]);
 
   const choose = (choice: ConsentChoice) => {
     writeConsent(choice);

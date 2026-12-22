@@ -381,16 +381,18 @@ html:has([data-theme="showcase"]) {
     margin-top: 1.5rem;
   }
 }
-@media screen and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
+@media screen and (min-height: 660px) and (prefers-reduced-motion: no-preference) {
   [data-theme="showcase"] .sc-day {
     position: sticky;
     top: 4rem;
     height: calc(100svh - 4rem);
     grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+    /* Room for the action bar at the thumb (sticky-cta.tsx). */
+    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
     box-shadow: 0 -30px 60px -30px rgba(25, 25, 25, 0.22);
   }
 }
-@media screen and (min-height: 600px) and (min-width: 640px) and (prefers-reduced-motion: no-preference) {
+@media screen and (min-height: 660px) and (min-width: 640px) and (prefers-reduced-motion: no-preference) {
   [data-theme="showcase"] .sc-day {
     top: 4.5rem;
     height: calc(100svh - 4.5rem);
@@ -399,6 +401,9 @@ html:has([data-theme="showcase"]) {
 }
 @media screen and (min-height: 600px) and (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
   [data-theme="showcase"] .sc-day {
+    position: sticky;
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding-bottom: 0;
     top: 5rem;
     height: calc(100svh - 5rem);
   }

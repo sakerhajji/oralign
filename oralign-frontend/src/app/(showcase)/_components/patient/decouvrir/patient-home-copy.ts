@@ -26,12 +26,12 @@ export const PATIENT_IMAGES = {
   simulationAfter: { src: "/showcase/patient/simulation-after-mist.f2284f02.webp" },
   bracesFoods: { src: "/showcase/patient/braces-foods.ec281a36.webp" },
   alignerApple: { src: "/showcase/patient/aligner-apple.175b4d8f.webp" },
-  bracesWire: { src: "/showcase/patient/braces-wire.ee3670c6.webp" },
+  bracesWire: { src: "/showcase/patient/braces-wire.81ed62ff.webp" },
   alignerInHand: { src: "/showcase/patient/aligner-in-hand.84fe681a.webp" },
-  bracesHiddenSmile: { src: "/showcase/patient/braces-hidden-smile.90758ca2.webp" },
+  bracesHiddenSmile: { src: "/showcase/patient/braces-hidden-smile.4265de23.webp" },
   alignerSmile: { src: "/showcase/patient/aligner-smile.71c6dcf6.webp" },
-  bracesBrushing: { src: "/showcase/patient/braces-brushing.ac15ef05.webp" },
-  alignerBrushing: { src: "/showcase/patient/aligner-brushing.c23d44a3.webp" },
+  bracesBrushing: { src: "/showcase/patient/braces-brushing.acec32ed.webp" },
+  alignerBrushing: { src: "/showcase/patient/aligner-brushing.f55c0c87.webp" },
 } as const;
 
 type ImageKey = keyof typeof PATIENT_IMAGES;

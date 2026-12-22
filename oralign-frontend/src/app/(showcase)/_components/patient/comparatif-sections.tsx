@@ -562,6 +562,7 @@ export function ComparatifPage() {
       {/* ── Closing CTA ──────────────────────────────────────────────── */}
       <section
         id="comparer-en-cabinet"
+        data-cta-rest
         data-section-tone="light"
         aria-labelledby="comparer-en-cabinet-title"
         className="bg-[rgba(25,25,25,0.025)] px-5 py-20 text-[var(--sc-black)] sm:px-8 sm:py-24 lg:px-12 lg:py-28"

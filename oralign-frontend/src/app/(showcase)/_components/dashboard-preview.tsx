@@ -11,7 +11,7 @@ import { SectionHeading } from "./shared/section-heading";
 
 const copy = {
   eyebrow: { fr: "Avant / après", en: "Before / after", ar: "قبل / بعد" },
-  titleA: { fr: "Des cas réels,", en: "Real cases,", ar: "حالات حقيقية،" },
+  titleA: { fr: "Des exemples de cas,", en: "Example cases,", ar: "أمثلة لحالات،" },
   titleB: { fr: "expliqués simplement.", en: "explained simply.", ar: "بشرح بسيط." },
   intro: {
     fr: "Chaque sourire est différent. Ces exemples montrent des situations courantes traitées par aligneurs transparents, toujours après examen et validation du praticien.",

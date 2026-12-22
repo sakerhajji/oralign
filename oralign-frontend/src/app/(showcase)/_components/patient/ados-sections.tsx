@@ -657,6 +657,7 @@ export function AdosPage() {
       {/* Closing CTA */}
       <section
         id="ados-cta"
+        data-cta-rest
         data-section-tone="light"
         aria-labelledby="ados-cta-title"
         className="px-5 py-20 text-[var(--sc-black)] sm:px-8 sm:py-24 lg:px-12 lg:py-28"

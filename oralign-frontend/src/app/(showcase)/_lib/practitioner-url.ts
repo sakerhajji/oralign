@@ -102,6 +102,7 @@ const CITY_AR: Record<string, string> = {
   "le kef": "الكاف",
   siliana: "سليانة",
   zaghouan: "زغوان",
+  "hammam lif": "حمام الأنف",
 };
 
 /**

@@ -1,5 +1,6 @@
 "use client";
 
+import { WearAlignersVideoSection } from "../../_components/patient/decouvrir/wear-aligners-video-section";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import { GuideEmergencySection } from "./guide-emergency-section";
 import { GuideFaqSection } from "./guide-faq-section";
@@ -18,6 +19,7 @@ export function GuidePage() {
     <>
       <GuideHero hero={copy.hero} />
       <GuideScrollProgress progress={copy.progress} />
+      <WearAlignersVideoSection />
 
       {copy.sections.map((section, index) => (
         <GuideTreatmentSection

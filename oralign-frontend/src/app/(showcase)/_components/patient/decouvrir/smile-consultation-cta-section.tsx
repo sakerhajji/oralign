@@ -44,6 +44,7 @@ export function SmileConsultationCtaSection() {
   return (
     <section
       id="consultation"
+      data-cta-rest
       data-section-tone="dark"
       aria-labelledby="consultation-cta-title"
       className="sc-drift relative isolate min-h-[calc(100svh-4rem)] overflow-clip bg-[var(--sc-black)] text-[var(--sc-white)] sm:min-h-[calc(100svh-4.5rem)] lg:min-h-[calc(100svh-5rem)]"

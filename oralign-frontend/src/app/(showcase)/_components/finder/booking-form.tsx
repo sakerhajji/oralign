@@ -5,6 +5,7 @@ import { dict } from "../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import { createAppointment, type AvailabilityResponse } from "../../_lib/finder";
 import { formatDateTime, formatTime, localeOf } from "./format";
+import { BOOKING_SENT_EVENT } from "@/lib/marketing/events";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -109,6 +110,7 @@ export function BookingForm({
 
     if (res.ok) {
       setSuccess(true);
+      window.dispatchEvent(new Event(BOOKING_SENT_EVENT));
       return;
     }
 

@@ -14,21 +14,21 @@ import { getPublicPractitioners } from "../practitioners";
 import { groupByCity } from "../practitioner-url";
 import { HowItWorks } from "../../_components/how-it-works";
 import {
-  DailyLifeSection,
-  GuidePreviewSection,
   OralignHeroSection,
   PrecisionSection,
   SmileConsultationCtaSection,
   SmileFreedomSection,
-  TreatmentDurationSection,
-  WearAlignersVideoSection,
 } from "../../_components/patient/decouvrir-sections";
+import { CitiesSection } from "../../_components/patient/decouvrir/cities-section";
+import { PriceSection } from "../../_components/patient/decouvrir/price-section";
+import { PatientStickyCta } from "../../_components/shared/page-sticky-cta";
 import {
   AlignerBasicsSection,
   BracesVsAlignersSection,
   PatientFaqSection,
 } from "../../_components/patient/decouvrir/patient-home-sections";
 import { dialablePhone } from "../contact-card";
+import { summarizeNetwork } from "../network";
 import { AgirTotSection } from "../../_components/patient/cas-sections";
 import { DashboardPreview } from "../../_components/dashboard-preview";
 import {
@@ -77,30 +77,37 @@ export async function MarketingPageBody({
   );
 }
 
+/** The directory in figures; null when it is empty or out of reach. */
+async function readNetwork() {
+  return summarizeNetwork((await getPublicPractitioners()).data);
+}
+
 async function pageSections(page: MarketingPageKey, lang: Lang) {
   switch (page) {
-    case "home":
+    case "home": {
+      const network = await readNetwork();
       return (
         <>
           <OralignHeroSection />
           <SmileFreedomSection />
           <AlignerBasicsSection />
-          <DailyLifeSection />
           <BracesVsAlignersSection />
-          <GuidePreviewSection />
           <PrecisionSection />
           <HowItWorks />
-          <TreatmentDurationSection />
-          <WearAlignersVideoSection />
+          <PriceSection />
+          <CitiesSection network={network} />
           <PatientFaqSection />
           <SmileConsultationCtaSection />
+          <PatientStickyCta network={network} />
         </>
       );
+    }
     case "cases":
       return (
         <>
           <DashboardPreview id="avant-apres" headingAs="h1" />
           <AgirTotSection />
+          <PatientStickyCta network={await readNetwork()} />
         </>
       );
     case "finder": {
@@ -132,14 +139,29 @@ async function pageSections(page: MarketingPageKey, lang: Lang) {
       // same source as the contact page and the /qr card), never hardcoded.
       const phone = (await getLegalCompany()).phone?.trim();
       const whatsapp = phone ? dialablePhone(phone).replace(/^\+/, "") : null;
-      return <PractitionerLanding whatsapp={whatsapp || null} />;
+      return <PractitionerLanding whatsapp={whatsapp || null} network={await readNetwork()} />;
     }
     case "pricing":
-      return <PrixPage />;
+      return (
+        <>
+          <PrixPage />
+          <PatientStickyCta network={await readNetwork()} />
+        </>
+      );
     case "comparison":
-      return <ComparatifPage />;
+      return (
+        <>
+          <ComparatifPage />
+          <PatientStickyCta network={await readNetwork()} />
+        </>
+      );
     case "teens":
-      return <AdosPage />;
+      return (
+        <>
+          <AdosPage />
+          <PatientStickyCta network={await readNetwork()} />
+        </>
+      );
     case "about":
       return <LegalDocView docKey="about" company={await getLegalCompany()} />;
     case "contact":

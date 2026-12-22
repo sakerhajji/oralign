@@ -28,6 +28,7 @@ export function DarkPhotoSection({
   return (
     <section
       id={id}
+      data-cta-rest
       data-section-tone="dark"
       aria-labelledby={`${id}-title`}
       className="relative isolate overflow-clip bg-[#0f0f0f] text-[var(--sc-white)] lg:flex lg:min-h-[calc(100svh-5rem)] lg:items-center"

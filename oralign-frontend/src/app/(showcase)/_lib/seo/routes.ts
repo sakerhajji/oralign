@@ -100,9 +100,12 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
       path: "/",
       title: "Aligneurs transparents en Tunisie | ORALIGN®",
       description:
-        "Aligneurs transparents ORALIGN® fabriqués en Tunisie, suivis par un dentiste ou un orthodontiste certifié. Adultes, ados, enfants : trouvez un praticien.",
+        "Aligneurs transparents ORALIGN® fabriqués en Tunisie : aligneurs ou bagues, voyez la différence, puis trouvez un dentiste ou un orthodontiste près de chez vous.",
       keywords: [
         "aligneur dentaire",
+        "aligneurs ou bagues",
+        "gouttière ou bagues",
+        "différence aligneurs et bagues",
         "aligneurs transparents",
         "gouttière dentaire",
         "orthodontie invisible",
@@ -118,9 +121,10 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
       path: "/en",
       title: "Clear Aligners in Tunisia — Transparent Aligners | ORALIGN®",
       description:
-        "ORALIGN® transparent aligners made in Tunisia, supervised by a certified dentist or orthodontist, for adults, teens and kids. Find a practitioner near you.",
+        "ORALIGN® transparent aligners made in Tunisia: aligners or braces, see the difference, then find a dentist or orthodontist near you.",
       keywords: [
         "clear aligners",
+        "aligners vs braces",
         "dental aligners",
         "transparent aligners",
         "transparent aligner Tunisia",
@@ -135,9 +139,10 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
       path: "/ar",
       title: "تقويم الأسنان الشفاف في تونس | ORALIGN®",
       description:
-        "تقويم الأسنان الشفاف بدون حديد مع ORALIGN®: مصففات شفافة غير مرئية بإشراف طبيب أسنان معتمد في تونس، للكبار والمراهقين والأطفال. ابحث عن طبيب قريب منك.",
+        "تقويم الأسنان الشفاف بدون حديد مع ORALIGN® في تونس: الفرق مع التقويم المعدني، مراحل العلاج، وطبيب أسنان معتمد قريب منك.",
       keywords: [
         "تقويم شفاف",
+        "الفرق بين التقويم الشفاف والمعدني",
         "تقويم الأسنان الشفاف",
         "تقويم الأسنان بدون حديد",
         "تقويم غير مرئي",
@@ -328,8 +333,10 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
       path: "/praticiens",
       title: "Aligneurs pour dentistes et orthodontistes | ORALIGN®",
       description:
-        "Fabricant tunisien d'aligneurs dentaires pour praticiens : orthodontie digitale, planification 3D, laboratoire local et plateforme de suivi. Devenez partenaire ORALIGN.",
+        "Votre partenaire en aligneurs transparents : planification 3D, fabrication en Tunisie, monitoring, et votre cabinet sur la carte consultée par les patients.",
       keywords: [
+        "partenaire aligneurs transparents",
+        "nouveaux patients dentiste",
         "aligneurs pour dentistes",
         "fournisseur aligneurs dentaires",
         "fabricant aligneurs dentaires",
@@ -347,8 +354,10 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
       path: "/en/for-dentists",
       title: "Clear Aligners for Dentists & Orthodontists | ORALIGN®",
       description:
-        "Tunisian clear aligner manufacturer and orthodontic lab for dental professionals: digital planning, local production, online platform. Join the ORALIGN partner program.",
+        "Your clear aligner partner: 3D planning, made in Tunisia, mid-treatment monitoring, and your practice on the map where patients look for a practitioner.",
       keywords: [
+        "clear aligner partner",
+        "new patients for dentists",
         "clear aligners for dentists",
         "clear aligner supplier Tunisia",
         "aligner manufacturer",
@@ -363,10 +372,12 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
     },
     ar: {
       path: "/ar/for-dentists",
-      title: "مصففات الأسنان للأطباء — برنامج الشراكة | ORALIGN®",
+      title: "تقويم الأسنان الشفاف للأطباء — برنامج الشراكة | ORALIGN®",
       description:
-        "مصنع ومخبر تونسي لمصففات الأسنان الشفافة لفائدة أطباء الأسنان وأخصائيي التقويم: تخطيط رقمي ثلاثي الأبعاد وتصنيع محلي ومنصة متابعة. انضم إلى شركاء ORALIGN.",
+        "شريكك في تقويم الأسنان الشفاف: تخطيط ثلاثي الأبعاد، تصنيع في تونس، متابعة في منتصف العلاج، وعيادتك على الخريطة التي يبحث فيها المرضى عن طبيب.",
       keywords: [
+        "تقويم الأسنان الشفاف للأطباء",
+        "مرضى جدد لطبيب الأسنان",
         "مصففات الأسنان للأطباء",
         "حلول لأطباء الأسنان",
         "مورد مصففات الأسنان",

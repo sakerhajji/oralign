@@ -27,12 +27,12 @@ const heroCopy: Record<
   fr: {
     eyebrow: "Aligneurs dentaires transparents en Tunisie — Made to Shine.",
     intro:
-      "Bienvenue dans l’univers ORALIGN — la marque d’aligneurs invisibles premium qui transforme chaque sourire en une expression de confiance et de lumière.",
+      "Bienvenue dans l’univers ORALIGN — la marque d’aligneurs transparents premium qui transforme chaque sourire en une expression de confiance et de lumière.",
     origin: "Conçus en Allemagne. Fabriqués en Tunisie.",
     practitioner: "Trouver un praticien",
     practitionerHint: "près de chez moi",
-    practitionerSpace: "Espace praticien",
-    practitionerSpaceHint: "professionnels ORALIGN",
+    practitionerSpace: "Vous êtes praticien ?",
+    practitionerSpaceHint: "dentistes et orthodontistes",
     scroll: "Explorer ORALIGN",
     imageAlt: "Le coffret ORALIGN s’ouvre et dévoile l’étui et les aligneurs transparents",
     playFilm: "Lire la vidéo",
@@ -45,8 +45,8 @@ const heroCopy: Record<
     origin: "Designed in Germany. Manufactured in Tunisia.",
     practitioner: "Find a practitioner",
     practitionerHint: "near me",
-    practitionerSpace: "Practitioner space",
-    practitionerSpaceHint: "for ORALIGN professionals",
+    practitionerSpace: "Are you a practitioner?",
+    practitionerSpaceHint: "dentists and orthodontists",
     scroll: "Explore ORALIGN",
     imageAlt: "The ORALIGN box opens to reveal the case and the clear aligners",
     playFilm: "Play the video",
@@ -59,10 +59,10 @@ const heroCopy: Record<
     origin: "تصميم ألماني. صناعة تونسية.",
     practitioner: "ابحث عن طبيب",
     practitionerHint: "بالقرب مني",
-    practitionerSpace: "فضاء الطبيب",
-    practitionerSpaceHint: "لمختصي ORALIGN",
+    practitionerSpace: "هل أنت طبيب أسنان؟",
+    practitionerSpaceHint: "أطباء الأسنان وأخصائيو التقويم",
     scroll: "اكتشف ORALIGN",
-    imageAlt: "صندوق ORALIGN ينفتح ليكشف عن العلبة والمصففات الشفافة",
+    imageAlt: "صندوق ORALIGN ينفتح ليكشف عن العلبة وقوالب التقويم الشفافة",
     playFilm: "تشغيل الفيديو",
     pauseFilm: "إيقاف الفيديو مؤقتاً",
   },
@@ -209,7 +209,7 @@ export function OralignHeroSection() {
             </p>
 
             <Link
-              href="#smile-freedom"
+              href="#aligneur"
               className="mt-8 inline-flex w-fit items-center gap-3 text-[0.58rem] uppercase tracking-[0.28em] text-[rgba(242,245,239,0.56)] no-underline transition-colors hover:text-[var(--sc-sun)] sm:mt-10"
             >
               <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />

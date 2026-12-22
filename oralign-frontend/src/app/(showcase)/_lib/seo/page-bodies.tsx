@@ -5,6 +5,7 @@ import {
   breadcrumbLd,
   dentistServiceLd,
   faqLd,
+  pageFaqLd,
   practitionerListLd,
   procedureLd,
 } from "./jsonld";
@@ -12,16 +13,19 @@ import { getLegalCompany } from "../legal-info";
 import { getPublicPractitioners } from "../practitioners";
 import { groupByCity } from "../practitioner-url";
 import {
-  DailyLifeSection,
-  GuidePreviewSection,
   OralignHeroSection,
-  PrecisionSection,
   SmileConsultationCtaSection,
-  SmileFreedomSection,
   TreatmentDurationSection,
   WearAlignersVideoSection,
 } from "../../_components/patient/decouvrir-sections";
-import { HowItWorks } from "../../_components/how-it-works";
+import {
+  AlignerBasicsSection,
+  BracesVsAlignersSection,
+  DigitalPlanSection,
+  PatientFaqSection,
+  PatientJourneySection,
+} from "../../_components/patient/decouvrir/patient-home-sections";
+import { dialablePhone } from "../contact-card";
 import { AgirTotSection } from "../../_components/patient/cas-sections";
 import { DashboardPreview } from "../../_components/dashboard-preview";
 import {
@@ -45,8 +49,9 @@ import { LegalDocView } from "../../_components/legal/legal-doc-view";
  * can never drift apart structurally — only the language differs.
  *
  * Page-scoped JSON-LD ships from here too (inline, server-rendered):
- * a BreadcrumbList everywhere, plus MedicalProcedure + FAQPage on the
- * home page and the B2B Service schema on the practitioners landing.
+ * a BreadcrumbList everywhere, MedicalProcedure on the home page, the B2B
+ * Service schema on the practitioners landing, and a FAQPage wherever a
+ * FAQ is visible (home, practitioners, guide).
  */
 export async function MarketingPageBody({
   page,
@@ -59,6 +64,7 @@ export async function MarketingPageBody({
     <>
       <JsonLd data={breadcrumbLd(page, lang)} />
       {page === "home" && <JsonLd data={procedureLd(lang)} />}
+      {(page === "home" || page === "practitioners") && <JsonLd data={pageFaqLd(page, lang)} />}
       {/* FAQPage lives on the guide pages: that's where the FaqSection the
           markup describes is actually visible (Google requirement). */}
       {page === "guide" && <JsonLd data={faqLd(lang)} />}
@@ -74,13 +80,13 @@ async function pageSections(page: MarketingPageKey, lang: Lang) {
       return (
         <>
           <OralignHeroSection />
-          <SmileFreedomSection />
-          <DailyLifeSection />
-          <GuidePreviewSection />
-          <PrecisionSection />
-          <HowItWorks />
+          <AlignerBasicsSection />
+          <BracesVsAlignersSection />
+          <DigitalPlanSection />
           <TreatmentDurationSection />
+          <PatientJourneySection />
           <WearAlignersVideoSection />
+          <PatientFaqSection />
           <SmileConsultationCtaSection />
         </>
       );
@@ -115,8 +121,13 @@ async function pageSections(page: MarketingPageKey, lang: Lang) {
           <CommunauteCta />
         </>
       );
-    case "practitioners":
-      return <PractitionerLanding />;
+    case "practitioners": {
+      // WhatsApp number = the company phone of the billing settings (the
+      // same source as the contact page and the /qr card), never hardcoded.
+      const phone = (await getLegalCompany()).phone?.trim();
+      const whatsapp = phone ? dialablePhone(phone).replace(/^\+/, "") : null;
+      return <PractitionerLanding whatsapp={whatsapp || null} />;
+    }
     case "pricing":
       return <PrixPage />;
     case "comparison":

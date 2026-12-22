@@ -60,6 +60,20 @@ export const dict = {
     practitionerSpace: { fr: "Espace praticien", en: "Practitioner Space", ar: "فضاء الطبيب" } as T,
     findPractitionerCta: { fr: "Trouver un praticien", en: "Find a Practitioner", ar: "ابحث عن طبيب" } as T,
 
+    // ── Audience switch + practitioners landing nav ──
+    audience: { fr: "Vous êtes", en: "You are", ar: "أنت" } as T,
+    audiencePatients: { fr: "Patients", en: "Patients", ar: "المرضى" } as T,
+    audiencePros: { fr: "Praticiens", en: "Practitioners", ar: "الأطباء" } as T,
+    audiencePatientsShort: { fr: "Patient", en: "Patient", ar: "مريض" } as T,
+    audienceProsShort: { fr: "Pro", en: "Pro", ar: "طبيب" } as T,
+    proPatients: { fr: "Nouveaux patients", en: "New patients", ar: "مرضى جدد" } as T,
+    proGains: { fr: "Avantages", en: "Benefits", ar: "المزايا" } as T,
+    proMonitoring: { fr: "Monitoring", en: "Monitoring", ar: "المتابعة" } as T,
+    proBusiness: { fr: "Rentabilité", en: "Profitability", ar: "الربحية" } as T,
+    proFaq: { fr: "Questions", en: "Questions", ar: "أسئلة" } as T,
+    proSignup: { fr: "Créer mon compte", en: "Create my account", ar: "أنشئ حسابي" } as T,
+    proLogin: { fr: "Se connecter", en: "Sign in", ar: "تسجيل الدخول" } as T,
+
     // ── Patient mega-menu (grouped nav) — short menu labels ──
     whyOralign: { fr: "Découvrir", en: "Discover", ar: "اكتشف" } as T,
     clinicalCases: { fr: "Cas", en: "Cases", ar: "حالات" } as T,
@@ -565,9 +579,9 @@ export const dict = {
         ar: "محاكاة ثلاثية الأبعاد تُظهر نتيجتك قبل أن تبدأ.",
       },
       {
-        fr: "22 heures par jour, changement toutes les 1–2 semaines.",
-        en: "22 hours a day, swap to a new set every 1–2 weeks.",
-        ar: "22 ساعة يومياً، تبديل كل أسبوع أو اثنين.",
+        fr: "22 heures par jour, un nouvel aligneur tous les 10 jours.",
+        en: "22 hours a day, a new aligner every 10 days.",
+        ar: "22 ساعة يومياً، قالب جديد كل 10 أيام.",
       },
       {
         fr: "Profitez de votre nouveau sourire et conservez-le avec un retainer.",

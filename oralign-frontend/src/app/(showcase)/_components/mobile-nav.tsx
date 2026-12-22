@@ -12,7 +12,7 @@ import {
   SheetTrigger,
   SheetClose,
 } from "@/components/ui/sheet";
-import { NAV_ITEMS } from "../_lib/nav";
+import type { NavItem } from "../_lib/nav";
 import { dict, LANGS, type Lang } from "../_lib/i18n/dict";
 import {
   useLocalizedHref,
@@ -23,12 +23,11 @@ import {
 const FINDER_HREF = "/trouver-un-praticien";
 const PRACTITIONER_SPACE_HREF = "/praticiens";
 
-export function MobileNav() {
+export function MobileNav({ isPro, navItems }: { isPro: boolean; navItems: readonly NavItem[] }) {
   const { lang, setLang } = useShowcaseLang();
   const l = useLocalizedHref();
   const siblingFor = useLocalizedSibling();
   const [open, setOpen] = useState(false);
-  const navItems = NAV_ITEMS;
   const [openId, setOpenId] = useState<string | null>(null);
   const navLabel = (key: string): string =>
     dict.nav[key as keyof typeof dict.nav]?.[lang] ?? key;
@@ -208,18 +207,18 @@ export function MobileNav() {
           <div className="mt-auto flex flex-col gap-3 pt-8">
             <SheetClose asChild>
               <Link
-                href={l(FINDER_HREF)}
+                href={isPro ? "/signup" : l(FINDER_HREF)}
                 className="block w-full bg-[var(--sc-sun)] px-5 py-4 text-center text-[0.76rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)]"
               >
-                {dict.nav.findPractitionerCta[lang]}
+                {isPro ? dict.nav.proSignup[lang] : dict.nav.findPractitionerCta[lang]}
               </Link>
             </SheetClose>
             <SheetClose asChild>
               <Link
-                href={l(PRACTITIONER_SPACE_HREF)}
+                href={isPro ? "/login" : l(PRACTITIONER_SPACE_HREF)}
                 className="block w-full border border-[var(--sc-black)] px-5 py-4 text-center text-[0.76rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-black)] hover:text-[var(--sc-white)]"
               >
-                {dict.nav.practitionerSpace[lang]}
+                {isPro ? dict.nav.proLogin[lang] : dict.nav.practitionerSpace[lang]}
               </Link>
             </SheetClose>
           </div>

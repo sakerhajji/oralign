@@ -6,6 +6,8 @@ import type { DayOfWeek, PractitionerDetail, PublicPractitioner } from "../finde
 import { mediaUrl } from "../finder";
 import { FINDER_PATH, cityLabel, cityPath, practitionerPath, type CityGroup } from "../practitioner-url";
 import { guideCopy } from "../../guide/_components/guide-copy";
+import { patientFaqCopy } from "../../_components/patient/decouvrir/patient-home-copy";
+import { proFaqCopy } from "../../_components/practitioner-landing/pro-copy";
 
 /**
  * Server-rendered JSON-LD. The previous implementation used next/script
@@ -237,6 +239,24 @@ export function breadcrumbLd(key: MarketingPageKey, lang: Lang) {
       position: i + 1,
       name: item.name,
       item: absoluteUrl(item.path),
+    })),
+  };
+}
+
+/**
+ * FAQPage for the questions the home (patients) and the practitioners
+ * landing show in their own FAQ sections — the markup describes what is
+ * visible on that page, nothing more.
+ */
+export function pageFaqLd(page: "home" | "practitioners", lang: Lang) {
+  const items = page === "home" ? patientFaqCopy.items : proFaqCopy.items;
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.q[lang],
+      acceptedAnswer: { "@type": "Answer", text: item.a[lang] },
     })),
   };
 }

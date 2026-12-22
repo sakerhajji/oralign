@@ -5,10 +5,11 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { NAV_ITEMS, type NavItem } from "../_lib/nav";
+import { NAV_ITEMS, PRO_NAV_ITEMS, type NavItem } from "../_lib/nav";
 import { dict } from "../_lib/i18n/dict";
 import { useLocalizedHref, useShowcaseLang } from "../_lib/i18n/lang-context";
 import { MobileNav } from "./mobile-nav";
+import { AudienceSwitch, useIsProPage } from "./audience-switch";
 
 // The public site is the patient website with one nav. Two clear actions
 // live in the header: "Trouver un praticien" (the public finder) and
@@ -16,7 +17,6 @@ import { MobileNav } from "./mobile-nav";
 // before funnelling to /signup and /login (a crawlable marketing page
 // beats a bare login form, for practitioners and for search engines).
 const FINDER_HREF = "/trouver-un-praticien";
-const PRACTITIONER_SPACE_HREF = "/praticiens";
 
 export function Header() {
   const { lang } = useShowcaseLang();
@@ -24,7 +24,9 @@ export function Header() {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [active, setActive] = useState<string | null>(null);
-  const navItems = NAV_ITEMS;
+  const isPro = useIsProPage(pathname);
+  // The practitioners landing gets its own nav: the anchors of its sections.
+  const navItems = isPro ? PRO_NAV_ITEMS : NAV_ITEMS;
   const navLabel = (key: string): string =>
     dict.nav[key as keyof typeof dict.nav]?.[lang] ?? key;
 
@@ -54,9 +56,16 @@ export function Header() {
   // A top-level item is active when its page is current (or one of its
   // children lives on the current page); a dropdown child is active when
   // its section is the one in view (tracked by the observer below).
-  const isItemActive = (item: NavItem): boolean =>
-    pathname === l(item.href).split("#")[0] ||
-    (item.children ?? []).some((c) => l(c.href).split("#")[0] === pathname);
+  const isItemActive = (item: NavItem): boolean => {
+    const [route, hash] = l(item.href).split("#");
+    // An in-page anchor (the practitioners nav) is active while its
+    // section is on screen, not merely because the page is open.
+    if (hash && !item.children?.length) return route === pathname && activeSection === hash;
+    return (
+      pathname === route ||
+      (item.children ?? []).some((c) => l(c.href).split("#")[0] === pathname)
+    );
+  };
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -97,6 +106,9 @@ export function Header() {
       ].join(" ")}
     >
       <div className="relative mx-auto flex h-16 max-w-[1400px] items-center px-4 sm:h-[72px] sm:px-6 lg:h-20 lg:px-12">
+        {/* Phones: the audience switch on the left, opposite the menu. */}
+        <AudienceSwitch isPro={isPro} compact className="lg:hidden" />
+
         {/* Logo — absolute-centered on <lg, inline on lg+ */}
         <Link
           href={l("/")}
@@ -196,19 +208,14 @@ export function Header() {
 
         {/* Right cluster — the two public actions on lg+; hamburger on <lg */}
         <div className="ms-auto flex shrink-0 items-center gap-2 sm:gap-3">
+          <AudienceSwitch isPro={isPro} className="hidden lg:block" />
           <Link
-            href={l(PRACTITIONER_SPACE_HREF)}
-            className="hidden items-center px-2 py-2 text-[0.68rem] font-medium uppercase tracking-[0.16em] text-[var(--sc-text-mid)] no-underline transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)] lg:inline-flex xl:px-3 xl:text-[0.72rem]"
-          >
-            {dict.nav.practitionerSpace[lang]}
-          </Link>
-          <Link
-            href={l(FINDER_HREF)}
+            href={isPro ? "/signup" : l(FINDER_HREF)}
             className="hidden min-h-11 items-center bg-[var(--sc-sun)] px-4 py-3 text-[0.68rem] font-semibold uppercase tracking-[0.15em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2,#f9d96a)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)] lg:inline-flex xl:px-5 xl:text-[0.72rem]"
           >
-            {dict.nav.findPractitionerCta[lang]}
+            {isPro ? dict.nav.proSignup[lang] : dict.nav.findPractitionerCta[lang]}
           </Link>
-          <MobileNav />
+          <MobileNav isPro={isPro} navItems={navItems} />
         </div>
       </div>
     </header>

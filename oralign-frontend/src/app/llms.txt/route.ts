@@ -5,6 +5,8 @@ import { cityPath, frInCity, groupByCity, isIndexableCity, practitionerPath } fr
 import { partnerPractitionerCount } from "../(showcase)/_lib/i18n/dict";
 import { getPublishedPosts } from "../(showcase)/blog/_lib/fetch";
 import { FOOTER_LEGAL_KEYS, legalDocMeta } from "@/lib/legal/legal-content";
+import { patientFaqCopy } from "../(showcase)/_components/patient/decouvrir/patient-home-copy";
+import { proFaqCopy } from "../(showcase)/_components/practitioner-landing/pro-copy";
 
 /**
  * /llms.txt — a plain-text map of the site for AI answer engines (ChatGPT
@@ -54,6 +56,14 @@ export async function GET() {
     "## Pages principales",
     ...pages.map((page) => `- [${page.title}](${absoluteUrl(page.path)}): ${page.description}`),
     "",
+    // The same answers the home and the practitioners page show in their
+    // FAQ sections (and their FAQPage markup), for engines that quote.
+    "## Questions des patients",
+    ...patientFaqCopy.items.flatMap((item) => [`### ${item.q.fr}`, item.a.fr, ""]),
+    "## Pour les dentistes et les orthodontistes",
+    `Page : ${absoluteUrl(MARKETING_PAGES.practitioners.fr.path)}`,
+    "",
+    ...proFaqCopy.items.flatMap((item) => [`### ${item.q.fr}`, item.a.fr, ""]),
     "## Praticiens partenaires",
     ...(practitioners.length
       ? practitioners.map(

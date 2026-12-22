@@ -72,10 +72,23 @@ export const PATIENT_NAV_ITEMS: readonly NavItem[] = [
   { id: "blogs", labelKey: "blogs", href: "/blog" },
 ] as const;
 
-/** The single public nav (patient website). */
+/**
+ * The practitioners landing (/praticiens) has its own nav: anchors of the
+ * page's sections (ids in practitioner-landing.tsx), so a dentist is not
+ * sent into the patient menu.
+ */
+export const PRO_NAV_ITEMS: readonly NavItem[] = [
+  { id: "pro-patients", labelKey: "proPatients", href: "/praticiens#nouveaux-patients" },
+  { id: "pro-gains", labelKey: "proGains", href: "/praticiens#avantages" },
+  { id: "pro-monitoring", labelKey: "proMonitoring", href: "/praticiens#monitoring" },
+  { id: "pro-business", labelKey: "proBusiness", href: "/praticiens#rentabilite" },
+  { id: "pro-faq", labelKey: "proFaq", href: "/praticiens#questions-pro" },
+] as const;
+
+/** The patient nav (every public page but the practitioners landing). */
 export const NAV_ITEMS = PATIENT_NAV_ITEMS;
 
-/** Kept for the Header/MobileNav call site — always the patient nav now. */
+/** Kept for the Header/MobileNav call site. */
 export function getShowcaseNavItems(): readonly NavItem[] {
   return PATIENT_NAV_ITEMS;
 }

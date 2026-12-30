@@ -45,6 +45,10 @@
 
 *L'accueil du site vitrine sur ordinateur.*
 
+<img src="../images/p-avant-apres-phone.jpg" alt="La section « Avant / après » de l'accueil sur téléphone." width="300">
+
+*La section « Avant / après » de l'accueil sur téléphone : toucher un nom change la photo, le curseur compare les deux.*
+
 ## Où est le code
 
 Chemins depuis la racine du dépôt.

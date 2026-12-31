@@ -1,454 +1,559 @@
 import type { Lang } from "../../../_lib/i18n/dict";
 
 /**
- * Copy of the patient home sections added in December 2026 (what an
- * aligner is, the day with braces vs the day with ORALIGN, the questions).
- * Written for someone who knows nothing about
- * orthodontics: short words, one idea per line.
+ * Copy of the patient home, from the owner's own mockup (January 2027):
+ * what an aligner is, aligners or braces, the series, the five steps, the
+ * three rules and the four questions everyone asks. Written for someone
+ * who knows nothing about orthodontics: short words, one idea per line.
  *
- * Clinical facts stay the ones the site already states: 22 h a day, a new
- * aligner every 10 days, 12 to 18 months on average, the practitioner
- * decides. The pictures of the comparison are illustrations (the section
- * says so), not ORALIGN patients.
+ * The clinical statements are the owner's. The illustrated pictures are
+ * said to be illustrations; the photographs of real patients are said to
+ * be real.
  */
 
-type T = Record<Lang, string>;
+export type T = Record<Lang, string>;
+const t = (fr: string, en: string, ar: string): T => ({ fr, en, ar });
 
 /** Hashed file names: public/showcase is served immutable for a year. */
 export const PATIENT_IMAGES = {
-  alignerInCase: { src: "/showcase/patient/aligner-in-case.a820304a.webp" },
+  caseOpen: "/showcase/patient/aligner-in-open-case.929f1d2e.webp",
+  onTeeth: "/showcase/patient/aligner-on-teeth.6562b93e.webp",
+  gumLine: "/showcase/patient/aligner-gum-line.133f9f07.webp",
   // One frame, two mouths matched to each other: the slider wipes between
   // them (same crop, same tooth shade — an aligner does not whiten teeth).
-  smileBraces: { src: "/showcase/patient/smile-braces.57b6bb64.webp" },
-  smileAligner: { src: "/showcase/patient/smile-aligner.5e5f81fb.webp" },
+  smileBraces: "/showcase/patient/smile-braces.57b6bb64.webp",
+  smileAligner: "/showcase/patient/smile-aligner.5e5f81fb.webp",
   // On the page's own ground (Porcelain Mist), so the arch floats on it.
-  simulationBefore: { src: "/showcase/patient/simulation-before-mist.20d9ccaa.webp" },
-  simulationAfter: { src: "/showcase/patient/simulation-after-mist.f2284f02.webp" },
-  bracesFoods: { src: "/showcase/patient/braces-foods.ec281a36.webp" },
-  alignerApple: { src: "/showcase/patient/aligner-apple.175b4d8f.webp" },
-  bracesWire: { src: "/showcase/patient/braces-wire.81ed62ff.webp" },
-  alignerInHand: { src: "/showcase/patient/aligner-in-hand.84fe681a.webp" },
-  bracesHiddenSmile: { src: "/showcase/patient/braces-hidden-smile.4265de23.webp" },
-  alignerSmile: { src: "/showcase/patient/aligner-smile.71c6dcf6.webp" },
-  bracesBrushing: { src: "/showcase/patient/braces-brushing.acec32ed.webp" },
-  alignerBrushing: { src: "/showcase/patient/aligner-brushing.f55c0c87.webp" },
+  simulationBefore: "/showcase/patient/simulation-before-mist.20d9ccaa.webp",
+  simulationAfter: "/showcase/patient/simulation-after-mist.f2284f02.webp",
+  planning: "/showcase/patient/planning-3d.38f189f4.webp",
+  simulationTablet: "/showcase/patient/simulation-tablet.6b8cf31c.webp",
+  simulationReceived: "/showcase/patient/simulation-received.dd36cda0.webp",
+  bracesFoods: "/showcase/patient/braces-foods.ec281a36.webp",
+  bracesWire: "/showcase/patient/braces-wire.81ed62ff.webp",
+  bracesHiddenSmile: "/showcase/patient/braces-hidden-smile.4265de23.webp",
+  bracesBrushing: "/showcase/patient/braces-brushing.acec32ed.webp",
+  alignerApple: "/showcase/patient/aligner-apple.175b4d8f.webp",
+  alignerInHand: "/showcase/patient/aligner-in-hand.84fe681a.webp",
+  alignerSmile: "/showcase/patient/aligner-smile.71c6dcf6.webp",
+  alignerSeaside: "/showcase/patient/aligner-seaside.42a62352.webp",
+  alignerBrushing: "/showcase/patient/aligner-brushing.f55c0c87.webp",
+  gumsPlaque: "/showcase/patient/gums-plaque.bc263bbf.webp",
+  gumsSwollen: "/showcase/patient/gums-swollen.188543a9.webp",
+  gumsStains: "/showcase/patient/gums-stains.5a3a0f53.webp",
 } as const;
 
-type ImageKey = keyof typeof PATIENT_IMAGES;
+type Photo = { image: keyof typeof PATIENT_IMAGES; alt: T; title: T; text: T };
 
-// ── 1. What an aligner is + how it moves teeth ─────────────────────────
-
-export const basicsCopy = {
-  title: {
-    fr: "Un aligneur, c'est quoi ?",
-    en: "What is an aligner?",
-    ar: "ما هو قالب التقويم الشفاف؟",
-  } as T,
-  lead: {
-    fr: "Une gouttière transparente et très fine, faite sur mesure pour vos dents. Elle se clipse sur les dents et se retire avec les doigts.",
-    en: "A very thin, transparent tray made to measure for your teeth. It clips onto your teeth and comes off with your fingers.",
-    ar: "قالب شفاف ورقيق جداً، يُصنع على مقاس أسنانك. يُركَّب على الأسنان ويُنزع بالأصابع.",
-  } as T,
-  plan: {
-    fr: "Vos dents sont scannées en 3D et le traitement est planifié étape par étape : vous voyez votre futur sourire avant de porter le premier aligneur.",
-    en: "Your teeth are scanned in 3D and the treatment is planned step by step: you see your future smile before you wear the first aligner.",
-    ar: "تُمسح أسنانك بتقنية ثلاثية الأبعاد ويُخطَّط العلاج خطوة بخطوة: ترى ابتسامتك المستقبلية قبل أن ترتدي أول قالب.",
-  } as T,
-  principleRule: {
-    fr: "Chaque aligneur déplace vos dents d'un petit pas. Tous les 10 jours, vous passez au suivant, jusqu'au sourire prévu.",
-    en: "Each aligner moves your teeth one small step. Every 10 days you move on to the next one, until you reach the planned smile.",
-    ar: "كل قالب يحرّك أسنانك خطوة صغيرة. كل 10 أيام تنتقل إلى القالب التالي، حتى تصل إلى الابتسامة المخطط لها.",
-  } as T,
-  sliderCaption: {
-    fr: "Une vraie simulation ORALIGN",
-    en: "A real ORALIGN simulation",
-    ar: "محاكاة حقيقية من ORALIGN",
-  } as T,
-  sliderLabels: {
-    before: { fr: "Avant", en: "Before", ar: "قبل" } as T,
-    after: { fr: "Après", en: "After", ar: "بعد" } as T,
-    slider: {
-      fr: "Comparer avant et après : déplacez le curseur",
-      en: "Compare before and after: move the slider",
-      ar: "قارن بين قبل وبعد: حرّك المؤشر",
-    } as T,
-  },
-  beforeAlt: {
-    fr: "Simulation ORALIGN, arcade inférieure avant traitement : les incisives se chevauchent",
-    en: "ORALIGN simulation, lower arch before treatment: the front teeth overlap",
-    ar: "محاكاة ORALIGN للفك السفلي قبل العلاج: الأسنان الأمامية متراكبة",
-  } as T,
-  afterAlt: {
-    fr: "Simulation ORALIGN, arcade inférieure après traitement : les incisives sont alignées",
-    en: "ORALIGN simulation, lower arch after treatment: the front teeth are aligned",
-    ar: "محاكاة ORALIGN للفك السفلي بعد العلاج: الأسنان الأمامية مصطفة",
-  } as T,
-  facts: [
-    {
-      value: { fr: "22 h", en: "22 h", ar: "22 ساعة" },
-      label: {
-        fr: "par jour : le temps de port qui fait avancer le traitement",
-        en: "a day: the wear time that moves the treatment forward",
-        ar: "في اليوم: مدة الارتداء التي تجعل العلاج يتقدم",
-      },
-    },
-    {
-      value: { fr: "10 jours", en: "10 days", ar: "10 أيام" },
-      label: {
-        fr: "puis vous passez à l'aligneur suivant",
-        en: "then you move on to the next aligner",
-        ar: "ثم تنتقل إلى القالب التالي",
-      },
-    },
-    {
-      value: { fr: "12 à 18 mois", en: "12 to 18 months", ar: "12 إلى 18 شهراً" },
-      label: {
-        fr: "la durée moyenne ; votre praticien vous donne la vôtre",
-        en: "on average; your practitioner tells you yours",
-        ar: "في المتوسط؛ طبيبك يحدد مدة علاجك",
-      },
-    },
-  ] as { value: T; label: T }[],
+export const sliderCopy = {
+  before: t("Avant", "Before", "قبل"),
+  after: t("Après", "After", "بعد"),
+  label: t(
+    "Comparer avant et après : déplacez le curseur",
+    "Compare before and after: move the slider",
+    "قارن بين قبل وبعد: حرّك المؤشر",
+  ),
 } as const;
 
-// ── 2. The same day, with braces and with ORALIGN ──────────────────────
+// ── 1. What an aligner is ──────────────────────────────────────────────
 
-export type CompareMoment = {
-  id: string;
-  time: T;
-  title: T;
-  braces: { text: T; image: ImageKey; alt: T };
-  aligners: { text: T; image: ImageKey; alt: T };
-};
+export const alignerCopy = {
+  title: t("C'est quoi, un aligneur ?", "What is an aligner?", "ما هو القالب الشفاف؟"),
+  lead: t(
+    "Une gouttière transparente et très fine, faite sur mesure, qui se clipse sur vos dents et se retire avec les doigts.",
+    "A very thin, clear, custom-made tray that clips onto your teeth and comes off with your fingers.",
+    "قالب شفاف ورقيق جداً، مصنوع على مقاس أسنانك، يُثبَّت عليها ويُنزع بالأصابع.",
+  ),
+  photosLabel: t("L'aligneur en deux photos", "The aligner in two photos", "القالب في صورتين"),
+  photos: [
+    {
+      image: "caseOpen",
+      alt: t(
+        "Aligneur transparent ORALIGN posé dans son étui jaune ouvert, avec son miroir",
+        "Clear ORALIGN aligner in its open yellow case, with its mirror",
+        "قالب ORALIGN شفاف في علبته الصفراء المفتوحة مع مرآتها",
+      ),
+      title: t("Hors de la bouche", "Out of the mouth", "خارج الفم"),
+      text: t("Fin, transparent, rangé dans son étui.", "Thin, clear, stored in its case.", "رقيق وشفاف ومحفوظ في علبته."),
+    },
+    {
+      image: "alignerSmile",
+      alt: t(
+        "Sourire avec un aligneur transparent presque invisible",
+        "Smile with an almost invisible clear aligner",
+        "ابتسامة مع قالب شفاف يكاد لا يُرى",
+      ),
+      title: t("En bouche", "In the mouth", "داخل الفم"),
+      text: t("Presque invisible, même de près.", "Almost invisible, even up close.", "يكاد لا يُرى، حتى عن قرب."),
+    },
+  ] as Photo[],
+  words: [
+    t("Transparent", "Clear", "شفاف"),
+    t("Sur mesure", "Custom-made", "على المقاس"),
+    t("Amovible", "Removable", "قابل للنزع"),
+  ],
+} as const;
+
+// ── 2. Aligners or braces ──────────────────────────────────────────────
 
 export const compareCopy = {
-  title: {
-    fr: "Aligneurs ou bagues ? Vivez la même journée avec les deux.",
-    en: "Aligners or braces? Live the same day with both.",
-    ar: "تقويم شفاف أم تقويم معدني؟ عِش نفس اليوم مع الاثنين.",
-  } as T,
-  lead: {
-    fr: "Les deux redressent les dents. Ce qui change, c'est votre quotidien.",
-    en: "Both straighten teeth. What changes is your everyday life.",
-    ar: "الاثنان يقوّمان الأسنان. الفرق في حياتك اليومية.",
-  } as T,
-  sliderLabel: {
-    fr: "Comparer le sourire avec des bagues et avec ORALIGN : déplacez le curseur",
-    en: "Compare the smile with braces and with ORALIGN: move the slider",
-    ar: "قارن الابتسامة مع التقويم المعدني ومع ORALIGN: حرّك المؤشر",
-  } as T,
-  sides: {
-    braces: { fr: "Avec des bagues", en: "With braces", ar: "مع التقويم المعدني" } as T,
-    aligners: { fr: "Avec ORALIGN", en: "With ORALIGN", ar: "مع ORALIGN" } as T,
-  },
-  morning: {
-    id: "matin",
-    time: { fr: "08:00", en: "8 am", ar: "08:00" },
-    title: { fr: "Devant le miroir", en: "In front of the mirror", ar: "أمام المرآة" },
-    braces: {
-      text: {
-        fr: "Le métal se voit dès le premier sourire.",
-        en: "The metal shows from the very first smile.",
-        ar: "المعدن يظهر من أول ابتسامة.",
-      },
-      image: "smileBraces",
-      alt: {
-        fr: "Sourire avec des bagues métalliques",
-        en: "Smile with metal braces",
-        ar: "ابتسامة مع تقويم معدني",
-      },
-    },
-    aligners: {
-      text: {
-        fr: "Transparent, il épouse vos dents : on le remarque à peine.",
-        en: "Transparent, it hugs your teeth: people barely notice it.",
-        ar: "شفاف ويلتصق بأسنانك: بالكاد يلاحظه أحد.",
-      },
-      image: "smileAligner",
-      alt: {
-        fr: "Le même sourire avec un aligneur transparent",
-        en: "The same smile with a transparent aligner",
-        ar: "نفس الابتسامة مع قالب شفاف",
-      },
-    },
-  } as CompareMoment,
-  moments: [
+  title: t("Aligneurs ou bagues ?", "Aligners or braces?", "التقويم الشفاف أم المعدني؟"),
+  sliderLabel: t(
+    "Comparer les bagues et les aligneurs : déplacez le curseur",
+    "Compare braces and aligners: move the slider",
+    "قارن بين التقويم المعدني والشفاف: حرّك المؤشر",
+  ),
+  bracesAlt: t("Sourire avec des bagues métalliques", "Smile with metal braces", "ابتسامة مع تقويم معدني"),
+  alignersAlt: t("Sourire avec un aligneur transparent", "Smile with a clear aligner", "ابتسامة مع قالب شفاف"),
+  braces: t("Les bagues", "Braces", "التقويم المعدني"),
+  aligners: t("Les aligneurs", "Aligners", "القوالب الشفافة"),
+  rows: [
+    { braces: t("Visibles", "Visible", "ظاهر"), aligners: t("Presque invisibles", "Almost invisible", "تكاد لا تُرى") },
     {
-      id: "dejeuner",
-      time: { fr: "13:00", en: "1 pm", ar: "13:00" },
-      title: { fr: "Le déjeuner", en: "Lunch", ar: "الغداء" },
-      braces: {
-        text: {
-          fr: "Pomme, baguette, maïs, caramel : à éviter, ou à couper en petits morceaux.",
-          en: "Apples, baguette, corn, toffee: avoid them, or cut them into small pieces.",
-          ar: "التفاح، الخبز، الذرة، الكراميل: تتجنبها أو تقطعها قطعاً صغيرة.",
-        },
-        image: "bracesFoods",
-        alt: {
-          fr: "Pomme, pain croustillant, pop-corn, caramels, fruits secs, chewing-gum, maïs",
-          en: "Apple, crusty bread, popcorn, toffees, nuts, chewing gum, corn",
-          ar: "تفاح، خبز مقرمش، فشار، كراميل، مكسرات، علكة، ذرة",
-        },
-      },
-      aligners: {
-        text: {
-          fr: "Vous retirez l'aligneur, vous mangez de tout, puis vous le remettez.",
-          en: "You take the aligner out, eat whatever you like, then put it back.",
-          ar: "تنزع القالب، تأكل ما تشاء، ثم تعيده.",
-        },
+      braces: t("Collées jour et nuit", "Bonded day and night", "ملتصق ليلاً ونهاراً"),
+      aligners: t("Amovibles", "Removable", "قابلة للنزع"),
+    },
+    {
+      braces: t("Aliments interdits", "Forbidden foods", "أطعمة ممنوعة"),
+      aligners: t("Vous mangez de tout", "You eat everything", "تأكل كل شيء"),
+    },
+    {
+      braces: t("Urgences possibles", "Possible emergencies", "حالات طارئة محتملة"),
+      aligners: t("Très peu d'urgences", "Very few emergencies", "حالات طارئة قليلة جداً"),
+    },
+    {
+      braces: t("Gencives souvent irritées", "Gums often irritated", "لثة متهيّجة في أحيان كثيرة"),
+      aligners: t("Gencives préservées", "Gums protected", "لثة محميّة"),
+    },
+  ],
+  withAligners: {
+    title: t("Ce qui change avec ORALIGN", "What changes with ORALIGN", "ما الذي يتغيّر مع ORALIGN"),
+    photos: [
+      {
         image: "alignerApple",
-        alt: {
-          fr: "Homme qui croque une pomme en terrasse",
-          en: "Man biting into an apple on a terrace",
-          ar: "رجل يقضم تفاحة في مقهى",
-        },
+        alt: t("Patient croquant une pomme en terrasse", "Patient biting into an apple on a terrace", "مريض يقضم تفاحة على شرفة"),
+        title: t("Vous mangez de tout", "You eat everything", "تأكل كل شيء"),
+        text: t("Vous retirez l'aligneur le temps du repas.", "You take the aligner out while you eat.", "تنزع القالب أثناء الأكل."),
       },
-    },
-    {
-      id: "imprevu",
-      time: { fr: "16:00", en: "4 pm", ar: "16:00" },
-      title: { fr: "Un imprévu", en: "Something goes wrong", ar: "طارئ" },
-      braces: {
-        text: {
-          fr: "Un fil qui pique la joue, une attache qui se décolle : rendez-vous en urgence.",
-          en: "A wire poking your cheek, a bracket coming loose: an emergency visit.",
-          ar: "سلك يجرح الخد أو قطعة تنفصل: موعد طارئ عند الطبيب.",
-        },
-        image: "bracesWire",
-        alt: {
-          fr: "Jeune homme gêné par un fil de bague qui pique la joue",
-          en: "Young man bothered by a brace wire poking his cheek",
-          ar: "شاب يتألم من سلك التقويم في خده",
-        },
-      },
-      aligners: {
-        text: {
-          fr: "Ni fil ni attache collée : les urgences sont très rares.",
-          en: "No wire, no glued bracket: emergencies are very rare.",
-          ar: "لا سلك ولا قطع ملصقة: الحالات الطارئة نادرة جداً.",
-        },
+      {
         image: "alignerInHand",
-        alt: {
-          fr: "Femme souriante qui tient son aligneur transparent",
-          en: "Smiling woman holding her transparent aligner",
-          ar: "امرأة مبتسمة تمسك قالبها الشفاف",
-        },
+        alt: t("Patiente tenant son aligneur transparent", "Patient holding her clear aligner", "مريضة تمسك قالبها الشفاف"),
+        title: t("Vous gardez la main", "You stay in control", "أنت من يتحكّم"),
+        text: t("Il se retire en deux secondes.", "It comes out in two seconds.", "يُنزع في ثانيتين."),
       },
-    },
-    {
-      id: "photo",
-      time: { fr: "19:00", en: "7 pm", ar: "19:00" },
-      title: { fr: "Une photo, une fête", en: "A photo, a party", ar: "صورة، حفلة" },
-      braces: {
-        text: {
-          fr: "On finit par cacher son sourire.",
-          en: "You end up hiding your smile.",
-          ar: "ينتهي بك الأمر إلى إخفاء ابتسامتك.",
-        },
-        image: "bracesHiddenSmile",
-        alt: {
-          fr: "Femme qui cache son sourire avec la main",
-          en: "Woman hiding her smile behind her hand",
-          ar: "امرأة تخفي ابتسامتها بيدها",
-        },
+      {
+        image: "alignerSeaside",
+        alt: t(
+          "Une femme souriante, son aligneur transparent à la main, en bord de mer",
+          "A smiling woman by the sea, her clear aligner in her hand",
+          "امرأة مبتسمة على شاطئ البحر وفي يدها قالبها الشفاف",
+        ),
+        title: t("Personne ne le remarque", "Nobody notices", "لا أحد يلاحظه"),
+        text: t("Vous souriez sans y penser.", "You smile without thinking about it.", "تبتسم دون أن تفكّر فيه."),
       },
-      aligners: {
-        text: {
-          fr: "Vous souriez sans y penser.",
-          en: "You smile without thinking about it.",
-          ar: "تبتسم دون أن تفكر في الأمر.",
-        },
-        image: "alignerSmile",
-        alt: {
-          fr: "Sourire avec un aligneur transparent",
-          en: "Smile with a transparent aligner",
-          ar: "ابتسامة مع قالب شفاف",
-        },
+    ] as Photo[],
+    gumsTitle: t("Et les gencives sont préservées", "And the gums are protected", "واللثة محميّة"),
+    gumsText: t(
+      "L'aligneur épouse la dent et s'arrête au bord de la gencive.",
+      "The aligner hugs the tooth and stops at the gum line.",
+      "يلتصق القالب بالسنّ ويتوقف عند حافة اللثة.",
+    ),
+    gums: [
+      {
+        image: "onTeeth",
+        alt: t(
+          "Aligneur transparent en place sur les dents, gencives roses et saines",
+          "Clear aligner in place on the teeth, pink healthy gums",
+          "قالب شفاف على الأسنان مع لثة وردية سليمة",
+        ),
+        title: t("Il épouse la dent", "It hugs the tooth", "يلتصق بالسنّ"),
+        text: t(
+          "Lisse, sans bague ni fil pour retenir la plaque.",
+          "Smooth, with no bracket or wire to trap plaque.",
+          "أملس، بلا حاصرات ولا سلك يحتجز البلاك.",
+        ),
       },
-    },
-    {
-      id: "brossage",
-      time: { fr: "22:00", en: "10 pm", ar: "22:00" },
-      title: { fr: "Le brossage", en: "Brushing", ar: "تنظيف الأسنان" },
-      braces: {
-        text: {
-          fr: "Une brossette entre chaque attache, après chaque repas.",
-          en: "A small brush between every bracket, after every meal.",
-          ar: "فرشاة صغيرة بين كل قطعة، بعد كل وجبة.",
-        },
-        image: "bracesBrushing",
-        alt: {
-          fr: "Femme qui nettoie ses bagues avec une brossette",
-          en: "Woman cleaning her braces with an interdental brush",
-          ar: "امرأة تنظف تقويمها بفرشاة صغيرة",
-        },
+      {
+        image: "gumLine",
+        alt: t(
+          "Gros plan : le bord de l'aligneur suit le contour de la gencive sans la recouvrir",
+          "Close-up: the edge of the aligner follows the gum line without covering it",
+          "عن قرب: حافة القالب تتبع خط اللثة دون أن تغطّيها",
+        ),
+        title: t("Il s'arrête au bord de la gencive", "It stops at the gum line", "يتوقف عند حافة اللثة"),
+        text: t("Découpé au laser, il ne la touche pas.", "Laser-cut, it does not touch the gum.", "مقصوص بالليزر، ولا يلامس اللثة."),
       },
-      aligners: {
-        text: {
-          fr: "Aligneur retiré : brosse à dents et fil dentaire, comme d'habitude.",
-          en: "Aligner out: toothbrush and floss, as usual.",
-          ar: "تنزع القالب: فرشاة وخيط أسنان كالمعتاد.",
-        },
+      {
         image: "alignerBrushing",
-        alt: {
-          fr: "Femme qui se brosse les dents, son aligneur dans l'autre main",
-          en: "Woman brushing her teeth, holding her aligner in the other hand",
-          ar: "امرأة تنظف أسنانها والقالب في يدها الأخرى",
-        },
+        alt: t(
+          "Patiente qui se brosse les dents, son aligneur retiré",
+          "Patient brushing her teeth with her aligner out",
+          "مريضة تنظّف أسنانها بعد نزع القالب",
+        ),
+        title: t("Un brossage normal", "Normal brushing", "تنظيف عادي"),
+        text: t(
+          "Aligneur retiré, brosse et fil dentaire comme d'habitude.",
+          "Aligner out, brush and floss as usual.",
+          "بعد نزع القالب، فرشاة وخيط أسنان كالمعتاد.",
+        ),
       },
-    },
-  ] as CompareMoment[],
-  verdict: {
-    fr: "Au bout de la journée : le même objectif, et une journée normale.",
-    en: "At the end of the day: the same goal, and a normal day.",
-    ar: "في آخر اليوم: نفس الهدف، ويوم عادي.",
-  } as T,
-  verdictAlt: {
-    fr: "Aligneur transparent ORALIGN au-dessus de son étui jaune",
-    en: "ORALIGN transparent aligner above its yellow case",
-    ar: "قالب ORALIGN الشفاف فوق علبته الصفراء",
-  } as T,
-  illustration: {
-    fr: "Images d'illustration.",
-    en: "Illustrative images.",
-    ar: "صور توضيحية.",
-  } as T,
-  honestTitle: {
-    fr: "L'avis du praticien, en toute franchise",
-    en: "The practitioner's honest view",
-    ar: "رأي الطبيب بكل صراحة",
-  } as T,
-  honestText: {
-    fr: "Les bagues restent un très bon traitement, utile pour certains cas complexes, et elles travaillent sans que vous ayez à y penser. Les aligneurs vous demandent une seule chose : les porter 22 heures par jour. C'est votre dentiste ou votre orthodontiste qui vous dit ce qui convient à votre cas.",
-    en: "Braces remain a very good treatment, useful for some complex cases, and they work without you having to think about them. Aligners ask one thing of you: wear them 22 hours a day. Your dentist or orthodontist tells you what suits your case.",
-    ar: "التقويم المعدني يبقى علاجاً جيداً جداً، ومفيداً لبعض الحالات المعقدة، ويعمل دون أن تفكر فيه. أما التقويم الشفاف فيطلب منك شيئاً واحداً: ارتداءه 22 ساعة في اليوم. طبيب الأسنان أو أخصائي التقويم هو من يحدد ما يناسب حالتك.",
-  } as T,
-  tableCaption: {
-    fr: "Aligneurs transparents et bagues : le résumé",
-    en: "Transparent aligners and braces: the summary",
-    ar: "التقويم الشفاف والتقويم المعدني: الملخص",
-  } as T,
-  tableHead: {
-    criterion: { fr: "Au quotidien", en: "Day to day", ar: "في الحياة اليومية" } as T,
-    braces: { fr: "Bagues", en: "Braces", ar: "التقويم المعدني" } as T,
-    aligners: { fr: "Aligneurs ORALIGN", en: "ORALIGN aligners", ar: "تقويم ORALIGN الشفاف" } as T,
+    ] as Photo[],
+    note: t(
+      "Images d'illustration. Les bagues restent un traitement efficace, avec un brossage très soigneux : votre praticien vérifie si les aligneurs conviennent à votre cas. Les aligneurs se portent 22 heures par jour, sur des dents brossées.",
+      "Illustrative images. Braces remain an effective treatment, with very careful brushing: your practitioner checks whether aligners suit your case. Aligners are worn 22 hours a day, on brushed teeth.",
+      "صور توضيحية. يبقى التقويم المعدني علاجاً فعّالاً مع تنظيف دقيق جداً: يتحقق طبيبك ممّا إذا كانت القوالب الشفافة تناسب حالتك. تُرتدى القوالب 22 ساعة في اليوم على أسنان نظيفة.",
+    ),
   },
-  tableRows: [
-    {
-      criterion: { fr: "Ça se voit ?", en: "Does it show?", ar: "هل يظهر؟" },
-      braces: { fr: "Oui, du métal sur les dents", en: "Yes, metal on the teeth", ar: "نعم، معدن على الأسنان" },
-      aligners: { fr: "À peine : il est transparent", en: "Barely: it is transparent", ar: "بالكاد: إنه شفاف" },
-    },
-    {
-      criterion: { fr: "Manger", en: "Eating", ar: "الأكل" },
-      braces: { fr: "Aliments durs et collants à éviter", en: "Hard and sticky foods to avoid", ar: "تجنب الأطعمة الصلبة واللزجة" },
-      aligners: { fr: "De tout, aligneur retiré", en: "Anything, aligner out", ar: "كل شيء، بعد نزع القالب" },
-    },
-    {
-      criterion: { fr: "Brossage", en: "Brushing", ar: "التنظيف" },
-      braces: { fr: "Long, avec une brossette", en: "Long, with a small brush", ar: "طويل، بفرشاة صغيرة" },
-      aligners: { fr: "Normal", en: "As usual", ar: "عادي" },
-    },
-    {
-      criterion: { fr: "Gencives", en: "Gums", ar: "اللثة" },
-      braces: { fr: "La plaque se loge autour des attaches", en: "Plaque settles around the brackets", ar: "يتجمع البلاك حول القطع" },
-      aligners: { fr: "Bord lisse, au ras de la gencive", en: "Smooth edge along the gum line", ar: "حافة ملساء على خط اللثة" },
-    },
-    {
-      criterion: { fr: "Urgences (fil, attache)", en: "Emergencies (wire, bracket)", ar: "الطوارئ (سلك، قطعة)" },
-      braces: { fr: "Possibles", en: "Possible", ar: "ممكنة" },
-      aligners: { fr: "Très rares", en: "Very rare", ar: "نادرة جداً" },
-    },
-    {
-      criterion: { fr: "Voir le résultat avant de commencer", en: "See the result before starting", ar: "رؤية النتيجة قبل البدء" },
-      braces: { fr: "Selon le praticien", en: "Depends on the practitioner", ar: "حسب الطبيب" },
-      aligners: { fr: "Oui, en simulation 3D", en: "Yes, in a 3D simulation", ar: "نعم، بمحاكاة ثلاثية الأبعاد" },
-    },
-    {
-      criterion: { fr: "Ce qu'on vous demande", en: "What it asks of you", ar: "ما يُطلب منك" },
-      braces: { fr: "Rien de plus : elles restent collées", en: "Nothing more: they stay glued", ar: "لا شيء: يبقى ملصقاً" },
-      aligners: { fr: "Les porter 22 h par jour", en: "Wear them 22 h a day", ar: "ارتداؤه 22 ساعة يومياً" },
-    },
-  ] as { criterion: T; braces: T; aligners: T }[],
-  cta: {
-    fr: "Trouver un praticien près de chez moi",
-    en: "Find a practitioner near me",
-    ar: "ابحث عن طبيب قريب مني",
-  } as T,
+  withBraces: {
+    title: t(
+      "Ce que les bagues imposent au quotidien",
+      "What braces mean day to day",
+      "ما يفرضه التقويم المعدني يومياً",
+    ),
+    photos: [
+      {
+        image: "bracesWire",
+        alt: t(
+          "Patient avec des bagues, gêné par un fil qui pique la joue",
+          "Patient with braces bothered by a wire poking the cheek",
+          "مريض بتقويم معدني يزعجه سلك يخز خدّه",
+        ),
+        title: t("Le fil qui pique", "The poking wire", "السلك الذي يخز"),
+        text: t(
+          "Il blesse la joue : rendez-vous en urgence.",
+          "It hurts the cheek: an emergency appointment.",
+          "يجرح الخد: موعد طارئ.",
+        ),
+      },
+      {
+        image: "bracesFoods",
+        alt: t(
+          "Pomme, pain croustillant, pop-corn, caramels, fruits secs, chewing-gum, maïs",
+          "Apple, crusty bread, popcorn, caramels, nuts, chewing gum, corn",
+          "تفاح، خبز مقرمش، فشار، كراميل، مكسرات، علكة، ذرة",
+        ),
+        title: t("Les aliments interdits", "Forbidden foods", "الأطعمة الممنوعة"),
+        text: t("Tout ce qui est dur ou collant.", "Anything hard or sticky.", "كل ما هو صلب أو لاصق."),
+      },
+      {
+        image: "bracesBrushing",
+        alt: t(
+          "Patiente nettoyant ses bagues avec une brossette",
+          "Patient cleaning her braces with an interdental brush",
+          "مريضة تنظّف تقويمها بفرشاة صغيرة",
+        ),
+        title: t("Le brossage compliqué", "Complicated brushing", "تنظيف معقّد"),
+        text: t(
+          "Brossette entre chaque attache, après chaque repas.",
+          "A small brush between each bracket, after every meal.",
+          "فرشاة صغيرة بين كل حاصرة وأخرى، بعد كل وجبة.",
+        ),
+      },
+      {
+        image: "bracesHiddenSmile",
+        alt: t(
+          "Patiente avec des bagues cachant son sourire avec la main",
+          "Patient with braces hiding her smile behind her hand",
+          "مريضة بتقويم معدني تخفي ابتسامتها بيدها",
+        ),
+        title: t("Le sourire qu'on cache", "The smile you hide", "الابتسامة التي نخفيها"),
+        text: t(
+          "Le métal se voit au travail et sur les photos.",
+          "Metal shows at work and in photos.",
+          "المعدن يظهر في العمل وفي الصور.",
+        ),
+      },
+    ] as Photo[],
+    gumsTitle: t("Et les gencives en souffrent", "And the gums suffer", "واللثة تتأثر"),
+    gumsText: t(
+      "Quand la brosse passe mal, la plaque reste : la gencive gonfle, puis les caries arrivent.",
+      "When the brush cannot reach, plaque stays: the gum swells, then cavities appear.",
+      "عندما لا تصل الفرشاة جيداً، يبقى البلاك: تنتفخ اللثة ثم يظهر التسوّس.",
+    ),
+    gums: [
+      {
+        image: "gumsPlaque",
+        alt: t(
+          "Photo réelle : dents avec des bagues métalliques, dépôts de plaque le long des gencives, en haut et en bas",
+          "Real photo: teeth with metal braces, plaque deposits along the upper and lower gums",
+          "صورة حقيقية: أسنان بتقويم معدني مع ترسّبات بلاك على طول اللثة العلوية والسفلية",
+        ),
+        title: t("La plaque s'accroche", "Plaque clings", "البلاك يلتصق"),
+        text: t(
+          "La brosse passe mal entre les bagues et sous le fil.",
+          "The brush struggles between the brackets and under the wire.",
+          "تمرّ الفرشاة بصعوبة بين الحاصرات وتحت السلك.",
+        ),
+      },
+      {
+        image: "gumsSwollen",
+        alt: t(
+          "Photo réelle, gros plan : gencive rouge et gonflée entre les deux dents de devant, autour des bagues",
+          "Real close-up photo: red, swollen gum between the two front teeth, around the braces",
+          "صورة حقيقية عن قرب: لثة حمراء ومنتفخة بين السنّين الأماميين حول التقويم",
+        ),
+        title: t("La gencive gonfle", "The gum swells", "اللثة تنتفخ"),
+        text: t("Rouge, sensible, parfois douloureuse.", "Red, tender, sometimes painful.", "حمراء وحسّاسة، ومؤلمة أحياناً."),
+      },
+      {
+        image: "gumsStains",
+        alt: t(
+          "Photo réelle, gros plan : tache brune près de la gencive, sous une attache",
+          "Real close-up photo: brown spot near the gum, under a bracket",
+          "صورة حقيقية عن قرب: بقعة بنّية قرب اللثة تحت حاصرة",
+        ),
+        title: t("Les taches apparaissent", "Stains appear", "البقع تظهر"),
+        text: t("Près de la gencive, là où la plaque reste.", "Near the gum, where plaque stays.", "قرب اللثة، حيث يبقى البلاك."),
+      },
+    ] as Photo[],
+    note: t(
+      "Les trois photos des gencives sont réelles : un même patient, au cabinet. Les autres images sont des illustrations.",
+      "The three gum photos are real: a single patient, at the practice. The other images are illustrations.",
+      "صور اللثة الثلاث حقيقية: لمريض واحد، في العيادة. أما الصور الأخرى فهي توضيحية.",
+    ),
+  },
 } as const;
 
-// ── 3. Questions (also the home FAQPage JSON-LD: keep them visible) ────
+// ── 3. One series of aligners, planned before it starts ────────────────
 
-export const patientFaqCopy = {
-  title: {
-    fr: "Ce que tout le monde demande",
-    en: "What everyone asks",
-    ar: "ما يسأل عنه الجميع",
-  } as T,
+export const seriesCopy = {
+  title: t("Une série d'aligneurs", "A series of aligners", "سلسلة من القوالب"),
+  lead: t(
+    "À chaque fois, un petit avancement. Et à la fin, le meilleur sourire au monde.",
+    "Each one brings a little progress. And at the end, the best smile in the world.",
+    "في كل مرة تقدّم صغير، وفي النهاية أجمل ابتسامة في العالم.",
+  ),
+  rule: t(
+    "Chaque aligneur déplace vos dents d'un petit pas. Tous les 10 jours, vous passez au suivant.",
+    "Each aligner moves your teeth one small step. Every 10 days, you move on to the next one.",
+    "كل قالب يحرّك أسنانك خطوة صغيرة. كل 10 أيام، تنتقل إلى القالب التالي.",
+  ),
+  beforeAlt: t(
+    "Simulation ORALIGN, arcade inférieure avant traitement : arcade étroite, incisives irrégulières",
+    "ORALIGN simulation, lower arch before treatment: narrow arch, uneven incisors",
+    "محاكاة ORALIGN للفك السفلي قبل العلاج: قوس ضيّق وقواطع غير منتظمة",
+  ),
+  afterAlt: t(
+    "Simulation ORALIGN, arcade inférieure après traitement : les incisives sont alignées",
+    "ORALIGN simulation, lower arch after treatment: the incisors are aligned",
+    "محاكاة ORALIGN للفك السفلي بعد العلاج: القواطع مصطفّة",
+  ),
+  caption: t("Une vraie simulation ORALIGN", "A real ORALIGN simulation", "محاكاة ORALIGN حقيقية"),
+  example: t(
+    "Un exemple de traitement : cette simulation",
+    "One treatment example: this simulation",
+    "مثال على علاج: هذه المحاكاة",
+  ),
+  facts: [
+    { value: t("55 aligneurs", "55 aligners", "55 قالباً"), label: t("un par étape", "one per step", "قالب لكل مرحلة") },
+    { value: t("10 jours", "10 days", "10 أيام"), label: t("par aligneur", "per aligner", "لكل قالب") },
+    { value: t("18 mois", "18 months", "18 شهراً"), label: t("environ au total", "approximately, in total", "تقريباً في المجموع") },
+  ],
+  unique: t(
+    "Chaque cas est unique : 10 aligneurs pour certains, 55 pour d'autres. Votre plan est personnalisé selon votre problème et les mouvements à réaliser.",
+    "Every case is unique: 10 aligners for some, 55 for others. Your plan is tailored to your problem and the movements needed.",
+    "كل حالة فريدة: 10 قوالب للبعض و55 لآخرين. خطتك مصمَّمة حسب مشكلتك والحركات المطلوبة.",
+  ),
+  plan: {
+    title: t(
+      "Votre nouveau sourire, planifié avant même de commencer",
+      "Your new smile, planned before you even start",
+      "ابتسامتك الجديدة، مخطَّطة قبل أن تبدأ",
+    ),
+    text: t(
+      "Des experts en orthodontie planifient votre traitement sur des logiciels experts. Vous voyez le résultat avant de porter votre premier aligneur.",
+      "Orthodontic experts plan your treatment using specialist software. You see the result before you wear your first aligner.",
+      "يخطّط خبراء في تقويم الأسنان علاجك باستخدام برمجيات متخصصة. ترى النتيجة قبل ارتداء أول قالب.",
+    ),
+    photos: [
+      {
+        image: "planning",
+        alt: t(
+          "Un expert en orthodontie planifie un traitement sur un modèle 3D des dents",
+          "An orthodontic expert plans a treatment on a 3D model of the teeth",
+          "خبير في تقويم الأسنان يخطّط علاجاً على نموذج ثلاثي الأبعاد للأسنان",
+        ),
+        title: t("Des experts planifient", "Experts do the planning", "خبراء يخطّطون"),
+        text: t(
+          "Chaque déplacement de dent est étudié en 3D.",
+          "Every tooth movement is studied in 3D.",
+          "كل حركة سنّ تُدرس بالأبعاد الثلاثة.",
+        ),
+      },
+      {
+        image: "simulationTablet",
+        alt: t(
+          "Une praticienne montre à sa patiente la simulation 3D de son sourire sur une tablette",
+          "A practitioner shows her patient the 3D simulation of her smile on a tablet",
+          "طبيبة تعرض على مريضتها محاكاة ابتسامتها ثلاثية الأبعاد على جهاز لوحي",
+        ),
+        title: t("Votre praticien vous la montre", "Your practitioner shows you", "طبيبك يعرضها عليك"),
+        text: t("Vous découvrez votre futur sourire.", "You discover your future smile.", "تكتشف ابتسامتك المستقبلية."),
+      },
+      {
+        image: "simulationReceived",
+        alt: t(
+          "Capture réelle de la simulation 3D ORALIGN reçue par une patiente",
+          "Real screenshot of the ORALIGN 3D simulation received by a patient",
+          "لقطة حقيقية لمحاكاة ORALIGN ثلاثية الأبعاد التي تلقّتها مريضة",
+        ),
+        title: t("Vous la recevez sur votre téléphone", "You receive it on your phone", "تصلك على هاتفك"),
+        text: t(
+          "Le lien arrive par WhatsApp. Capture réelle.",
+          "The link arrives by WhatsApp. Real screenshot.",
+          "يصلك الرابط عبر واتساب. لقطة حقيقية.",
+        ),
+      },
+    ] as Photo[],
+    reasons: [
+      { title: t("Vous voyez", "You see", "ترى"), text: t("votre nouveau sourire à l'avance.", "your new smile in advance.", "ابتسامتك الجديدة مسبقاً.") },
+      {
+        title: t("Vous comprenez", "You understand", "تفهم"),
+        text: t("votre traitement, étape par étape.", "your treatment, step by step.", "علاجك، مرحلة بمرحلة."),
+      },
+      {
+        title: t("Vous adhérez", "You commit", "تلتزم"),
+        text: t("parce que vous savez où vous allez.", "because you know where you are going.", "لأنك تعرف إلى أين تمضي."),
+      },
+    ],
+  },
+} as const;
+
+// ── 4. From the first appointment to the final smile ───────────────────
+
+export const stepsCopy = {
+  title: t(
+    "Du premier rendez-vous au sourire final",
+    "From the first appointment to the final smile",
+    "من الموعد الأول إلى الابتسامة النهائية",
+  ),
   items: [
     {
-      q: { fr: "Est-ce que ça fait mal ?", en: "Does it hurt?", ar: "هل يؤلم؟" },
-      a: {
-        fr: "On sent une pression les deux ou trois premiers jours de chaque nouvel aligneur : c'est le signe qu'il travaille. Elle passe ensuite.",
-        en: "You feel some pressure for the first two or three days of each new aligner: it is the sign that it is working. Then it fades.",
-        ar: "تشعر بضغط في أول يومين أو ثلاثة من كل قالب جديد: هذه علامة أنه يعمل. ثم يزول.",
-      },
+      image: "/showcase/oralign-consultation.webp",
+      alt: t(
+        "Une praticienne présente une simulation sur tablette à une patiente",
+        "A practitioner shows a patient a simulation on a tablet",
+        "طبيبة تعرض على مريضة محاكاة على جهاز لوحي",
+      ),
+      title: t("Consultation", "Consultation", "الاستشارة"),
+      text: t(
+        "Votre praticien examine votre sourire et vérifie que les aligneurs vous conviennent.",
+        "Your practitioner examines your smile and checks that aligners are right for you.",
+        "يفحص طبيبك ابتسامتك ويتأكد من أن القوالب الشفافة تناسبك.",
+      ),
     },
     {
-      q: { fr: "Peut-on manger avec un aligneur ?", en: "Can you eat with an aligner?", ar: "هل يمكن الأكل بالقالب؟" },
-      a: {
-        fr: "Non. On le retire pour manger et pour boire autre chose que de l'eau, on se brosse les dents, puis on le remet.",
-        en: "No. You take it out to eat and to drink anything but water, brush your teeth, then put it back.",
-        ar: "لا. تنزعه للأكل ولشرب أي شيء غير الماء، تنظف أسنانك، ثم تعيده.",
-      },
+      image: "/showcase/oralign-3d-scan.webp",
+      alt: t(
+        "Un praticien réalise une empreinte numérique avec un scanner intra-oral",
+        "A practitioner takes a digital impression with an intraoral scanner",
+        "طبيب يأخذ طبعة رقمية بماسح داخل الفم",
+      ),
+      title: t("Scan 3D", "3D scan", "المسح ثلاثي الأبعاد"),
+      text: t(
+        "Une empreinte numérique de vos dents, rapide et sans pâte.",
+        "A digital impression of your teeth, quick and with no impression paste.",
+        "طبعة رقمية لأسنانك، سريعة وبدون عجينة.",
+      ),
     },
     {
-      q: { fr: "Combien de temps dure un traitement ?", en: "How long does treatment take?", ar: "كم يدوم العلاج؟" },
-      a: {
-        fr: "En moyenne 12 à 18 mois. Votre praticien vous donne la durée de votre cas après l'examen.",
-        en: "12 to 18 months on average. Your practitioner gives you the length of your own case after the exam.",
-        ar: "من 12 إلى 18 شهراً في المتوسط. يحدد لك طبيبك مدة حالتك بعد الفحص.",
-      },
+      image: "/showcase/oralign-future-smile.webp",
+      alt: t(
+        "Un praticien montre à une patiente la simulation 3D de ses dents sur un écran",
+        "A practitioner shows a patient the 3D simulation of her teeth on a screen",
+        "طبيب يعرض على مريضة محاكاة أسنانها ثلاثية الأبعاد على شاشة",
+      ),
+      title: t("Simulation de votre futur sourire", "Simulation of your future smile", "محاكاة ابتسامتك المستقبلية"),
+      text: t(
+        "Vous recevez un lien pour voir en 3D chaque étape de votre traitement, avant de commencer.",
+        "You receive a link to see every step of your treatment in 3D before you start.",
+        "يصلك رابط لمشاهدة كل مرحلة من علاجك بالأبعاد الثلاثة قبل أن تبدأ.",
+      ),
     },
     {
-      q: { fr: "Combien d'heures par jour faut-il le porter ?", en: "How many hours a day must I wear it?", ar: "كم ساعة في اليوم يجب ارتداؤه؟" },
-      a: {
-        fr: "22 heures par jour. Si vous le portez moins, le traitement dure plus longtemps.",
-        en: "22 hours a day. If you wear it less, the treatment takes longer.",
-        ar: "22 ساعة في اليوم. إذا ارتديته أقل، يطول العلاج.",
-      },
+      image: "/showcase/oralign-wear-aligner.webp",
+      alt: t(
+        "Un homme met en place son aligneur transparent devant un miroir",
+        "A man puts in his clear aligner in front of a mirror",
+        "رجل يضع قالبه الشفاف أمام المرآة",
+      ),
+      title: t("Port des aligneurs", "Wearing your aligners", "ارتداء القوالب"),
+      text: t(
+        "22 heures par jour, avec un nouvel aligneur tous les 10 jours.",
+        "22 hours a day, with a new aligner every 10 days.",
+        "22 ساعة في اليوم، مع قالب جديد كل 10 أيام.",
+      ),
     },
     {
-      q: { fr: "Aligneurs ou bagues : lequel choisir ?", en: "Aligners or braces: which one?", ar: "التقويم الشفاف أم المعدني: أيهما أختار؟" },
-      a: {
-        fr: "Les aligneurs sont transparents et amovibles ; les bagues restent utiles pour certains cas complexes. Votre dentiste ou votre orthodontiste vous dit ce qui convient à votre cas.",
-        en: "Aligners are transparent and removable; braces remain useful for some complex cases. Your dentist or orthodontist tells you what suits your case.",
-        ar: "التقويم الشفاف شفاف ويُنزع؛ والتقويم المعدني يبقى مفيداً لبعض الحالات المعقدة. طبيب الأسنان أو أخصائي التقويم يحدد ما يناسب حالتك.",
-      },
+      image: "/showcase/oralign-discreet-smile.webp",
+      alt: t("Une femme sourit, les dents alignées", "A woman smiling, her teeth aligned", "امرأة تبتسم وأسنانها مصطفّة"),
+      title: t("Contention", "Retention", "التثبيت"),
+      text: t("Votre résultat est stabilisé pour durer.", "Your result is stabilised to last.", "تُثبَّت نتيجتك لتدوم."),
+    },
+  ],
+} as const;
+
+// ── 5. Three rules, then the film that shows how ───────────────────────
+
+export const rulesCopy = {
+  title: t("Trois repères pour réussir", "Three rules for success", "ثلاث قواعد للنجاح"),
+  items: [
+    {
+      value: t("22 h par jour", "22 h a day", "22 ساعة يومياً"),
+      label: t(
+        "Le temps de port qui fait avancer le traitement.",
+        "The wear time that moves the treatment forward.",
+        "مدة الارتداء التي تجعل العلاج يتقدّم.",
+      ),
     },
     {
-      q: { fr: "Combien coûte un traitement ?", en: "How much does treatment cost?", ar: "كم يكلف العلاج؟" },
-      a: {
-        fr: "Le prix dépend de votre cas. Il est fixé par votre praticien après la consultation.",
-        en: "The price depends on your case. Your practitioner sets it after the consultation.",
-        ar: "السعر يعتمد على حالتك. يحدده طبيبك بعد الاستشارة.",
-      },
+      value: t("Tous les 10 jours", "Every 10 days", "كل 10 أيام"),
+      label: t("Vous passez à l'aligneur suivant.", "You move on to the next aligner.", "تنتقل إلى القالب التالي."),
     },
     {
-      q: { fr: "À partir de quel âge ?", en: "From what age?", ar: "من أي عمر؟" },
-      a: {
-        fr: "Adolescents et adultes, et certains enfants avec ORALIGN Prime. Votre praticien vérifie si c'est possible pour vous.",
-        en: "Teenagers and adults, and some children with ORALIGN Prime. Your practitioner checks whether it is possible for you.",
-        ar: "المراهقون والبالغون، وبعض الأطفال مع ORALIGN Prime. يتحقق طبيبك إن كان ذلك ممكناً لك.",
-      },
+      value: t("12 à 18 mois", "12 to 18 months", "من 12 إلى 18 شهراً"),
+      label: t(
+        "La durée moyenne d'un traitement. Votre praticien précise la vôtre.",
+        "The average length of a treatment. Your practitioner will tell you yours.",
+        "متوسّط مدة العلاج. يحدّد لك طبيبك مدة علاجك.",
+      ),
+    },
+  ],
+} as const;
+
+// ── 6. The four questions (the home's FAQPage JSON-LD is these) ────────
+
+export const patientFaqCopy = {
+  title: t("Ce que tout le monde demande", "What everyone asks", "ما يسأل عنه الجميع"),
+  items: [
+    {
+      q: t("Est-ce que ça fait mal ?", "Does it hurt?", "هل هو مؤلم؟"),
+      a: t(
+        "Une pression les deux ou trois premiers jours de chaque aligneur, puis plus rien.",
+        "Some pressure for the first two or three days of each aligner, then nothing.",
+        "ضغط خلال اليومين أو الأيام الثلاثة الأولى من كل قالب، ثم لا شيء.",
+      ),
     },
     {
-      q: { fr: "Comment commencer ?", en: "How do I start?", ar: "كيف أبدأ؟" },
-      a: {
-        fr: "Trouvez un praticien partenaire près de chez vous et demandez un rendez-vous en ligne.",
-        en: "Find a partner practitioner near you and request an appointment online.",
-        ar: "ابحث عن طبيب شريك قريب منك واطلب موعداً عبر الإنترنت.",
-      },
+      q: t("Est-ce que je mange avec ?", "Do I eat with it in?", "هل آكل وأنا أرتديه؟"),
+      a: t(
+        "Non. Vous le retirez pour manger, puis vous le remettez.",
+        "No. You take it out to eat, then put it back in.",
+        "لا. تنزعه للأكل ثم تعيده.",
+      ),
     },
-  ] as { q: T; a: T }[],
+    {
+      q: t("Combien de temps dure le traitement ?", "How long does the treatment take?", "كم يدوم العلاج؟"),
+      a: t("12 à 18 mois en moyenne.", "12 to 18 months on average.", "من 12 إلى 18 شهراً في المتوسط."),
+    },
+    {
+      q: t("Et si je le porte peu ?", "What if I do not wear it enough?", "وماذا لو ارتديته قليلاً؟"),
+      a: t(
+        "Le traitement s'allonge. La règle : 22 heures par jour.",
+        "The treatment takes longer. The rule: 22 hours a day.",
+        "تطول مدة العلاج. القاعدة: 22 ساعة في اليوم.",
+      ),
+    },
+  ],
+  more: t("Voir le guide complet", "See the full guide", "شاهد الدليل الكامل"),
 } as const;

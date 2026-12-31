@@ -5,29 +5,27 @@ import {
   breadcrumbLd,
   dentistServiceLd,
   faqLd,
-  pageFaqLd,
+  patientFaqLd,
   practitionerListLd,
   procedureLd,
 } from "./jsonld";
 import { getLegalCompany } from "../legal-info";
 import { getPublicPractitioners } from "../practitioners";
 import { groupByCity } from "../practitioner-url";
-import { HowItWorks } from "../../_components/how-it-works";
-import {
-  OralignHeroSection,
-  PrecisionSection,
-  SmileConsultationCtaSection,
-  SmileFreedomSection,
-} from "../../_components/patient/decouvrir-sections";
 import { CasesSection } from "../../_components/patient/decouvrir/cases-section";
 import { CitiesSection } from "../../_components/patient/decouvrir/cities-section";
-import { PriceSection } from "../../_components/patient/decouvrir/price-section";
+import { DetailedCasesSection } from "../../_components/patient/decouvrir/detailed-cases-section";
+import { OralignHeroSection } from "../../_components/patient/decouvrir/hero-section";
+import { SmileConsultationCtaSection } from "../../_components/patient/decouvrir/smile-consultation-cta-section";
 import { StoriesSection } from "../../_components/patient/decouvrir/stories-section";
 import { PatientStickyCta } from "../../_components/shared/page-sticky-cta";
 import {
-  AlignerBasicsSection,
+  AlignerSection,
   BracesVsAlignersSection,
   PatientFaqSection,
+  RulesSection,
+  SeriesSection,
+  StepsSection,
 } from "../../_components/patient/decouvrir/patient-home-sections";
 import { dialablePhone } from "../contact-card";
 import { summarizeNetwork } from "../network";
@@ -55,7 +53,7 @@ import { LegalDocView } from "../../_components/legal/legal-doc-view";
  * Page-scoped JSON-LD ships from here too (inline, server-rendered):
  * a BreadcrumbList everywhere, MedicalProcedure on the home page, the B2B
  * Service schema on the practitioners landing, and a FAQPage wherever a
- * FAQ is visible (home, practitioners, guide).
+ * FAQ is visible (home, guide).
  */
 export async function MarketingPageBody({
   page,
@@ -68,7 +66,7 @@ export async function MarketingPageBody({
     <>
       <JsonLd data={breadcrumbLd(page, lang)} />
       {page === "home" && <JsonLd data={procedureLd(lang)} />}
-      {(page === "home" || page === "practitioners") && <JsonLd data={pageFaqLd(page, lang)} />}
+      {page === "home" && <JsonLd data={patientFaqLd(lang)} />}
       {/* FAQPage lives on the guide pages: that's where the FaqSection the
           markup describes is actually visible (Google requirement). */}
       {page === "guide" && <JsonLd data={faqLd(lang)} />}
@@ -90,16 +88,16 @@ async function pageSections(page: MarketingPageKey, lang: Lang) {
       return (
         <>
           <OralignHeroSection />
-          <SmileFreedomSection />
-          <AlignerBasicsSection />
+          <AlignerSection />
+          <DetailedCasesSection />
           <BracesVsAlignersSection />
+          <SeriesSection />
+          <StepsSection />
+          <RulesSection />
           <CasesSection />
-          <PrecisionSection />
-          <HowItWorks />
-          <PriceSection />
           <StoriesSection stories={stories} />
-          <CitiesSection network={network} />
           <PatientFaqSection />
+          <CitiesSection network={network} />
           <SmileConsultationCtaSection />
           <PatientStickyCta network={network} />
         </>

@@ -29,7 +29,7 @@ export const PATIENT_NAV_ITEMS: readonly NavItem[] = [
     labelKey: "whyOralign",
     href: "/",
     children: [
-      { id: "oralign", labelKey: "navOralign", href: "/#oralign" },
+      { id: "aligner", labelKey: "navAligner", href: "/#aligneur" },
       { id: "aligners-or-braces", labelKey: "navBraces", href: "/#aligneurs-ou-bagues" },
       { id: "how-it-works", labelKey: "howItWorks", href: "/#how-it-works" },
       // The act-early block (ORALIGN PRIME) of the teenagers page.
@@ -62,11 +62,11 @@ export const PATIENT_NAV_ITEMS: readonly NavItem[] = [
  * sent into the patient menu.
  */
 export const PRO_NAV_ITEMS: readonly NavItem[] = [
-  { id: "pro-patients", labelKey: "proPatients", href: "/praticiens#nouveaux-patients" },
-  { id: "pro-gains", labelKey: "proGains", href: "/praticiens#avantages" },
   { id: "pro-monitoring", labelKey: "proMonitoring", href: "/praticiens#monitoring" },
-  { id: "pro-business", labelKey: "proBusiness", href: "/praticiens#rentabilite" },
-  { id: "pro-faq", labelKey: "proFaq", href: "/praticiens#questions-pro" },
+  { id: "pro-reasons", labelKey: "proReasons", href: "/praticiens#raisons" },
+  { id: "pro-manufacturing", labelKey: "proManufacturing", href: "/praticiens#fabrication" },
+  { id: "pro-practice", labelKey: "proPractice", href: "/praticiens#cabinet" },
+  { id: "pro-patients", labelKey: "proPatients", href: "/praticiens#nouveaux-patients" },
 ] as const;
 
 /** The patient nav (every public page but the practitioners landing). */

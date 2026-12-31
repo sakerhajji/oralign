@@ -17,13 +17,13 @@
 
 | Écran | URL | Rôle | Ce qu'on y fait |
 |---|---|---|---|
-| Accueil | `/`, `/en`, `/ar` | PUBLIC | Film plein écran, comparaison avec les bagues, avant/après (`#avant-apres`), étapes, prix, témoignages acceptés (`#temoignages`), villes du réseau (chiffres lus dans l'annuaire), questions. `/cas`, l'ancienne page avant/après, y renvoie en 308 |
+| Accueil | `/`, `/en`, `/ar` | PUBLIC | Film plein écran, définition d'un aligneur (`#aligneur`), cinq cas en détail (`#avant-apres`), aligneurs ou bagues (`#aligneurs-ou-bagues`), série et simulation 3D (`#principe`), étapes (`#how-it-works`), trois repères et film guide (`#porter`), six autres cas (`#autres-cas`), témoignages acceptés (`#temoignages`), quatre questions, villes du réseau (chiffres lus dans l'annuaire). `/cas`, l'ancienne page avant/après, y renvoie en 308 |
 | Trouver un praticien | `/trouver-un-praticien` (`/en/find-a-practitioner`, `/ar/find-a-practitioner`) | PUBLIC | Liste ou carte des cabinets, fiche, demande de rendez-vous |
 | Fiche d'un cabinet | `/trouver-un-praticien/<cabinet>-<ville>-<uuid>` (+ `/en`, `/ar`) | PUBLIC | Adresse, horaires, rendez-vous |
 | Page d'une ville | `/trouver-un-praticien/ville/<ville>` (+ `/en`, `/ar`) | PUBLIC | Cabinets d'une ville |
 | Guide | `/guide` | PUBLIC | Port, entretien, FAQ |
 | Communauté | `/communaute` | PUBLIC | Formulaire « partager mon expérience » en premier, puis les témoignages. On y arrive par le bouton « Ajouter mon témoignage » de l'accueil |
-| Espace praticiens (B2B) | `/praticiens` (`/en/for-dentists`) | PUBLIC | Offre pour les dentistes : même film que l'accueil, carte, écrans de la plateforme, conditions, questions |
+| Espace praticiens (B2B) | `/praticiens` (`/en/for-dentists`) | PUBLIC | Offre pour les dentistes : même film que l'accueil, suivi à mi-traitement (`#monitoring`), 15 raisons (`#raisons`, chacune mène à sa partie), planification, fabrication, études publiées avec leurs limites (`#etudes`, `#references`), livraison, cabinet, carte des patients, étapes |
 | Prix, comparatif, ados | `/prix`, `/oralign-ou-invisalign`, `/aligneurs-adolescents` | PUBLIC | Pages d'intention de recherche (clés `pricing`, `comparison`, `teens`) |
 | Qui sommes-nous, contact | `/qui-sommes-nous`, `/contact` (+ `/en/about-us`, `/en/contact`, pas d'arabe) | PUBLIC | Texte légal + coordonnées |
 | Blog | `/blog`, `/blog/<slug>` | PUBLIC | Articles, onglets Tous / Patients / Praticiens |
@@ -201,7 +201,7 @@ flowchart TD
 - **`sitemap.ts`** : pages du registre dans leurs langues (priorité `PAGE_RANK`), pages légales, blog (avec `publishedAt` et l'image de couverture), fiches de cabinets, pages de villes indexables. Pas de date de modification inventée.
 - **`robots.ts`** : tout est permis sauf `/api/`, `/dashboard/`, `/account/`, `/onboarding/`, `/payment/`, `/created_for_you/`. Les robots d'IA sont autorisés exprès. `/_next/` n'est **pas** bloqué (sinon Google voit les pages sans CSS ni images).
 - **`/llms.txt`** : résumé texte pour les moteurs de réponse IA, construit depuis les mêmes registres (rafraîchi toutes les heures).
-- **JSON-LD** (données structurées lues par Google, dans une balise `<script type="application/ld+json">` rendue par le serveur) : `MedicalOrganization` + `WebSite` sur toutes les pages (via `ShowcaseChrome`), fil d'Ariane partout, `MedicalProcedure` sur l'accueil, `FAQPage` sur le guide (il recopie la FAQ visible de `guide-copy.ts`), `Service` sur `/praticiens`, `ItemList` + `Dentist` pour l'annuaire, `BlogPosting` sur les articles.
+- **JSON-LD** (données structurées lues par Google, dans une balise `<script type="application/ld+json">` rendue par le serveur) : `MedicalOrganization` + `WebSite` sur toutes les pages (via `ShowcaseChrome`), fil d'Ariane partout, `MedicalProcedure` sur l'accueil, `FAQPage` sur l'accueil et sur le guide (elle recopie les questions visibles, `patient-home-copy.ts` et `guide-copy.ts`), `Service` sur `/praticiens`, `ItemList` + `Dentist` pour l'annuaire, `BlogPosting` sur les articles.
 - **Carte de partage** : toutes les pages citent `/og.png` (`app/og.png/route.tsx`, rendue une fois au build, cache d'un jour). Les pages hors vitrine (connexion…) utilisent `app/opengraph-image.tsx`.
 - **Search Console** : la variable `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` ajoute la balise de vérification ; il y a aussi des fichiers `public/google*.html`.
 - **Modèle de titre** : la racine déclare `template: "%s | ORALIGN®"`, mais les layouts `(showcase)` et `[lang]` posent un titre texte simple, ce qui coupe ce modèle pour leurs pages (vérifié : `/mentions-legales` sert exactement « Mentions légales | ORALIGN® »). Conclusion : **un titre est affiché tel qu'il est écrit**, marque comprise.
@@ -388,8 +388,8 @@ Exemple : une page « Comment ça marche », clé `howItWorks`, adresse françai
 
 1. Chercher la phrase exacte (guillemets obligatoires autour du chemin à cause des parenthèses) : `grep -rn "début de la phrase" "oralign-frontend/src/app/(showcase)" oralign-frontend/src/lib/legal`.
 2. Selon l'endroit trouvé :
-   - texte d'une section : l'objet `xxxCopy: Record<Lang, …>` en haut du composant (ex. `freedomCopy` dans `smile-freedom-section.tsx`) ;
-   - fichiers de texte dédiés : `guide/_components/guide-copy.ts` (dont la FAQ, reprise automatiquement par le JSON-LD), `_components/brochure-copy.ts`, `_components/qr/qr-copy.ts`, `_components/practitioner-landing/copy.ts`, `patient/decouvrir/wear-guide-copy.ts` ;
+   - texte d'une section : l'objet `xxxCopy: Record<Lang, …>` en haut du composant (ex. `copy` dans `detailed-cases-section.tsx`) ;
+   - fichiers de texte dédiés : `guide/_components/guide-copy.ts` (dont la FAQ, reprise automatiquement par le JSON-LD), `_components/brochure-copy.ts`, `_components/qr/qr-copy.ts`, `_components/practitioner-landing/pro-copy.ts` (toute la page praticiens), `patient/decouvrir/patient-home-copy.ts` (l'accueil, dont les quatre questions reprises par le JSON-LD), `_lib/patient-cases.ts` (les cinq cas en détail), `patient/decouvrir/wear-guide-copy.ts` ;
    - menu, pied de page, blog, annuaire, FAQ commune : `(showcase)/_lib/i18n/dict.ts` ;
    - titre et description Google : `MARKETING_PAGES` dans `_lib/seo/routes.ts` ;
    - texte légal : `src/lib/legal/legal-content.ts` (FR + EN) ; nom, adresse, téléphone : **pas dans le code**, dans Paramètres → Configuration.
@@ -540,6 +540,7 @@ Plus de conseils : [Travailler avec une IA](../08-travailler-avec-une-ia.md).
 - **Polices et carte OG sans arabe** : l'arabe s'affiche avec la police du système ; `/og.png` ne peut pas contenir d'arabe.
 - **Téléphone** : les champs de saisie de l'annuaire font 16 px (en dessous, iOS zoome) ; la carte Leaflet est dans un bloc `isolate` pour rester sous l'en-tête collant.
 - **nginx** : `nginx -t` ne vérifie pas que les pages de `error_page` existent ; déployer la configuration **et** les pages ensemble avec `scripts/apply-nginx.sh`. `proxy_intercept_errors` reste désactivé, sinon nginx remplace les pages 404/500 de Next.
+- **Chiffres des études sur `/praticiens`** : chaque chiffre est affiché avec ses limites et sa référence (`pro-copy.ts`). Les relire dans la publication avant de les changer ; ne jamais retirer la limite en gardant le chiffre.
 - **Témoignages en dur** : `communaute-sections.tsx` contient sept témoignages nommés écrits dans le code, en plus de ceux validés en base. Consentement des personnes : À vérifier avec le propriétaire. L'accueil ne les montre pas : il ne lit que les témoignages acceptés (`_lib/stories.ts`, trois au plus) et affiche une invitation quand il n'y en a aucun.
 - **`SOCIAL_PROFILES` est vide** (`meta.ts`) : y mettre les URLs des comptes officiels le jour où ils existent ; elles apparaîtront dans le JSON-LD (`sameAs`).
 - **Code mort** : `submitContact` dans `(showcase)/actions.ts` valide un formulaire puis ne fait rien, et rien ne l'appelle.

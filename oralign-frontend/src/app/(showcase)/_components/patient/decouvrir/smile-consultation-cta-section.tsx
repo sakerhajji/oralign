@@ -6,33 +6,30 @@ import type { Lang } from "../../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../../_lib/i18n/lang-context";
 import { pathFor } from "../../../_lib/seo/routes";
 import { Reveal } from "../../shared/reveal";
+import { RevealWords } from "../../shared/split-words";
 
 const ctaCopy: Record<
   Lang,
   {
-    eyebrow: string;
     title: string;
     cta: string;
     imageAlt: string;
   }
 > = {
   fr: {
-    eyebrow: "PRÊT(E) À RETROUVER",
-    title: "LE SOURIRE QUE VOUS MÉRITEZ",
-    cta: "Réserver ma consultation",
+    title: "Le sourire que vous méritez commence par un rendez-vous",
+    cta: "Trouver un praticien près de chez moi",
     imageAlt:
       "Couple souriant sur une terrasse méditerranéenne face à la mer",
   },
   en: {
-    eyebrow: "READY TO FIND",
-    title: "THE SMILE YOU DESERVE",
-    cta: "Book my consultation",
+    title: "The smile you deserve starts with an appointment",
+    cta: "Find a practitioner near me",
     imageAlt: "Smiling couple on a Mediterranean terrace overlooking the sea",
   },
   ar: {
-    eyebrow: "جاهز لاستعادة",
-    title: "الابتسامة التي تستحقها",
-    cta: "احجز استشارتي",
+    title: "الابتسامة التي تستحقّها تبدأ بموعد",
+    cta: "ابحث عن طبيب قريب مني",
     imageAlt: "زوجان مبتسمان على شرفة متوسطية مطلة على البحر",
   },
 };
@@ -69,23 +66,16 @@ export function SmileConsultationCtaSection() {
       <div className="relative z-10 flex min-h-[calc(100svh-4rem)] items-end justify-center px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-24 text-center sm:min-h-[calc(100svh-4.5rem)] sm:px-8 sm:pb-[clamp(3.5rem,10vh,6.5rem)] lg:min-h-[calc(100svh-5rem)]">
         <Reveal variant="group" className="w-full max-w-[760px]">
           <div className="sc-stagger">
-            <p
-              className="text-[clamp(1.05rem,6.2vw,1.85rem)] font-light leading-[1.05] tracking-[0.01em] text-white sm:text-[clamp(1.35rem,2.35vw,2.05rem)]"
-              style={{ textShadow: "0 2px 20px rgba(0,0,0,0.52)" }}
-            >
-              {copy.eyebrow}
-            </p>
-            <h2
+            <RevealWords
               id="consultation-cta-title"
-              className="mt-2 text-balance text-[clamp(1.35rem,7vw,2.25rem)] font-semibold leading-[1.08] text-white sm:text-[clamp(1.65rem,2.8vw,2.55rem)]"
-              style={{ textShadow: "0 2px 24px rgba(0,0,0,0.58)" }}
-            >
-              {copy.title}
-            </h2>
+              className="sc-serif text-balance text-[clamp(1.9rem,3.8vw,3.4rem)] leading-[1.16] text-white"
+              style={{ textShadow: "0 2px 24px rgba(0,0,0,0.5)" }}
+              text={copy.title}
+            />
 
             <Link
               href={pathFor("finder", lang)}
-              className="sc-lift mt-5 inline-flex min-h-12 w-full max-w-[260px] items-center justify-center bg-[var(--sc-sun)] px-6 py-3 text-[0.72rem] font-semibold text-[var(--sc-black)] no-underline shadow-[0_16px_34px_rgba(255,200,47,0.28)] transition hover:bg-[var(--sc-sun-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-white)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--sc-black)] sm:min-h-12 sm:w-auto sm:max-w-none sm:px-7"
+              className="sc-lift mt-8 inline-flex min-h-13 w-full items-center justify-center bg-[var(--sc-sun)] px-7 py-3.5 text-[0.84rem] font-semibold text-[var(--sc-black)] no-underline hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-white)] sm:w-auto"
             >
               {copy.cta}
             </Link>

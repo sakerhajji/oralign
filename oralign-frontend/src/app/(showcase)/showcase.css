@@ -347,68 +347,6 @@ html:has([data-theme="showcase"]) {
   to { translate: 0 3.5%; }
 }
 
-/* ─── THE DAY ───────────────────────────────────────────────────────
-   Home, « Aligneurs ou bagues »: one moment of the day per screen, both
-   lives side by side (phones: one above the other). On a screen tall
-   enough to hold a moment, each one stays put under the header while the
-   next slides over it: position: sticky alone, no script. On short
-   screens (a phone on its side) or with reduced motion they simply
-   follow one another. */
-[data-theme="showcase"] .sc-day {
-  display: grid;
-  grid-template:
-    "time" auto
-    "ap" 62vw
-    "at" auto
-    "bp" 62vw
-    "bt" auto / minmax(0, 1fr);
-}
-[data-theme="showcase"] .sc-day-time { grid-area: time; }
-[data-theme="showcase"] .sc-day-braces-photo { grid-area: ap; }
-[data-theme="showcase"] .sc-day-braces-text { grid-area: at; }
-[data-theme="showcase"] .sc-day-aligners-photo { grid-area: bp; }
-[data-theme="showcase"] .sc-day-aligners-text { grid-area: bt; }
-@media (min-width: 640px) {
-  [data-theme="showcase"] .sc-day {
-    grid-template:
-      "ap bp" 37.5vw
-      "at bt" auto / minmax(0, 1fr) minmax(0, 1fr);
-  }
-  /* The hour sits between the two captions, on the seam of the photos. */
-  [data-theme="showcase"] .sc-day-time {
-    grid-area: 2 / 1 / 3 / 3;
-    justify-self: center;
-    margin-top: 1.5rem;
-  }
-}
-@media screen and (min-height: 660px) and (prefers-reduced-motion: no-preference) {
-  [data-theme="showcase"] .sc-day {
-    position: sticky;
-    top: 4rem;
-    height: calc(100svh - 4rem);
-    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
-    /* Room for the action bar at the thumb (sticky-cta.tsx). */
-    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
-    box-shadow: 0 -30px 60px -30px rgba(25, 25, 25, 0.22);
-  }
-}
-@media screen and (min-height: 660px) and (min-width: 640px) and (prefers-reduced-motion: no-preference) {
-  [data-theme="showcase"] .sc-day {
-    top: 4.5rem;
-    height: calc(100svh - 4.5rem);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-}
-@media screen and (min-height: 600px) and (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  [data-theme="showcase"] .sc-day {
-    position: sticky;
-    grid-template-rows: minmax(0, 1fr) auto;
-    padding-bottom: 0;
-    top: 5rem;
-    height: calc(100svh - 5rem);
-  }
-}
-
 /* ─── LIFT ─── a call to action rises a touch under the pointer. This
    shorthand replaces Tailwind's transition utilities on the element, so
    it lists their properties at their own 150 ms, unchanged. */

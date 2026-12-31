@@ -12,27 +12,22 @@ type T = Record<Lang, string>;
 
 const copy = {
   title: {
-    fr: "Avant / après : six cas, expliqués simplement.",
-    en: "Before and after: six cases, simply explained.",
-    ar: "قبل وبعد: ست حالات بشرح بسيط.",
-  } as T,
-  lead: {
-    fr: "Des situations courantes traitées par aligneurs transparents, toujours après examen et validation du praticien.",
-    en: "Common situations treated with clear aligners, always after assessment and validation by a practitioner.",
-    ar: "حالات شائعة عولجت بالأجهزة الشفافة، دائماً بعد تقييم وموافقة الطبيب.",
+    fr: "Six autres cas réels",
+    en: "Six more real cases",
+    ar: "ست حالات حقيقية أخرى",
   } as T,
   before: { fr: "Avant", en: "Before", ar: "قبل" } as T,
   after: { fr: "Après", en: "After", ar: "بعد" } as T,
   slider: {
-    fr: "Comparer avant et après : déplacez le curseur",
+    fr: "Comparer avant et après : déplacez le curseur",
     en: "Compare before and after: move the slider",
     ar: "قارن بين قبل وبعد: حرّك المؤشر",
   } as T,
   choose: { fr: "Choisir un cas", en: "Choose a case", ar: "اختر حالة" } as T,
   disclaimer: {
-    fr: "Images cliniques à titre illustratif. Les résultats varient selon l'indication, l'âge, le port régulier des aligneurs et le suivi du praticien.",
-    en: "Clinical images for illustration. Results vary depending on indication, age, regular aligner wear and practitioner follow-up.",
-    ar: "الصور السريرية للتوضيح. تختلف النتائج حسب الحالة والعمر والالتزام بارتداء الأجهزة ومتابعة الطبيب.",
+    fr: "Cas réels. Les résultats varient selon le cas, l'âge, le port des aligneurs et le suivi du praticien.",
+    en: "Real cases. Results vary with the case, age, aligner wear and the practitioner's follow-up.",
+    ar: "حالات حقيقية. تختلف النتائج حسب الحالة والعمر وارتداء القوالب ومتابعة الطبيب.",
   } as T,
 } as const;
 
@@ -51,30 +46,23 @@ export function CasesSection() {
 
   return (
     <section
-      id="avant-apres"
+      id="autres-cas"
       data-section-tone="light"
-      aria-labelledby="avant-apres-title"
+      aria-labelledby="autres-cas-title"
       className="overflow-clip bg-[var(--sc-white)] text-[var(--sc-black)]"
     >
-      {/* lg:pe-24 keeps the text clear of the floating language switch. */}
-      <div className="mx-auto grid max-w-[1400px] px-5 py-20 sm:px-10 sm:py-24 lg:grid-cols-[1.25fr_1fr] lg:gap-x-[clamp(3rem,5vw,6rem)] lg:px-12 lg:py-32 lg:pe-24 2xl:pe-12">
-        <Reveal variant="group" className="lg:col-start-2 lg:self-end">
+      <div className="mx-auto grid max-w-[1400px] px-5 py-20 sm:px-10 sm:py-24 lg:grid-cols-[1fr_1.25fr] lg:gap-x-[clamp(3rem,5vw,6rem)] lg:px-12 lg:py-28">
+        <Reveal variant="group" className="lg:self-end">
           <RevealWords
-            id="avant-apres-title"
+            id="autres-cas-title"
             className="sc-serif text-balance text-[clamp(1.9rem,3.4vw,3.1rem)] leading-[1.14]"
             text={copy.title[lang]}
           />
-          <p
-            className="sc-fade mt-5 max-w-[34rem] text-pretty text-[1rem] leading-[1.75] text-[rgba(25,25,25,0.72)] sm:text-[1.05rem]"
-            style={revealDelay(240)}
-          >
-            {copy.lead[lang]}
-          </p>
         </Reveal>
 
         <Reveal
           variant="group"
-          className="-mx-5 mt-9 sm:mx-0 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:self-center"
+          className="-mx-5 mt-9 sm:mx-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:self-center"
         >
           <div className="sc-fade">
             <BeforeAfterSlider
@@ -93,7 +81,7 @@ export function CasesSection() {
           </div>
         </Reveal>
 
-        <Reveal variant="group" className="mt-5 lg:col-start-2 lg:mt-9 lg:self-start">
+        <Reveal variant="group" className="mt-5 lg:mt-9 lg:self-start">
           <ul
             aria-label={copy.choose[lang]}
             className="sc-stagger grid list-none grid-cols-2 gap-x-5 border-t border-[rgba(25,25,25,0.16)]"

@@ -27,6 +27,8 @@ type Props = {
    * see showcase.css), for a section that choreographs its own parts.
    */
   variant?: "rise" | "group";
+  /** The side a scroll-aligned block comes from (ALIGN, showcase.css). */
+  from?: "start" | "end";
 };
 
 /**
@@ -46,6 +48,7 @@ export function Reveal({
   className = "",
   as: Tag = "div",
   variant = "rise",
+  from,
 }: Props) {
   const ref = useRef<HTMLElement | null>(null);
 
@@ -71,6 +74,7 @@ export function Reveal({
     <Tag
       ref={ref as Ref<HTMLElement>}
       className={cls}
+      data-from={from}
       style={typeof later === "number" ? revealDelay(later) : undefined}
     >
       {children}

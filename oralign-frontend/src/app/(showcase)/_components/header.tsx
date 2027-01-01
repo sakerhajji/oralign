@@ -151,7 +151,7 @@ export function Header() {
                   aria-current={isActive ? "true" : undefined}
                   aria-haspopup={hasChildren ? "true" : undefined}
                   className={[
-                    "relative inline-flex items-center gap-1.5 rounded-md px-2 py-2.5 text-[0.8rem] font-medium leading-none no-underline transition-colors xl:px-2.5 xl:text-[0.86rem] 2xl:px-3 2xl:text-[0.9rem]",
+                    "relative inline-flex items-center gap-1.5 rounded-md px-2 py-2.5 text-[0.875rem] font-medium leading-none no-underline transition-colors xl:px-2.5 xl:text-[0.9375rem] 2xl:px-3 2xl:text-[1rem]",
                     isActive
                       ? "text-[var(--sc-black)]"
                       : "text-[var(--sc-text-mid)] hover:text-[var(--sc-black)]",
@@ -197,7 +197,7 @@ export function Header() {
                               href={l(child.href)}
                               aria-current={childActive ? "true" : undefined}
                               className={[
-                                "block rounded-md px-3 py-2.5 text-[0.88rem] font-medium leading-snug no-underline transition-colors",
+                                "block rounded-md px-3 py-2.5 text-[0.9375rem] font-medium leading-snug no-underline transition-colors",
                                 childActive
                                   ? "bg-[var(--sc-sun-3)] text-[var(--sc-black)]"
                                   : "text-[var(--sc-text-mid)] hover:bg-[rgba(25,25,25,0.05)] hover:text-[var(--sc-black)]",
@@ -221,13 +221,15 @@ export function Header() {
           <AudienceSwitch isPro={isPro} className="hidden lg:block" />
           <Link
             href={isPro ? "/signup" : l(FINDER_HREF)}
-            className="hidden min-h-11 items-center bg-[var(--sc-sun)] px-4 py-3 text-[0.68rem] font-semibold uppercase tracking-[0.15em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2,#f9d96a)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)] lg:inline-flex xl:px-5 xl:text-[0.72rem]"
+            className="hidden min-h-11 items-center bg-[var(--sc-sun)] px-4 py-3 text-[0.875rem] font-medium leading-none text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2,#f9d96a)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)] lg:inline-flex xl:px-5 xl:text-[0.9375rem]"
           >
             {isPro ? dict.nav.proSignup[lang] : dict.nav.findPractitionerCta[lang]}
           </Link>
           <MobileNav isPro={isPro} navItems={navItems} />
         </div>
       </div>
+      {/* How far down the page: drawn by the scroll itself (showcase.css). */}
+      <span aria-hidden="true" className="sc-progress pointer-events-none absolute inset-x-0 -bottom-px h-0.5 bg-[var(--sc-sun)]" />
     </header>
   );
 }

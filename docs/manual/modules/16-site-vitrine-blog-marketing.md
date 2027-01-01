@@ -299,6 +299,13 @@ sequenceDiagram
 - **Erreurs** : un seul écran (`components/error-pages/error-screen.tsx`, textes dans `lib/error-pages/copy.ts`, styles tous écrits en ligne car `global-error.tsx` remplace le layout racine). Le prop `langSource` vaut `"app"` dans le tableau de bord et sur `/401` `/403` (l'application n'a pas d'arabe), `"showcase"` sur le site. `/401` et `/403` sont de vraies pages (statut 200, `noindex`). nginx a ses propres pages pour 502/503/504 et quelques 4xx (`deploy/nginx/errors/`), textes recopiés à la main.
 - **Polices** : Jost, DM Sans, Playfair Display, fichiers dans `src/fonts/` chargés par `next/font/local`. Jamais `next/font/google` : un build de production a cassé à cause de lui. Elles couvrent le latin seulement ; l'arabe utilise la police du système.
 - **Animations** : pas de bibliothèque. `<Reveal>` (`shared/reveal.tsx`) pose `data-reveal="pending"` puis `"visible"` quand le bloc entre à l'écran ; le CSS de `showcase.css` (blocs MOTION, DRIFT, LIFT) fait le mouvement. Classes utiles à l'intérieur d'un `<Reveal>` : `sc-rise`, `sc-fade`, `sc-stagger`, `sc-word`, `sc-media`, `sc-line`, `sc-drift`, `sc-lift`. Rien ne bouge si le visiteur a demandé « réduire les animations ».
+- **Animations liées au défilement** (accueil et page praticiens), idée « tout s'aligne » : les blocs arrivent décalés et le défilement les met en ligne. Tout est en CSS (`animation-timeline: view()`, bloc ALIGN de `showcase.css`) ; un navigateur sans cette fonction affiche la page finie, sans mouvement.
+  - `sc-row` + `sc-align` : les photos d'une rangée viennent du côté (`data-from="start"` ou `"end"`) ; `sc-side` : une photo seule ; `sc-zig` : une étape sur deux de chaque côté ; `sc-pan` : la photo glisse un peu dans son cadre.
+  - `sc-open` : une section sombre s'ouvre jusqu'aux bords ; `sc-under` : le contenu part moins vite que la page ; `sc-seam` : un fil jaune se trace entre deux sections claires ; `sc-progress` : le fil sous l'en-tête.
+  - `sc-wipe` : le trait avant/après suit le défilement jusqu'à ce que le visiteur le prenne en main.
+  - `shared/product-scene.tsx` : l'étui s'ouvre avec le défilement (48 images du film, dossiers `public/showcase/scene/`, chargées seulement à l'approche).
+  - Piège : sur ces pages, un parent doit utiliser `overflow-clip`, jamais `overflow-hidden`, sinon l'animation reste figée.
+- **Tailles de texte** : rien sous 12 px sur la vitrine ; 14 px pour une aide, 16 px pour un bouton ou une légende, 17 à 18 px pour lire.
 
 ## API
 

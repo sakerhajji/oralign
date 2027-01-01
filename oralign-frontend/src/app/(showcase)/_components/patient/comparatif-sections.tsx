@@ -346,7 +346,7 @@ export function ComparatifPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[820px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]">
+              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
                 <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
                 <span>{copy.hero.eyebrow}</span>
               </div>
@@ -380,7 +380,7 @@ export function ComparatifPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[680px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]">
+              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
                 <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
                 <span>{copy.common.eyebrow}</span>
               </div>
@@ -426,7 +426,7 @@ export function ComparatifPage() {
         <div className="mx-auto grid w-full max-w-[1240px] gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
           <Reveal>
             <div className="max-w-[520px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]">
+              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
                 <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
                 <span>{copy.oralign.eyebrow}</span>
               </div>
@@ -472,7 +472,7 @@ export function ComparatifPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[720px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]">
+              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
                 <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
                 <span>{copy.decides.eyebrow}</span>
               </div>
@@ -518,7 +518,7 @@ export function ComparatifPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[680px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]">
+              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
                 <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
                 <span>{copy.questions.eyebrow}</span>
               </div>
@@ -541,7 +541,7 @@ export function ComparatifPage() {
                   <li key={question} className="flex items-start gap-5 py-6">
                     <span
                       aria-hidden="true"
-                      className="mt-0.5 grid size-8 shrink-0 place-items-center border border-[var(--sc-grey)] text-[0.7rem] font-bold tracking-[0.08em] text-[var(--sc-sun-deep)]"
+                      className="mt-0.5 grid size-8 shrink-0 place-items-center border border-[var(--sc-grey)] text-[0.8125rem] font-bold tracking-[0.08em] text-[var(--sc-sun-ink)]"
                     >
                       {index + 1}
                     </span>
@@ -570,7 +570,7 @@ export function ComparatifPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[640px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]">
+              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
                 <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
                 <span>{copy.cta.eyebrow}</span>
               </div>
@@ -585,7 +585,7 @@ export function ComparatifPage() {
               </p>
               <Link
                 href={pathFor("finder", lang)}
-                className="mt-8 inline-flex min-h-12 items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-3 text-center text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]"
+                className="mt-8 inline-flex min-h-12 items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-3 text-center text-[0.8125rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]"
               >
                 {copy.cta.action}
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />

@@ -70,8 +70,8 @@ export function PracticeMap({ className = "" }: { className?: string }) {
 
       <figcaption className="absolute inset-x-5 bottom-6 mx-auto max-w-[23rem] bg-[var(--sc-white)] px-6 pb-4 pt-5 text-[var(--sc-black)] shadow-[0_30px_60px_-24px_rgba(25,25,25,0.4)] sm:bottom-10">
         <p className="sc-serif text-[1.3rem] leading-tight">{lang === "ar" ? "د." : "Dr"} {c.name[lang]}</p>
-        <p className="mt-1 text-[0.9rem] text-[rgba(25,25,25,0.62)]">{c.clinic[lang]}</p>
-        <ul className="mt-4 flex list-none items-center justify-between gap-3 border-t border-[rgba(25,25,25,0.14)] pt-3.5 text-[0.84rem]">
+        <p className="mt-1 text-[1rem] text-[rgba(25,25,25,0.7)]">{c.clinic[lang]}</p>
+        <ul className="mt-4 flex list-none items-center justify-between gap-3 border-t border-[rgba(25,25,25,0.14)] pt-3.5 text-[0.9rem]">
           <li className="inline-flex items-center gap-2">
             <Phone aria-hidden="true" className="size-4" strokeWidth={1.3} />
             {c.call[lang]}

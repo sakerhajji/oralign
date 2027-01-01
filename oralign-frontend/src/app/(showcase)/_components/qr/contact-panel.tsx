@@ -10,7 +10,7 @@ import { QR_COPY } from "./qr-copy";
  * Small tracked capitals, the site's caption voice. Arabic letters join, so
  * an Arabic label is never letter-spaced (rtl: resets the tracking).
  */
-const LABEL = "text-[0.64rem] uppercase tracking-[0.18em] rtl:tracking-normal";
+const LABEL = "text-[0.75rem] uppercase tracking-[0.12em] rtl:tracking-normal";
 
 /**
  * The official contact card, as a sheet over the QR welcome: a black card
@@ -115,7 +115,7 @@ export function ContactPanel({
               Android: downloaded, then opened by Contacts). */}
           <a
             href="/qr/contact.vcf"
-            className="mt-6 flex min-h-12 w-full items-center justify-center gap-2.5 bg-[var(--sc-sun)] px-6 text-center text-[0.68rem] font-semibold uppercase tracking-[0.15em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] rtl:tracking-normal"
+            className="mt-6 flex min-h-12 w-full items-center justify-center gap-2.5 bg-[var(--sc-sun)] px-6 text-center text-[0.8125rem] font-semibold uppercase tracking-[0.15em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] rtl:tracking-normal"
           >
             <UserPlus className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             {c.save}

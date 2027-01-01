@@ -77,7 +77,7 @@ export function DetailedCasesSection() {
           </p>
         </Reveal>
 
-        <div className="mt-9 grid sm:mt-12 lg:grid-cols-[1.35fr_1fr] lg:gap-x-[clamp(3rem,5vw,6rem)]">
+        <div className="mt-9 grid sm:mt-12 lg:grid-cols-[1.15fr_1fr] lg:gap-x-[clamp(3rem,5vw,6rem)]">
           <Reveal variant="group" className="-mx-5 sm:mx-0">
             <div className="sc-fade">
               {SIDE_BY_SIDE.has(view.id) ? (
@@ -88,7 +88,7 @@ export function DetailedCasesSection() {
                         src={photo.src}
                         alt={photo.alt}
                         fill
-                        sizes="(min-width: 1024px) 28vw, 50vw"
+                        sizes="(min-width: 1024px) 25vw, 50vw"
                         quality={85}
                         className="object-cover"
                       />
@@ -99,14 +99,14 @@ export function DetailedCasesSection() {
                 <BeforeAfterSlider
                   key={`${current.id}-${view.id}`}
                   className="aspect-[16/10] bg-[var(--sc-grey)]"
-                  sizes="(min-width: 1024px) 56vw, 100vw"
+                  sizes="(min-width: 1440px) 680px, (min-width: 1024px) 50vw, 100vw"
                   before={before}
                   after={after}
                   label={sliderCopy.label[lang]}
                 />
               )}
               {/* Left-to-right in every language: the words name the sides. */}
-              <div dir="ltr" className="mt-3 flex justify-between px-5 text-[0.92rem] sm:px-0">
+              <div dir="ltr" className="mt-3 flex justify-between px-5 text-[1rem] sm:px-0">
                 <span dir="auto">{sliderCopy.before[lang]}</span>
                 <span dir="auto">{sliderCopy.after[lang]}</span>
               </div>
@@ -124,7 +124,7 @@ export function DetailedCasesSection() {
                       type="button"
                       aria-pressed={on}
                       onClick={() => setViewId(v.id)}
-                      className={`min-h-11 cursor-pointer text-[0.95rem] underline decoration-2 underline-offset-[8px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)] sm:text-[1rem] ${on ? "text-[var(--sc-black)] decoration-[var(--sc-sun)]" : "text-[rgba(25,25,25,0.62)] decoration-transparent hover:text-[var(--sc-black)]"}`}
+                      className={`min-h-11 cursor-pointer text-[1rem] underline decoration-2 underline-offset-[8px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)] sm:text-[1rem] ${on ? "text-[var(--sc-black)] decoration-[var(--sc-sun)]" : "text-[rgba(25,25,25,0.7)] decoration-transparent hover:text-[var(--sc-black)]"}`}
                     >
                       {caseViewNames[v.id][lang]}
                     </button>
@@ -144,14 +144,14 @@ export function DetailedCasesSection() {
                       type="button"
                       aria-pressed={on}
                       onClick={() => setActive(index)}
-                      className={`grid w-full cursor-pointer grid-cols-[auto_1fr] items-baseline gap-x-3 py-3.5 text-start transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)] lg:py-5 ${on ? "text-[var(--sc-black)]" : "text-[rgba(25,25,25,0.66)]"}`}
+                      className={`grid w-full cursor-pointer grid-cols-[auto_1fr] items-baseline gap-x-3 py-3.5 text-start transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)] lg:py-5 ${on ? "text-[var(--sc-black)]" : "text-[rgba(25,25,25,0.7)]"}`}
                     >
                       <span
                         aria-hidden="true"
                         className={`size-2 transition-colors ${on ? "bg-[var(--sc-sun)]" : "bg-[rgba(25,25,25,0.16)]"}`}
                       />
-                      <span className="text-[1.05rem] leading-[1.35] lg:text-[1.15rem]">{item.name[lang]}</span>
-                      <span className="col-start-2 mt-0.5 text-[0.9rem] leading-[1.45] text-[rgba(25,25,25,0.62)]">
+                      <span className="text-[1.125rem] leading-[1.35] lg:text-[1.1875rem]">{item.name[lang]}</span>
+                      <span className="col-start-2 mt-0.5 text-[1rem] leading-[1.45] text-[rgba(25,25,25,0.7)]">
                         {copy.aligners[lang](item.aligners)} · {item.duration[lang]}
                       </span>
                     </button>

@@ -16,9 +16,9 @@ const t = (fr: string, en: string, ar: string): T => ({ fr, en, ar });
 
 /** Hashed file names: public/showcase is served immutable for a year. */
 export const PATIENT_IMAGES = {
-  caseOpen: "/showcase/patient/aligner-in-open-case.929f1d2e.webp",
-  onTeeth: "/showcase/patient/aligner-on-teeth.6562b93e.webp",
-  gumLine: "/showcase/patient/aligner-gum-line.133f9f07.webp",
+  caseOpen: "/showcase/patient/aligner-in-open-case.d47d8cd5.webp",
+  onTeeth: "/showcase/patient/aligner-on-teeth.8d188092.webp",
+  gumLine: "/showcase/patient/aligner-gum-line.df0f4eaf.webp",
   // One frame, two mouths matched to each other: the slider wipes between
   // them (same crop, same tooth shade — an aligner does not whiten teeth).
   smileBraces: "/showcase/patient/smile-braces.57b6bb64.webp",
@@ -26,9 +26,9 @@ export const PATIENT_IMAGES = {
   // On the page's own ground (Porcelain Mist), so the arch floats on it.
   simulationBefore: "/showcase/patient/simulation-before-mist.20d9ccaa.webp",
   simulationAfter: "/showcase/patient/simulation-after-mist.f2284f02.webp",
-  planning: "/showcase/patient/planning-3d.38f189f4.webp",
-  simulationTablet: "/showcase/patient/simulation-tablet.6b8cf31c.webp",
-  simulationReceived: "/showcase/patient/simulation-received.dd36cda0.webp",
+  planning: "/showcase/patient/planning-3d.eefb5c87.webp",
+  simulationTablet: "/showcase/patient/simulation-tablet.06619e4f.webp",
+  simulationReceived: "/showcase/patient/simulation-received.b9a1c8d6.webp",
   bracesFoods: "/showcase/patient/braces-foods.ec281a36.webp",
   bracesWire: "/showcase/patient/braces-wire.81ed62ff.webp",
   bracesHiddenSmile: "/showcase/patient/braces-hidden-smile.4265de23.webp",
@@ -38,9 +38,9 @@ export const PATIENT_IMAGES = {
   alignerSmile: "/showcase/patient/aligner-smile.71c6dcf6.webp",
   alignerSeaside: "/showcase/patient/aligner-seaside.42a62352.webp",
   alignerBrushing: "/showcase/patient/aligner-brushing.f55c0c87.webp",
-  gumsPlaque: "/showcase/patient/gums-plaque.bc263bbf.webp",
-  gumsSwollen: "/showcase/patient/gums-swollen.188543a9.webp",
-  gumsStains: "/showcase/patient/gums-stains.5a3a0f53.webp",
+  gumsPlaque: "/showcase/patient/gums-plaque.8a99ddb3.webp",
+  gumsSwollen: "/showcase/patient/gums-swollen.5474450c.webp",
+  gumsStains: "/showcase/patient/gums-stains.e87ed333.webp",
 } as const;
 
 type Photo = { image: keyof typeof PATIENT_IMAGES; alt: T; title: T; text: T };
@@ -87,6 +87,11 @@ export const alignerCopy = {
       text: t("Presque invisible, même de près.", "Almost invisible, even up close.", "يكاد لا يُرى، حتى عن قرب."),
     },
   ] as Photo[],
+  sceneAlt: t(
+    "L'aligneur transparent ORALIGN sort de son étui jaune ouvert",
+    "The clear ORALIGN aligner rises out of its open yellow case",
+    "قالب ORALIGN الشفاف يخرج من علبته الصفراء المفتوحة",
+  ),
   words: [
     t("Transparent", "Clear", "شفاف"),
     t("Sur mesure", "Custom-made", "على المقاس"),

@@ -420,11 +420,11 @@ const adosCopy: Record<Lang, AdosCopy> = {
 };
 
 const ctaClass =
-  "mt-8 inline-flex min-h-12 items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-3 text-center text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]";
+  "mt-8 inline-flex min-h-12 items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-3 text-center text-[0.8125rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]";
 
 function Eyebrow({ label }: { label: string }) {
   return (
-    <div className="mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]">
+    <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
       <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
       <span>{label}</span>
     </div>

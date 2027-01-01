@@ -29,7 +29,7 @@ export function SolutionSection() {
       <div className="relative mx-auto max-w-[1400px] lg:px-12">
         <Reveal>
           <div className="text-[var(--sc-white)] max-w-3xl">
-            <div className="flex items-center gap-3" style={{ fontSize: "0.55rem", letterSpacing: "0.42em", textTransform: "uppercase", color: "var(--sc-sun)" }}>
+            <div className="flex items-center gap-3" style={{ fontSize: "0.75rem", letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--sc-sun)" }}>
               <span className="sc-eyebrow-line w-[18px] h-px bg-[var(--sc-sun)]" aria-hidden="true" />
               <span>{dict.solution.eyebrow[lang]}</span>
             </div>

@@ -45,14 +45,13 @@ export function CitiesSection({ network: initial }: { network: Network | null })
       id="villes"
       data-section-tone="light"
       aria-labelledby="villes-title"
-      className="overflow-clip bg-[var(--sc-white)] text-[var(--sc-black)]"
+      className="sc-seam overflow-clip bg-[var(--sc-white)] text-[var(--sc-black)]"
     >
       <div className="grid lg:min-h-[calc(100svh-5rem)] lg:grid-cols-2">
-        <Reveal
-          variant="group"
-          className="relative aspect-[4/3] w-full overflow-clip sm:aspect-[16/9] lg:order-2 lg:aspect-auto"
-        >
-          <div className="sc-media sc-drift absolute inset-0">
+        {/* Its own shape at every width: cropped to a tall half screen, the
+            photo would be enlarged past its real size. */}
+        <div className="self-center lg:order-2">
+          <div className="sc-side sc-pan relative aspect-[4/3] w-full overflow-clip sm:aspect-[16/10] lg:aspect-[11/9]">
             <Image
               src="/showcase/pro/new-patient.c00a3784.webp"
               alt={copy.imageAlt[lang]}
@@ -62,16 +61,16 @@ export function CitiesSection({ network: initial }: { network: Network | null })
               className="object-cover"
             />
           </div>
-        </Reveal>
+        </div>
         <div className="flex items-center px-5 py-16 sm:px-10 sm:py-20 lg:px-[clamp(3rem,5.5vw,6.5rem)] lg:py-24">
           <Reveal variant="group" className="w-full lg:max-w-[620px]">
             <RevealWords
               id="villes-title"
-              className="sc-serif text-balance text-[clamp(1.9rem,3.6vw,3.3rem)] leading-[1.14]"
+              className="sc-serif text-balance text-[clamp(2rem,3.8vw,3.4rem)] leading-[1.14]"
               text={copy.title(partnerPractitionerCount(network.total, lang), cityCount(network.cities.length, lang))[lang]}
             />
             <p
-              className="sc-fade mt-5 max-w-[32rem] text-pretty text-[1rem] leading-[1.75] text-[rgba(25,25,25,0.72)] sm:text-[1.05rem]"
+              className="sc-fade mt-5 max-w-[32rem] text-pretty text-[1.0625rem] leading-[1.7] text-[rgba(25,25,25,0.78)] sm:text-[1.125rem]"
               style={revealDelay(240)}
             >
               {copy.lead[lang]}
@@ -81,10 +80,10 @@ export function CitiesSection({ network: initial }: { network: Network | null })
                 <li key={city.key} className="border-b border-[rgba(25,25,25,0.12)]">
                   <Link
                     href={cityPath(city.label, lang)}
-                    className="flex min-h-14 items-center justify-between gap-4 text-[1.08rem] text-[var(--sc-black)] no-underline transition-colors hover:text-[rgba(25,25,25,0.62)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+                    className="flex min-h-14 items-center justify-between gap-4 text-[1.1875rem] text-[var(--sc-black)] no-underline transition-colors hover:text-[rgba(25,25,25,0.7)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
                   >
                     {cityLabel(city.label, lang) ?? city.label}
-                    <span aria-hidden="true" className="sc-serif tabular-nums text-[var(--sc-sun-deep)]">
+                    <span aria-hidden="true" className="sc-serif tabular-nums text-[var(--sc-sun-ink)]">
                       {city.count}
                     </span>
                     <span className="sr-only">{partnerPractitionerCount(city.count, lang)}</span>
@@ -95,7 +94,7 @@ export function CitiesSection({ network: initial }: { network: Network | null })
             <div data-cta-rest className="sc-fade mt-9" style={revealDelay(420)}>
               <Link
                 href={l("/trouver-un-praticien")}
-                className="sc-lift inline-flex min-h-13 w-full items-center justify-center bg-[var(--sc-sun)] px-7 py-3.5 text-[0.84rem] font-semibold text-[var(--sc-black)] no-underline hover:bg-[var(--sc-sun-2)] sm:w-auto"
+                className="sc-lift inline-flex min-h-14 w-full items-center justify-center bg-[var(--sc-sun)] px-7 py-3.5 text-[1rem] font-medium text-[var(--sc-black)] no-underline hover:bg-[var(--sc-sun-2)] sm:w-auto"
               >
                 {copy.cta[lang]}
               </Link>

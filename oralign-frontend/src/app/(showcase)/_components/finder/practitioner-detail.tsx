@@ -208,7 +208,7 @@ export function PractitionerDetailPanel({ summary, onClose }: Props) {
             <div className="flex min-w-0 items-start gap-3.5">
               <Avatar practitioner={view} size={56} className="text-[1rem]" />
               <div className="min-w-0">
-                <p className="text-[0.58rem] uppercase tracking-[0.36em] text-[var(--sc-sun-deep)]">
+                <p className="text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
                   {dict.brand.name[lang]}
                 </p>
                 <h2 className="sc-serif mt-1 text-[1.4rem] font-normal leading-tight tracking-[-0.01em] sm:text-[1.5rem]">
@@ -279,7 +279,7 @@ export function PractitionerDetailPanel({ summary, onClose }: Props) {
           {/* Weekly hours: today on a phone, with the week behind a toggle;
               the full week on a desktop. */}
           <section className="mt-8">
-            <h3 className="text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-deep)]">
+            <h3 className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-ink)]">
               {f.workingHours[lang]}
             </h3>
             <div className="mt-3 border border-[rgba(25,25,25,0.1)] sm:hidden">
@@ -360,7 +360,7 @@ export function PractitionerDetailPanel({ summary, onClose }: Props) {
             <button
               type="button"
               onClick={scrollToBooking}
-              className="sc-serif inline-flex min-h-12 w-full items-center justify-center gap-2 bg-[var(--sc-black)] px-6 text-[0.66rem] font-bold uppercase tracking-[0.18em] text-[var(--sc-white)] transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+              className="sc-serif inline-flex min-h-12 w-full items-center justify-center gap-2 bg-[var(--sc-black)] px-6 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-white)] transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
             >
               <CalendarDays aria-hidden="true" className="h-4 w-4" />
               {f.book[lang]}
@@ -375,7 +375,7 @@ export function PractitionerDetailPanel({ summary, onClose }: Props) {
 function FactRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[minmax(90px,0.35fr)_1fr] gap-3">
-      <dt className="text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-[var(--sc-text-mid)]">
+      <dt className="text-[0.8125rem] font-semibold uppercase tracking-[0.1em] text-[var(--sc-text-mid)]">
         {label}
       </dt>
       <dd className="text-[0.92rem] leading-7 text-[var(--sc-black)]">{children}</dd>

@@ -17,14 +17,15 @@
   /* Palette secondaire — gamme Amber */
   --sc-sun-soft: #ffe58a; /* Soft Amber — large surfaces */
   --sc-sun-2: #ffd24a; /* Golden Amber — hover / highlights */
-  --sc-sun-deep: #c99a0b; /* Deep Amber — text accents on light */
+  --sc-sun-deep: #c99a0b; /* Deep Amber — rules and marks on light */
+  --sc-sun-ink: #866806; /* Deep Amber dark enough to be read on light (4.6:1) */
   --sc-sun-3: rgba(254, 202, 22, 0.12); /* Sun glow */
   /* Palette neutre */
   --sc-grey: #e7e2d8; /* Light Neutral */
   --sc-mid-grey: #a6a6a6; /* Amber Stone — fine print */
   --sc-text-dark: #191919;
-  --sc-text-mid: rgba(25, 25, 25, 0.58);
-  --sc-text-mid-on-dark: rgba(242, 245, 239, 0.62);
+  --sc-text-mid: rgba(25, 25, 25, 0.68);
+  --sc-text-mid-on-dark: rgba(242, 245, 239, 0.74);
 
   /* Motion — one easing and a few durations, so every move on the site
      has the same hand: a quick start that settles slowly. */
@@ -33,7 +34,13 @@
   --sc-dur-media: 1400ms; /* a photo settling after its curtain lifts */
   --sc-stagger: 90ms; /* between the siblings of a cascade */
   --sc-rise: 28px; /* how far a block rises */
+  --sc-header: 4rem; /* the sticky header: 64, 72 then 80 px */
+  --sc-dir: 1; /* 1 reading left to right, -1 in Arabic: sideways moves mirror */
 }
+@media (min-width: 640px) { :root { --sc-header: 4.5rem; } }
+@media (min-width: 1024px) { :root { --sc-header: 5rem; } }
+[dir="ltr"] { --sc-dir: 1; }
+[dir="rtl"] { --sc-dir: -1; }
 
 [data-theme="showcase"] {
   background: var(--sc-white);
@@ -140,6 +147,9 @@ html:has([data-theme="showcase"]) {
 @media screen and (prefers-reduced-motion: no-preference) {
   [data-theme="showcase"] .sc-word {
     display: inline-block;
+  }
+  [data-theme="showcase"] .sc-word:nth-child(even) {
+    --sc-off: -1;
   }
   [data-theme="showcase"] .sc-line {
     transform-origin: 0 50%;
@@ -293,8 +303,10 @@ html:has([data-theme="showcase"]) {
 @keyframes sc-rise-soft {
   from { opacity: 0; transform: translateY(18px); }
 }
+/* The words start out of line, one above, one below, like the teeth of a
+   crowded smile, and settle on one line. */
 @keyframes sc-word {
-  from { opacity: 0; transform: translateY(0.6em); }
+  from { opacity: 0; transform: translateY(calc(var(--sc-off, 1) * 0.42em)); }
 }
 @keyframes sc-fade {
   from { opacity: 0; }
@@ -345,6 +357,220 @@ html:has([data-theme="showcase"]) {
 @keyframes sc-drift {
   from { translate: 0 -3.5%; }
   to { translate: 0 3.5%; }
+}
+
+/* ─── ALIGN ─────────────────────────────────────────────────────────
+   The site's one motion idea is what the product does: things arrive out
+   of line and the visitor's own scroll brings them into line. All of it
+   follows the scroll position (view timelines, off the main thread, no
+   JavaScript): it moves only while the page moves, runs backwards when
+   the page does, and everything is at rest by the time it is read.
+
+     .sc-row      the box around a row of photos: it owns the timeline
+                  (a photo inside a swipe rail cannot, its nearest
+                  scroller is the rail)
+     .sc-align    one photo of the row with its words; the photos start
+                  spread out sideways and at different heights, then close
+                  up. data-from="start" on the row brings them from the
+                  other side.
+     .sc-pan      a frame whose picture slides sideways behind it, from
+                  the first pixel on screen to the last
+     .sc-side     a block that comes in from its own edge
+                  (data-from="start" | "end")
+     .sc-zig      phone rows that zigzag, then stand in one column
+     .sc-open     a dark section opens from the middle to the full width
+     .sc-under    a section on its way out is held back a little, so the
+                  next one passes over it
+     .sc-seam     two sections of the same colour: a wire draws itself
+                  between them
+     .sc-wipe     the before/after line follows the scroll until a hand
+                  takes it (before-after-slider.tsx)
+     .sc-progress the wire under the header: how far down the page
+
+   Every ancestor clips with overflow: clip, never hidden (see DRIFT).
+   Browsers without scroll timelines keep the plain reveals above. */
+@property --sc-pos {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 50%;
+}
+[data-theme="showcase"] .sc-seam {
+  position: relative;
+}
+[data-theme="showcase"] .sc-seam::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(25, 25, 25, 0.2) 82%, var(--sc-sun-deep));
+  transform-origin: 0 50%;
+}
+[dir="rtl"] .sc-seam::before {
+  background: linear-gradient(270deg, rgba(25, 25, 25, 0.2) 82%, var(--sc-sun-deep));
+  transform-origin: 100% 50%;
+}
+[data-theme="showcase"] .sc-progress {
+  display: none;
+}
+@supports (animation-timeline: view()) {
+  @media screen and (prefers-reduced-motion: no-preference) {
+    [data-theme="showcase"] .sc-row {
+      view-timeline: --sc-row block;
+      --sc-from: 1;
+    }
+    [data-theme="showcase"] .sc-row[data-from="start"] {
+      --sc-from: -1;
+    }
+    /* The scroll places the photos: no second entrance on top of it. */
+    [data-theme="showcase"] .sc-row .sc-stagger > * {
+      opacity: 1;
+      animation: none;
+    }
+    [data-theme="showcase"] .sc-align {
+      animation: sc-align cubic-bezier(0.25, 0.7, 0.35, 1) both;
+      animation-timeline: --sc-row;
+      animation-range: entry 0% cover 44%;
+    }
+    /* How far out of line each photo starts: one step more each time, so
+       the gaps close one after another. */
+    :where([data-theme="showcase"]) .sc-row .sc-stagger > :nth-child(1) { --sc-x: 7vw; --sc-y: 0.9rem; }
+    :where([data-theme="showcase"]) .sc-row .sc-stagger > :nth-child(2) { --sc-x: 15vw; --sc-y: 3.4rem; }
+    :where([data-theme="showcase"]) .sc-row .sc-stagger > :nth-child(3) { --sc-x: 24vw; --sc-y: 1.6rem; }
+    :where([data-theme="showcase"]) .sc-row .sc-stagger > :nth-child(4) { --sc-x: 34vw; --sc-y: 4.2rem; }
+    :where([data-theme="showcase"]) .sc-row .sc-stagger > :nth-child(5) { --sc-x: 45vw; --sc-y: 2.2rem; }
+    @media (min-width: 1024px) {
+      :where([data-theme="showcase"]) .sc-row[data-from="start"] .sc-stagger > :nth-last-child(1) { --sc-x: 5vw; }
+      :where([data-theme="showcase"]) .sc-row[data-from="start"] .sc-stagger > :nth-last-child(2) { --sc-x: 11vw; }
+      :where([data-theme="showcase"]) .sc-row[data-from="start"] .sc-stagger > :nth-last-child(3) { --sc-x: 18vw; }
+      :where([data-theme="showcase"]) .sc-row[data-from="start"] .sc-stagger > :nth-last-child(4) { --sc-x: 26vw; }
+      :where([data-theme="showcase"]) .sc-row[data-from="start"] .sc-stagger > :nth-last-child(5) { --sc-x: 35vw; }
+    }
+
+    [data-theme="showcase"] .sc-pan > img,
+    [data-theme="showcase"] .sc-pan > picture > img {
+      scale: 1.09;
+      animation: sc-pan linear both;
+      animation-timeline: view();
+    }
+    [data-theme="showcase"] .sc-row .sc-pan > img {
+      animation-timeline: --sc-row;
+    }
+
+    [data-theme="showcase"] .sc-side {
+      --sc-from: 1;
+      animation: sc-side cubic-bezier(0.25, 0.7, 0.35, 1) both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 42%;
+    }
+    [data-theme="showcase"] .sc-side[data-from="start"] {
+      --sc-from: -1;
+    }
+
+    @media (max-width: 1023.98px) {
+      [data-theme="showcase"] .sc-zig {
+        --sc-from: -1;
+        --sc-x: 9vw;
+        --sc-y: 0px;
+        animation: sc-align cubic-bezier(0.25, 0.7, 0.35, 1) both;
+        animation-timeline: view();
+        animation-range: entry 0% cover 40%;
+      }
+      [data-theme="showcase"] :nth-child(even) > .sc-zig {
+        --sc-from: 1;
+      }
+    }
+    @media (min-width: 1024px) {
+      [data-theme="showcase"] .sc-row .sc-zig {
+        animation: sc-align cubic-bezier(0.25, 0.7, 0.35, 1) both;
+        animation-timeline: --sc-row;
+        animation-range: entry 0% cover 44%;
+      }
+    }
+
+    [data-theme="showcase"] .sc-open {
+      animation: sc-open cubic-bezier(0.3, 0.6, 0.4, 1) both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 78%;
+    }
+    /* The section's box stays where it is (anchors must land on it); its
+       content lags inside it, and the section's own edge covers it. */
+    [data-theme="showcase"] .sc-under {
+      view-timeline: --sc-leave block;
+    }
+    [data-theme="showcase"] .sc-under > * {
+      animation: sc-under linear;
+      animation-timeline: --sc-leave;
+      animation-range: exit 0% exit 100%;
+    }
+    [data-theme="showcase"] .sc-seam::before {
+      animation: sc-seam linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 52%;
+    }
+    [data-theme="showcase"] .sc-wipe:not([data-held]) {
+      animation: sc-wipe cubic-bezier(0.45, 0.1, 0.4, 1) both;
+      animation-timeline: view();
+      animation-range: cover 26% cover 62%;
+    }
+    [data-theme="showcase"] .sc-progress {
+      display: block;
+      transform-origin: 0 50%;
+      animation: sc-seam linear both;
+      animation-timeline: scroll(root block);
+    }
+    [dir="rtl"] .sc-progress {
+      transform-origin: 100% 50%;
+    }
+  }
+}
+@keyframes sc-align {
+  from { transform: translate3d(calc(var(--sc-dir) * var(--sc-from, 1) * var(--sc-x, 8vw)), var(--sc-y, 0px), 0); }
+}
+@keyframes sc-side {
+  from { transform: translate3d(calc(var(--sc-dir) * var(--sc-from, 1) * 13vw), 0, 0); }
+}
+@keyframes sc-pan {
+  from { translate: calc(var(--sc-dir) * var(--sc-from, 1) * 4%) 0; }
+  to { translate: calc(var(--sc-dir) * var(--sc-from, 1) * -4%) 0; }
+}
+@keyframes sc-open {
+  from { clip-path: inset(0 max(7vw, 1.5rem)); }
+  to { clip-path: inset(0); }
+}
+@keyframes sc-under {
+  to { transform: translate3d(0, 22vh, 0); }
+}
+@keyframes sc-seam {
+  from { transform: scaleX(0); }
+}
+@keyframes sc-wipe {
+  from { --sc-pos: 97%; }
+  to { --sc-pos: var(--sc-wipe-to, 50%); }
+}
+
+/* ─── SCENE ─────────────────────────────────────────────────────────
+   The product film, played by the visitor's scroll (product-scene.tsx):
+   a tall track, a stage that stays on screen while the track goes by.
+   `--p` runs from 0 to 1 and also brings the words in, each from its own
+   side, until they stand on one line. Without motion or without
+   JavaScript the track is as tall as its stage and shows the last image
+   with its words. */
+[data-theme="showcase"] .sc-scene {
+  --p: 1;
+}
+@media screen and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  [data-theme="showcase"] .sc-scene {
+    height: 250svh;
+  }
+  [data-theme="showcase"] .sc-scene-stage {
+    position: sticky;
+    top: var(--sc-header);
+  }
+  [data-theme="showcase"] .sc-scene-word {
+    --k: clamp(0, (var(--p) - var(--at)) * 6, 1);
+    opacity: var(--k);
+    transform: translate3d(calc((1 - var(--k)) * var(--sc-dir) * var(--side) * 9vw), calc((1 - var(--k)) * var(--side) * 0.5em), 0);
+  }
 }
 
 /* ─── LIFT ─── a call to action rises a touch under the pointer. This

@@ -18,8 +18,8 @@ export function FloatingLang() {
   const siblingFor = useLocalizedSibling();
   const itemClass = (isActive: boolean) =>
     [
-      "relative block bg-transparent border-0 border-t border-[var(--sc-grey)] px-3 py-2.5 text-center uppercase no-underline transition-colors",
-      "text-[0.62rem] font-medium tracking-[0.28em]",
+      "relative block bg-transparent border-0 border-t first:border-t-0 border-[var(--sc-grey)] px-3 py-2.5 text-center uppercase no-underline transition-colors",
+      "text-[0.8125rem] font-medium tracking-[0.06em]",
       "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]",
       isActive
         ? "bg-[var(--sc-sun)] text-[var(--sc-black)]"
@@ -32,12 +32,6 @@ export function FloatingLang() {
       aria-label="Language"
       className="fixed top-1/2 -translate-y-1/2 end-3 sm:end-4 lg:end-6 z-30 hidden flex-col items-stretch bg-[rgba(248,246,242,0.92)] backdrop-blur border border-[var(--sc-grey)] shadow-[0_2px_18px_rgba(10,10,10,0.06)] lg:flex"
     >
-      <span
-        aria-hidden="true"
-        className="px-2 pt-2 pb-1 text-[0.46rem] tracking-[0.4em] uppercase text-[var(--sc-text-mid)] text-center"
-      >
-        Lang
-      </span>
       {LANGS.map((l: Lang) => {
         const isActive = l === lang;
         const sibling = siblingFor(l);

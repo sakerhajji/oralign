@@ -54,9 +54,9 @@ export function Footer() {
             <p
               className="mt-4"
               style={{
-                fontSize: "0.78rem",
-                lineHeight: 1.9,
-                color: "rgba(242,245,239,0.5)",
+                fontSize: "0.9375rem",
+                lineHeight: 1.75,
+                color: "rgba(242,245,239,0.74)",
               }}
             >
               {dict.footer.desc[lang]}
@@ -71,7 +71,7 @@ export function Footer() {
         {/* Bottom bar */}
         <div className="flex flex-col gap-4 border-t border-[rgba(242,245,239,0.08)] pt-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-            <p style={{ fontSize: "0.68rem", color: "rgba(242,245,239,0.4)" }}>
+            <p style={{ fontSize: "0.8125rem", color: "rgba(242,245,239,0.66)" }}>
               {dict.footer.rights[lang]}
             </p>
             <span
@@ -80,7 +80,7 @@ export function Footer() {
             >
               ·
             </span>
-            <p style={{ fontSize: "0.68rem", color: "var(--sc-sun)" }}>
+            <p style={{ fontSize: "0.8125rem", color: "var(--sc-sun)" }}>
               {dict.footer.sub[lang]}
             </p>
             <span
@@ -91,7 +91,7 @@ export function Footer() {
             </span>
             {/* The one brand formulation, identical to the Organization
                 JSON-LD — a human-visible name search engines can match. */}
-            <p style={{ fontSize: "0.68rem" }}>
+            <p style={{ fontSize: "0.8125rem" }}>
               {dict.brand.fullName[lang]}
             </p>
           </div>
@@ -100,17 +100,15 @@ export function Footer() {
           {/* Shown only while marketing tags wait on the visitor consent. */}
           <CookiePreferencesLink
             lang={lang}
-            className="min-h-11 text-[rgba(242,245,239,0.45)] underline-offset-4 transition-colors hover:text-[var(--sc-sun)] hover:underline sm:min-h-0"
-            style={{ fontSize: "0.68rem" }}
+            className="min-h-11 text-[rgba(242,245,239,0.7)] underline-offset-4 transition-colors hover:text-[var(--sc-sun)] hover:underline sm:min-h-0"
+            style={{ fontSize: "0.8125rem" }}
           />
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            className="group inline-flex min-h-11 items-center gap-2 text-[rgba(242,245,239,0.45)] sm:min-h-0 transition-colors hover:text-[var(--sc-sun)]"
+            className="group inline-flex min-h-11 items-center gap-2 text-[rgba(242,245,239,0.7)] sm:min-h-0 transition-colors hover:text-[var(--sc-sun)]"
             style={{
-              fontSize: "0.6rem",
-              letterSpacing: "0.28em",
-              textTransform: "uppercase",
+              fontSize: "0.8125rem",
             }}
           >
             {dict.footer.backToTop[lang]}
@@ -135,10 +133,9 @@ function FCol({ title, items }: { title: string; items: FooterLink[] }) {
       <h4
         className="mb-4"
         style={{
-          fontSize: "0.62rem",
-          letterSpacing: "0.3em",
-          textTransform: "uppercase",
-          color: "rgba(242,245,239,0.4)",
+          fontSize: "0.9375rem",
+          fontWeight: 500,
+          color: "var(--sc-white)",
         }}
       >
         {title}
@@ -148,8 +145,8 @@ function FCol({ title, items }: { title: string; items: FooterLink[] }) {
           <li key={`${it.label}-${it.href}`}>
             <Link
               href={l(it.href)}
-              className="text-[rgba(242,245,239,0.55)] no-underline transition-colors hover:text-[var(--sc-white)]"
-              style={{ fontSize: "0.82rem" }}
+              className="text-[rgba(242,245,239,0.74)] no-underline transition-colors hover:text-[var(--sc-white)]"
+              style={{ fontSize: "0.9375rem" }}
             >
               {it.label}
             </Link>

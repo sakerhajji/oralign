@@ -54,7 +54,7 @@ export function PractitionerList({
         <button
           type="button"
           onClick={onRetry}
-          className="sc-serif mt-4 inline-flex min-h-11 items-center justify-center border border-[var(--sc-black)] px-5 py-2 text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] transition-colors hover:bg-[var(--sc-black)] hover:text-[var(--sc-white)]"
+          className="sc-serif mt-4 inline-flex min-h-11 items-center justify-center border border-[var(--sc-black)] px-5 py-2 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] transition-colors hover:bg-[var(--sc-black)] hover:text-[var(--sc-white)]"
         >
           {f.retry[lang]}
         </button>
@@ -180,7 +180,7 @@ function PractitionerRow({
             {p.practitionerName}
           </span>
           {distance && (
-            <span className="shrink-0 whitespace-nowrap text-[0.78rem] font-medium tabular-nums text-[var(--sc-sun-deep)]">
+            <span className="shrink-0 whitespace-nowrap text-[0.875rem] font-medium tabular-nums text-[var(--sc-sun-ink)]">
               {distance}
             </span>
           )}

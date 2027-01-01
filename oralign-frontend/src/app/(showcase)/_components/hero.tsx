@@ -99,7 +99,7 @@ export function Hero() {
           <div
             className="
               sc-hero-eyebrow mb-6 flex max-w-full items-center gap-3
-              text-[0.58rem] uppercase tracking-[0.42em]
+              text-[0.75rem] uppercase tracking-[0.12em]
               sm:mb-8
             "
             style={{ color: "var(--sc-sun)" }}
@@ -161,8 +161,8 @@ export function Hero() {
               className="
                 sc-serif group inline-flex min-h-14 w-full max-w-[360px]
                 items-center justify-center overflow-hidden px-7 py-4
-                text-center text-[0.72rem] font-bold uppercase
-                tracking-[0.17em] no-underline transition-all duration-300
+                text-center text-[0.8125rem] font-bold uppercase
+                tracking-[0.12em] no-underline transition-all duration-300
                 hover:-translate-y-0.5 hover:shadow-[0_22px_70px_rgba(254,202,22,0.18)]
                 focus:outline-none focus-visible:ring-2
                 focus-visible:ring-[var(--sc-sun)]
@@ -181,7 +181,7 @@ export function Hero() {
               href="#dashboard-preview"
               className="
                 group inline-flex max-w-full items-center gap-3
-                text-[0.64rem] uppercase tracking-[0.2em]
+                text-[0.75rem] uppercase tracking-[0.12em]
                 no-underline transition-colors duration-300
                 hover:text-[var(--sc-sun)]
                 focus:outline-none focus-visible:text-[var(--sc-sun)]
@@ -205,7 +205,7 @@ export function Hero() {
         className="
           sc-hero-scroll absolute bottom-7 left-5 z-[6]
           hidden items-center gap-3
-          text-[0.55rem] uppercase tracking-[0.38em]
+          text-[0.75rem] uppercase tracking-[0.12em]
           sm:flex
           lg:left-[calc((100vw-min(1400px,100vw))/2+48px)]
         "

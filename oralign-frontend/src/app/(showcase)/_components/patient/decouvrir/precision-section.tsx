@@ -26,7 +26,7 @@ export function FilmBenefitsSection({ id, copy }: { id: string; copy: FilmBenefi
       id={id}
       data-section-tone="dark"
       aria-label={copy.title}
-      className="relative isolate min-h-[calc(100svh-4rem)] overflow-hidden bg-[var(--sc-black)] text-[var(--sc-white)] sm:min-h-[calc(100svh-4.5rem)] lg:min-h-[calc(100svh-5rem)]"
+      className="sc-open relative isolate min-h-[calc(100svh-4rem)] overflow-clip bg-[var(--sc-black)] text-[var(--sc-white)] sm:min-h-[calc(100svh-4.5rem)] lg:min-h-[calc(100svh-5rem)]"
     >
       <div className="relative hidden min-h-[calc(100svh-5rem)] lg:block">
         {/* The laser-trimming film is the section's ground. The overlays
@@ -57,7 +57,7 @@ export function FilmBenefitsSection({ id, copy }: { id: string; copy: FilmBenefi
             />
             <div />
             <p
-              className="sc-fade max-w-[430px] pt-2 text-[0.9rem] leading-[1.8] text-[rgba(242,245,239,0.7)]"
+              className="sc-fade max-w-[430px] pt-2 text-[1.0625rem] leading-[1.7] text-[rgba(242,245,239,0.82)]"
               style={revealDelay(300)}
             >
               {copy.intro}
@@ -87,7 +87,7 @@ export function FilmBenefitsSection({ id, copy }: { id: string; copy: FilmBenefi
             text={copy.title}
           />
           <p
-            className="sc-fade mt-5 max-w-[620px] text-[0.96rem] leading-[1.75] text-[var(--sc-text-mid-on-dark)]"
+            className="sc-fade mt-5 max-w-[620px] text-[1.0625rem] leading-[1.7] text-[rgba(242,245,239,0.82)]"
             style={revealDelay(300)}
           >
             {copy.intro}
@@ -130,14 +130,14 @@ function PrecisionBenefit({
 }: PrecisionBenefitCopy) {
   return (
     <div className="max-w-[380px]">
-      <h3 className="flex items-start gap-3 text-[1.05rem] leading-snug text-[var(--sc-white)]">
+      <h3 className="flex items-start gap-3 text-[1.125rem] leading-snug text-[var(--sc-white)]">
         <span
           aria-hidden="true"
           className="mt-[0.5em] h-2 w-2 shrink-0 bg-[var(--sc-sun)]"
         />
         <span>{title}</span>
       </h3>
-      <p className="mt-3 ps-5 text-[0.82rem] leading-[1.75] text-[rgba(242,245,239,0.72)]">
+      <p className="mt-2.5 ps-5 text-[1rem] leading-[1.65] text-[rgba(242,245,239,0.8)]">
         {description}
       </p>
     </div>

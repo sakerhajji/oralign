@@ -88,14 +88,14 @@ export function BlogArticle({
           <Reveal>
             <Link
               href={backHref}
-              className="inline-flex items-center gap-2 text-[0.66rem] font-medium uppercase tracking-[0.18em] text-[var(--sc-text-mid)] no-underline transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+              className="inline-flex items-center gap-2 text-[0.75rem] font-medium uppercase tracking-[0.12em] text-[var(--sc-text-mid)] no-underline transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
             >
               <ArrowLeft size={14} aria-hidden="true" />
               {dict.blog.backToBlog[lang]}
             </Link>
 
             {post.category ? (
-              <div className="mt-7 flex items-center gap-3 text-[0.6rem] uppercase tracking-[0.22em] text-[var(--sc-sun-deep)]">
+              <div className="mt-7 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
                 <span
                   className="sc-eyebrow-line h-px w-[18px] bg-[var(--sc-sun-deep)]"
                   aria-hidden="true"
@@ -157,7 +157,7 @@ export function BlogArticle({
           <div className="mt-12 flex flex-col gap-5 border-t border-[var(--sc-grey)] pt-8 sm:flex-row sm:items-center sm:justify-between">
             <Link
               href={backHref}
-              className="inline-flex items-center gap-2 text-[0.66rem] font-medium uppercase tracking-[0.18em] text-[var(--sc-text-mid)] no-underline transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+              className="inline-flex items-center gap-2 text-[0.75rem] font-medium uppercase tracking-[0.12em] text-[var(--sc-text-mid)] no-underline transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
             >
               <ArrowLeft size={14} aria-hidden="true" />
               {dict.blog.backToBlog[lang]}

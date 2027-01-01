@@ -59,9 +59,9 @@ export function StickyCta({
         >
           <Icon aria-hidden="true" className="size-5 shrink-0 text-[var(--sc-sun)]" strokeWidth={1.4} />
           <span className="min-w-0 flex-1 leading-tight">
-            <span className="block text-[0.95rem]">{title}</span>
+            <span className="block text-[1rem]">{title}</span>
             {hint ? (
-              <span className="mt-0.5 block truncate text-[0.76rem] text-[rgba(242,245,239,0.7)]">{hint}</span>
+              <span className="mt-0.5 block truncate text-[0.875rem] text-[rgba(242,245,239,0.8)]">{hint}</span>
             ) : null}
           </span>
           <ArrowRight aria-hidden="true" className="size-5 shrink-0 rtl:rotate-180" strokeWidth={1.3} />

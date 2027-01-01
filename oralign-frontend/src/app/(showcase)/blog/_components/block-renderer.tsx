@@ -177,7 +177,7 @@ function BlockView({ block }: { block: BlogBlock }) {
             {...(external
               ? { target: "_blank", rel: "noopener noreferrer" }
               : {})}
-            className="sc-serif inline-flex min-h-12 items-center justify-center gap-2 bg-[var(--sc-black)] px-6 py-3 text-[0.66rem] font-bold uppercase tracking-[0.18em] text-[var(--sc-white)] no-underline transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+            className="sc-serif inline-flex min-h-12 items-center justify-center gap-2 bg-[var(--sc-black)] px-6 py-3 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-white)] no-underline transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
           >
             {label}
           </a>

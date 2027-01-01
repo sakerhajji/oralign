@@ -31,9 +31,9 @@ export function DarkPhotoSection({
       data-cta-rest
       data-section-tone="dark"
       aria-labelledby={`${id}-title`}
-      className="relative isolate overflow-clip bg-[#0f0f0f] text-[var(--sc-white)] lg:flex lg:min-h-[calc(100svh-5rem)] lg:items-center"
+      className="sc-open relative isolate overflow-clip bg-[#0f0f0f] text-[var(--sc-white)] lg:flex lg:min-h-[calc(100svh-5rem)] lg:items-center"
     >
-      <div className="relative aspect-[5/4] w-full overflow-clip [mask-image:linear-gradient(180deg,#000_68%,transparent)] sm:aspect-[16/9] lg:absolute lg:inset-y-0 lg:end-0 lg:aspect-auto lg:w-[72%] lg:[mask-image:linear-gradient(90deg,transparent_6%,#000_46%)] lg:rtl:[mask-image:linear-gradient(270deg,transparent_6%,#000_46%)]">
+      <div className="sc-pan relative aspect-[5/4] w-full overflow-clip [mask-image:linear-gradient(180deg,#000_68%,transparent)] sm:aspect-[16/9] lg:absolute lg:inset-y-0 lg:end-0 lg:aspect-auto lg:w-[72%] lg:[mask-image:linear-gradient(90deg,transparent_6%,#000_46%)] lg:rtl:[mask-image:linear-gradient(270deg,transparent_6%,#000_46%)]">
         <Image src={image.src} alt={image.alt} fill sizes="(min-width: 1024px) 72vw, 100vw" quality={85} className="object-cover object-center" />
       </div>
       <Reveal
@@ -43,12 +43,12 @@ export function DarkPhotoSection({
         <div className="mx-auto max-w-[640px] lg:mx-0 lg:max-w-[min(32rem,38vw)]">
           <RevealWords
             id={`${id}-title`}
-            className="sc-serif text-balance text-[clamp(1.75rem,3.5vw,3.2rem)] leading-[1.16]"
+            className="sc-serif text-balance text-[clamp(2rem,3.8vw,3.4rem)] leading-[1.16]"
             text={title}
           />
           {text ? (
             <p
-              className="sc-fade mx-auto mt-5 max-w-[34rem] text-pretty text-[1rem] leading-[1.75] text-[rgba(242,245,239,0.78)] sm:text-[1.05rem] lg:mx-0"
+              className="sc-fade mx-auto mt-5 max-w-[34rem] text-pretty text-[1.0625rem] leading-[1.7] text-[rgba(242,245,239,0.78)] sm:text-[1.125rem] lg:mx-0"
               style={revealDelay(300)}
             >
               {text}

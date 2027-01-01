@@ -24,7 +24,7 @@ export function ShowcasePageScaffold({ titleKey }: { titleKey: string }) {
       <div className="mx-auto grid max-w-[1240px] items-center gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
         <Reveal>
           <div className="max-w-[560px]">
-            <div className="mb-6 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]">
+            <div className="mb-6 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
               <span
                 className="h-px w-8 bg-[var(--sc-sun-deep)]"
                 aria-hidden="true"
@@ -40,7 +40,7 @@ export function ShowcasePageScaffold({ titleKey }: { titleKey: string }) {
             <div className="mt-9">
               <Link
                 href="/"
-                className="sc-serif inline-flex min-h-12 items-center justify-center gap-2 bg-[var(--sc-black)] px-6 py-3 text-[0.66rem] font-bold uppercase tracking-[0.18em] text-[var(--sc-white)] no-underline transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+                className="sc-serif inline-flex min-h-12 items-center justify-center gap-2 bg-[var(--sc-black)] px-6 py-3 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-white)] no-underline transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
               >
                 {dict.pages.backHome[lang]}
               </Link>

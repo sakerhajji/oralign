@@ -52,8 +52,8 @@ export function ParentBrochureSection() {
               <div
                 className="flex items-center gap-3"
                 style={{
-                  fontSize: "0.55rem",
-                  letterSpacing: "0.42em",
+                  fontSize: "0.75rem",
+                  letterSpacing: "0.12em",
                   textTransform: "uppercase",
                   color: "var(--sc-sun)",
                 }}
@@ -85,7 +85,7 @@ export function ParentBrochureSection() {
                 {copy.benefits.map((benefit) => (
                   <span
                     key={benefit.fr}
-                    className="border border-[rgba(242,245,239,0.2)] px-3 py-2 text-[0.56rem] font-semibold uppercase tracking-[0.22em] text-[var(--sc-text-mid-on-dark)]"
+                    className="border border-[rgba(242,245,239,0.2)] px-3 py-2 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-[var(--sc-text-mid-on-dark)]"
                   >
                     {benefit[lang]}
                   </span>
@@ -113,7 +113,7 @@ export function ParentBrochureSection() {
 
               <figcaption className="absolute inset-x-0 bottom-0 p-5 sm:p-7">
                 <div className="max-w-sm border border-[rgba(242,245,239,0.2)] bg-[rgba(25,25,25,0.78)] p-4 backdrop-blur-md sm:p-5">
-                  <p className="text-[0.56rem] font-bold uppercase tracking-[0.28em] text-[var(--sc-sun)]">
+                  <p className="text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-sun)]">
                     ORALIGN Prime
                   </p>
                   <p className="mt-2 text-sm leading-7 text-[rgba(242,245,239,0.78)]">
@@ -158,7 +158,7 @@ export function ParentBrochureSection() {
           <div className="mt-9 flex flex-col gap-4 sm:flex-row sm:items-center">
             <Link
               href="#cta"
-              className="sc-serif inline-flex min-h-14 w-full items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-4 text-center text-[0.66rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] sm:w-auto sm:tracking-[0.22em]"
+              className="sc-serif inline-flex min-h-14 w-full items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-4 text-center text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] sm:w-auto sm:tracking-[0.12em]"
             >
               <span>{copy.cta[lang]}</span>
               <ArrowRight size={15} />
@@ -207,7 +207,7 @@ function BrochureSection({
             <div>
               <div
                 className="flex items-center gap-3"
-                style={{ fontSize: "0.55rem", letterSpacing: "0.42em", textTransform: "uppercase", color: "var(--sc-sun)" }}
+                style={{ fontSize: "0.75rem", letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--sc-sun)" }}
               >
                 <span className="sc-eyebrow-line h-px w-[18px] bg-[var(--sc-sun)]" aria-hidden="true" />
                 <span>{copy.eyebrow[lang]}</span>
@@ -251,7 +251,7 @@ function BrochureSection({
                 {copy.benefits.map((benefit) => (
                   <span
                     key={benefit.fr}
-                    className="border px-3 py-1.5 text-[0.56rem] font-medium uppercase tracking-[0.24em]"
+                    className="border px-3 py-1.5 text-[0.75rem] font-medium uppercase tracking-[0.12em]"
                     style={{
                       borderColor: dark ? "rgba(242,245,239,0.18)" : "var(--sc-grey)",
                       color: dark ? "var(--sc-text-mid-on-dark)" : "var(--sc-text-mid)",
@@ -299,7 +299,7 @@ function BrochureSection({
           <div className="mt-9">
             <Link
               href="#cta"
-              className="sc-serif inline-flex w-full max-w-[360px] items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-4 text-center text-[0.66rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] sm:w-auto sm:max-w-none sm:tracking-[0.22em]"
+              className="sc-serif inline-flex w-full max-w-[360px] items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-4 text-center text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] sm:w-auto sm:max-w-none sm:tracking-[0.12em]"
             >
               <span>{copy.cta[lang]}</span>
               <ArrowRight size={15} />

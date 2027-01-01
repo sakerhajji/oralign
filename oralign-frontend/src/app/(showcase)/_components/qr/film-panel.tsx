@@ -24,7 +24,7 @@ function FilmUnavailable(props: ComponentProps<typeof WearGuidePlayer>) {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-[rgba(242,245,239,0.24)] px-5 text-[0.7rem] font-semibold tracking-[0.16em] text-[var(--sc-white)] uppercase transition-colors hover:border-[var(--sc-sun)] rtl:tracking-normal"
+        className="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-[rgba(242,245,239,0.24)] px-5 text-[0.8125rem] font-semibold tracking-[0.16em] text-[var(--sc-white)] uppercase transition-colors hover:border-[var(--sc-sun)] rtl:tracking-normal"
       >
         <RotateCcw className="size-4" strokeWidth={1.75} aria-hidden="true" />
         {c.retry}

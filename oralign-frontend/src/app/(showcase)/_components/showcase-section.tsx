@@ -54,7 +54,7 @@ export function ShowcaseSection({
       <div className="mx-auto grid w-full max-w-[1240px] items-center gap-12 lg:grid-cols-2 lg:gap-16">
         <Reveal className={flip ? "lg:order-2" : ""}>
           <div className="max-w-[560px]">
-            <div className="mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]">
+            <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
               <span
                 className="h-px w-8 bg-[var(--sc-sun-deep)]"
                 aria-hidden="true"

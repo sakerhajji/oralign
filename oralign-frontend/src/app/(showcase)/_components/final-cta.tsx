@@ -45,8 +45,8 @@ export function FinalCta() {
             href="mailto:contact@oralign.example"
             className="inline-flex min-h-12 items-center justify-center text-center no-underline transition-all"
             style={{
-              fontSize: "0.64rem",
-              letterSpacing: "0.18em",
+              fontSize: "0.75rem",
+              letterSpacing: "0.12em",
               textTransform: "uppercase",
               background: "var(--sc-black)",
               color: "var(--sc-white)",
@@ -60,8 +60,8 @@ export function FinalCta() {
             href="/login"
             className="inline-flex min-h-12 items-center justify-center text-center no-underline transition-colors"
             style={{
-              fontSize: "0.64rem",
-              letterSpacing: "0.18em",
+              fontSize: "0.75rem",
+              letterSpacing: "0.12em",
               textTransform: "uppercase",
               color: "var(--sc-text-mid)",
               padding: "15px 28px",

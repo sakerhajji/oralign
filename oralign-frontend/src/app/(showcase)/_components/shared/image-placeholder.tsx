@@ -108,7 +108,7 @@ export function ImagePlaceholder({
             <circle cx="24" cy="24" r="18" stroke="var(--sc-sun)" strokeWidth="0.4" opacity="0.25" />
           </svg>
           {label && (
-            <span className={`${t.text} text-[0.55rem] tracking-[0.3em] uppercase max-w-[80%]`}>
+            <span className={`${t.text} text-[0.75rem] tracking-[0.12em] uppercase max-w-[80%]`}>
               {label}
             </span>
           )}

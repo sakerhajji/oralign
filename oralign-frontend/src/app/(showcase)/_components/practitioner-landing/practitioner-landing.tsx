@@ -13,6 +13,7 @@ import { BeforeAfterSlider } from "../shared/before-after-slider";
 import { DarkPhotoSection } from "../shared/dark-photo-section";
 import {
   BODY,
+  BUTTON,
   Bars,
   COLUMN,
   Figures,
@@ -94,9 +95,8 @@ export function PractitionerLanding({
 }
 
 const LIGHT = "overflow-clip bg-[var(--sc-white)] text-[var(--sc-black)]";
-const BTN = "sc-lift inline-flex min-h-13 items-center justify-center px-7 py-3.5 text-center text-[0.84rem] font-semibold no-underline";
-const BTN_SUN = `${BTN} bg-[var(--sc-sun)] text-[var(--sc-black)] hover:bg-[var(--sc-sun-2)]`;
-const BTN_INK = `${BTN} bg-[var(--sc-black)] text-[var(--sc-white)] hover:bg-[#333]`;
+const BTN_SUN = `${BUTTON} bg-[var(--sc-sun)] text-[var(--sc-black)] hover:bg-[var(--sc-sun-2)]`;
+const BTN_INK = `${BUTTON} bg-[var(--sc-black)] text-[var(--sc-white)] hover:bg-[#333]`;
 
 type T = Record<Lang, string>;
 
@@ -129,12 +129,12 @@ function ProHeroSection() {
       >
         <h1
           id="praticiens-title"
-          className="sc-rise sc-serif text-balance text-[clamp(1.9rem,3.8vw,3.4rem)] leading-[1.14]"
+          className="sc-rise sc-serif text-balance text-[clamp(2rem,4vw,3.6rem)] leading-[1.14]"
         >
           {proHero.title[lang]}
         </h1>
         <p
-          className="sc-fade max-w-[34rem] text-pretty text-[1.02rem] leading-[1.75] text-[rgba(242,245,239,0.8)] sm:text-[1.1rem]"
+          className="sc-fade max-w-[34rem] text-pretty text-[1.0625rem] leading-[1.75] text-[rgba(242,245,239,0.8)] sm:text-[1.125rem]"
           style={revealDelay(300)}
         >
           {proHero.intro[lang]}
@@ -158,7 +158,7 @@ function Lines({
 }) {
   const Tag = ordered ? "ol" : "ul";
   const dark = tone === "dark";
-  const muted = dark ? "text-[rgba(242,245,239,0.72)]" : "text-[rgba(25,25,25,0.72)]";
+  const muted = dark ? "text-[rgba(242,245,239,0.8)]" : "text-[rgba(25,25,25,0.78)]";
   return (
     <Tag
       className={`sc-stagger list-none border-y ${dark ? "border-[rgba(242,245,239,0.24)]" : "border-[rgba(25,25,25,0.16)]"}`}
@@ -177,14 +177,14 @@ function Lines({
           {item.mark ? (
             <span
               aria-hidden={wideMark ? undefined : true}
-              className={`sc-serif text-[1.15rem] leading-[1.5] ${dark ? "text-[var(--sc-sun)]" : "text-[var(--sc-sun-deep)]"}`}
+              className={`sc-serif text-[1.1875rem] leading-[1.5] ${dark ? "text-[var(--sc-sun)]" : "text-[var(--sc-sun-ink)]"}`}
             >
               {item.mark}
             </span>
           ) : null}
           <div>
-            {item.title ? <h3 className="text-[1.1rem] leading-[1.5]">{item.title}</h3> : null}
-            <p className={item.title ? `mt-1 text-pretty text-[0.97rem] leading-[1.65] ${muted}` : "text-pretty text-[1.05rem] leading-[1.6]"}>
+            {item.title ? <h3 className="text-[1.1875rem] leading-[1.5]">{item.title}</h3> : null}
+            <p className={item.title ? `mt-1 text-pretty text-[1rem] leading-[1.65] ${muted}` : "text-pretty text-[1.125rem] leading-[1.6]"}>
               {item.text}
             </p>
           </div>
@@ -200,33 +200,34 @@ function SplitSection({
   title,
   image,
   photoSide,
+  seam = false,
   children,
 }: {
   id: string;
   title: string;
   image: { src: string; alt: string };
   photoSide: "start" | "end";
+  seam?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section id={id} data-section-tone="light" aria-labelledby={`${id}-title`} className={LIGHT}>
+    <section id={id} data-section-tone="light" aria-labelledby={`${id}-title`} className={`${seam ? "sc-seam" : ""} ${LIGHT}`}>
       <div className="grid lg:min-h-[calc(100svh-5rem)] lg:grid-cols-2">
-        <Reveal
-          variant="group"
-          className={[
-            "relative aspect-[4/3] w-full overflow-clip sm:aspect-[16/10] lg:aspect-auto",
-            photoSide === "end" ? "lg:order-2" : "",
-          ].join(" ")}
-        >
-          <div className="sc-media sc-drift absolute inset-0 lg:sticky lg:top-20 lg:h-[calc(100svh-5rem)]">
+        {/* Its own shape at every width: cropped to a tall half screen, the
+            photo would be enlarged past its real size. */}
+        <div className={`self-center ${photoSide === "end" ? "lg:order-2" : ""}`}>
+          <div
+            data-from={photoSide}
+            className="sc-side sc-pan relative aspect-[4/3] w-full overflow-clip sm:aspect-[16/10] lg:aspect-[11/9]"
+          >
             <Image src={image.src} alt={image.alt} fill sizes="(min-width: 1024px) 50vw, 100vw" quality={85} className="object-cover" />
           </div>
-        </Reveal>
+        </div>
         <div className="flex items-center px-5 py-16 sm:px-10 sm:py-20 lg:px-[clamp(3rem,5.5vw,6.5rem)] lg:py-24">
           <Reveal variant="group" className="w-full lg:max-w-[620px]">
             <RevealWords
               id={`${id}-title`}
-              className="sc-serif text-balance text-[clamp(1.9rem,3.6vw,3.3rem)] leading-[1.14]"
+              className="sc-serif text-balance text-[clamp(2rem,3.8vw,3.4rem)] leading-[1.14]"
               text={title}
             />
             {children}
@@ -272,7 +273,7 @@ function ReasonsSection() {
   const { lang } = useShowcaseLang();
   const c = reasonsCopy;
   return (
-    <section id="raisons" data-section-tone="light" aria-labelledby="raisons-title" className={LIGHT}>
+    <section id="raisons" data-section-tone="light" aria-labelledby="raisons-title" className={`sc-seam ${LIGHT}`}>
       <div className={`${COLUMN} py-20 sm:py-28`}>
         <Reveal variant="group">
           <RevealWords id="raisons-title" className={`${H2} max-w-[24ch]`} text={c.title[lang]} />
@@ -285,9 +286,9 @@ function ReasonsSection() {
                     already in the address, and readers come back to this list. */}
                 <a
                   href={item.href}
-                  className="grid min-h-13 grid-cols-[2.5rem_1fr] items-center py-2.5 text-[1.05rem] leading-[1.35] text-[var(--sc-black)] no-underline transition-colors hover:text-[rgba(25,25,25,0.6)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)] lg:min-h-16"
+                  className="grid min-h-13 grid-cols-[2.5rem_1fr] items-center py-2.5 text-[1.125rem] leading-[1.35] text-[var(--sc-black)] no-underline transition-colors hover:text-[rgba(25,25,25,0.6)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)] lg:min-h-16"
                 >
-                  <span aria-hidden="true" className="sc-serif tabular-nums text-[var(--sc-sun-deep)]">
+                  <span aria-hidden="true" className="sc-serif tabular-nums text-[var(--sc-sun-ink)]">
                     {i + 1}
                   </span>
                   {item.label[lang]}
@@ -305,7 +306,7 @@ function PlanningSection() {
   const { lang } = useShowcaseLang();
   const c = planningCopy;
   return (
-    <section id="planification" data-section-tone="light" aria-labelledby="planification-title" className={LIGHT}>
+    <section id="planification" data-section-tone="light" aria-labelledby="planification-title" className={`sc-seam ${LIGHT}`}>
       <Reveal variant="group" className="mx-auto max-w-[980px] px-5 pb-10 pt-16 text-center sm:px-8 sm:pb-14 sm:pt-24">
         <RevealWords id="planification-title" className={H2} text={c.title[lang]} />
       </Reveal>
@@ -324,12 +325,13 @@ function PlanningSection() {
             <BeforeAfterSlider
               className="aspect-[1005/800]"
               line="dark"
+              rest={9}
               sizes="(min-width: 1024px) 52vw, 100vw"
               before={{ src: PRO_IMAGES.simulationBefore, alt: c.beforeAlt[lang] }}
               after={{ src: PRO_IMAGES.simulationAfter, alt: c.afterAlt[lang] }}
               label={c.slider[lang]}
             />
-            <div dir="ltr" className="mt-4 flex justify-between gap-4 text-[0.92rem]">
+            <div dir="ltr" className="mt-4 flex justify-between gap-4 text-[1rem]">
               <span dir="auto">{c.before[lang]}</span>
               <span dir="auto">{c.after[lang]}</span>
             </div>
@@ -408,7 +410,7 @@ function FilmSection() {
       id="oraflex"
       data-section-tone="dark"
       aria-labelledby="oraflex-title"
-      className="overflow-clip bg-[var(--sc-black)] text-[var(--sc-white)]"
+      className="sc-under overflow-clip bg-[var(--sc-black)] text-[var(--sc-white)]"
     >
       <div className={`${COLUMN} grid items-center gap-10 py-20 sm:py-28 lg:grid-cols-[1.2fr_1fr] lg:gap-[clamp(3rem,6vw,6.5rem)]`}>
         <Reveal variant="group" className="-mx-5 sm:mx-0">
@@ -466,8 +468,8 @@ function StudySection() {
           <ul className="sc-stagger mt-14 grid list-none gap-x-12 border-t border-[rgba(25,25,25,0.16)] sm:mt-20 lg:grid-cols-3">
             {c.findings.map((f) => (
               <li key={f.title.fr} className="border-b border-[rgba(25,25,25,0.12)] py-6 lg:border-b-0">
-                <h3 className="text-[1.1rem] leading-[1.45]">{f.title[lang]}</h3>
-                <p className="mt-1.5 text-pretty text-[0.97rem] leading-[1.65] text-[rgba(25,25,25,0.72)]">{f.text[lang]}</p>
+                <h3 className="text-[1.1875rem] leading-[1.45]">{f.title[lang]}</h3>
+                <p className="mt-1.5 text-pretty text-[1rem] leading-[1.65] text-[rgba(25,25,25,0.78)]">{f.text[lang]}</p>
               </li>
             ))}
           </ul>
@@ -477,11 +479,11 @@ function StudySection() {
           <summary className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden ${QUIET_LIGHT}`}>
             {c.dataToggle[lang]}
           </summary>
-          <table className="mt-5 w-full table-fixed border-collapse text-[0.92rem] leading-[1.5]">
+          <table className="mt-5 w-full table-fixed border-collapse text-[1rem] leading-[1.5]">
             <thead>
               <tr className="border-b border-[rgba(25,25,25,0.4)] align-bottom">
                 {[c.head.film, c.head.drop, c.head.kept].map((h, i) => (
-                  <th key={h.fr} scope="col" className={`pb-3 pe-3 text-start font-normal text-[rgba(25,25,25,0.62)] ${i === 0 ? "w-[46%]" : ""}`}>
+                  <th key={h.fr} scope="col" className={`pb-3 pe-3 text-start font-normal text-[rgba(25,25,25,0.7)] ${i === 0 ? "w-[46%]" : ""}`}>
                     {h[lang]}
                   </th>
                 ))}
@@ -531,6 +533,7 @@ function DeliverySection() {
     <SplitSection
       id="livraison"
       title={c.title[lang]}
+      seam
       image={{ src: PRO_IMAGES.boxOpen, alt: c.imageAlt[lang] }}
       photoSide="end"
     >
@@ -547,11 +550,11 @@ function PracticeSection({ whatsapp }: { whatsapp: string | null }) {
   const l = useLocalizedHref();
   const c = practiceCopy;
   return (
-    <section id="cabinet" data-section-tone="light" aria-labelledby="cabinet-title" className={LIGHT}>
+    <section id="cabinet" data-section-tone="light" aria-labelledby="cabinet-title" className={`sc-seam ${LIGHT}`}>
       <Reveal variant="group" className="mx-auto max-w-[980px] px-5 pb-10 pt-20 text-center sm:px-8 sm:pb-14 sm:pt-28">
         <RevealWords id="cabinet-title" className={H2} text={c.title[lang]} />
       </Reveal>
-      <PhotoRail photos={rail(c.photos, lang)} label={c.title[lang]} />
+      <PhotoRail from="start" photos={rail(c.photos, lang)} label={c.title[lang]} />
 
       <div className={`${COLUMN} pb-20 pt-20 sm:pb-28 sm:pt-28`}>
         <Reveal variant="group">
@@ -603,16 +606,11 @@ function NewPatientsSection({ network: initial }: { network: Network | null }) {
   const c = mapCopy;
   const x = extrasCopy;
   return (
-    <section id="nouveaux-patients" data-section-tone="light" aria-labelledby="nouveaux-patients-title" className={LIGHT}>
+    <section id="nouveaux-patients" data-section-tone="light" aria-labelledby="nouveaux-patients-title" className={`sc-seam ${LIGHT}`}>
       <div className="grid lg:min-h-[calc(100svh-5rem)] lg:grid-cols-2">
-        <Reveal
-          variant="group"
-          className="relative aspect-[4/5] w-full sm:aspect-[16/12] lg:order-2 lg:aspect-auto lg:h-full"
-        >
-          <div className="sc-media absolute inset-0">
-            <PracticeMap className="h-full w-full" />
-          </div>
-        </Reveal>
+        <div className="sc-side relative aspect-[4/5] w-full sm:aspect-[16/12] lg:order-2 lg:aspect-auto lg:h-full">
+          <PracticeMap className="h-full w-full" />
+        </div>
         <div className="flex items-center px-5 py-16 sm:px-10 sm:py-20 lg:px-[clamp(3rem,5.5vw,6.5rem)] lg:py-24">
           <Reveal variant="group" className="w-full lg:max-w-[620px]">
             <RevealWords id="nouveaux-patients-title" className={H2} text={c.title[lang]} />
@@ -650,7 +648,7 @@ function WorkflowSection() {
   const { lang } = useShowcaseLang();
   const c = workflowCopy;
   return (
-    <section id="flux" data-section-tone="light" aria-labelledby="flux-title" className={LIGHT}>
+    <section id="flux" data-section-tone="light" aria-labelledby="flux-title" className={`sc-seam ${LIGHT}`}>
       <div className={`${COLUMN} pb-20 pt-6 sm:pb-28 sm:pt-10`}>
         <Reveal variant="group">
           <RevealWords id="flux-title" className={H2} text={c.title[lang]} />
@@ -662,12 +660,12 @@ function WorkflowSection() {
           <ol className="sc-stagger mt-10 grid list-none border-t border-[rgba(25,25,25,0.16)] sm:mt-14 sm:grid-cols-2 sm:gap-x-12 lg:grid-cols-4 lg:gap-x-10">
             {c.steps.map((step, i) => (
               <li key={step.title.fr} className="grid grid-cols-[2.5rem_1fr] border-b border-[rgba(25,25,25,0.12)] py-6 lg:block lg:border-b-0 lg:py-8">
-                <span aria-hidden="true" className="sc-serif text-[1.15rem] leading-[1.5] text-[var(--sc-sun-deep)]">
+                <span aria-hidden="true" className="sc-serif text-[1.1875rem] leading-[1.5] text-[var(--sc-sun-ink)]">
                   {i + 1}
                 </span>
                 <div className="lg:mt-3">
-                  <h3 className="text-[1.12rem] leading-[1.45]">{step.title[lang]}</h3>
-                  <p className="mt-1.5 text-pretty text-[0.97rem] leading-[1.65] text-[rgba(25,25,25,0.72)]">{step.text[lang]}</p>
+                  <h3 className="text-[1.1875rem] leading-[1.45]">{step.title[lang]}</h3>
+                  <p className="mt-1.5 text-pretty text-[1rem] leading-[1.65] text-[rgba(25,25,25,0.78)]">{step.text[lang]}</p>
                 </div>
               </li>
             ))}
@@ -687,7 +685,7 @@ function ReferencesSection() {
   return (
     <section id="references" data-section-tone="light" aria-labelledby="references-title" className={LIGHT}>
       <div className={`${COLUMN} pb-20 sm:pb-28`}>
-        <h2 id="references-title" className="border-t border-[rgba(25,25,25,0.16)] pt-10 text-[1.05rem]">
+        <h2 id="references-title" className="border-t border-[rgba(25,25,25,0.16)] pt-10 text-[1.125rem]">
           {c.title[lang]}
         </h2>
         <ol className={`mt-5 max-w-[60rem] list-none space-y-3.5 ${NOTE}`}>

@@ -16,7 +16,7 @@ export function GuideManifesto({ manifesto }: GuideManifestoProps) {
         {manifesto.line2}{" "}
         <em className="font-normal not-italic">{manifesto.emphasis}</em> »
       </p>
-      <p className="mt-6 text-[0.62rem] uppercase tracking-[0.34em] opacity-55">
+      <p className="mt-6 text-[0.75rem] uppercase tracking-[0.12em] opacity-55">
         {manifesto.signature}
       </p>
     </section>

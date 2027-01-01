@@ -173,7 +173,7 @@ export function MobileNav({ isPro, navItems }: { isPro: boolean; navItems: reado
               const active = code === lang;
               const sibling = siblingFor(code);
               const cls = [
-                "flex h-12 items-center justify-center border-r border-[var(--sc-grey)] text-[0.74rem] uppercase tracking-[0.22em] no-underline transition-colors last:border-r-0",
+                "flex h-12 items-center justify-center border-r border-[var(--sc-grey)] text-[0.8125rem] uppercase tracking-[0.12em] no-underline transition-colors last:border-r-0",
                 active
                   ? "bg-[var(--sc-black)] text-[var(--sc-sun)]"
                   : "bg-transparent text-[var(--sc-text-mid)] hover:text-[var(--sc-black)]",
@@ -208,7 +208,7 @@ export function MobileNav({ isPro, navItems }: { isPro: boolean; navItems: reado
             <SheetClose asChild>
               <Link
                 href={isPro ? "/signup" : l(FINDER_HREF)}
-                className="block w-full bg-[var(--sc-sun)] px-5 py-4 text-center text-[0.76rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)]"
+                className="block w-full bg-[var(--sc-sun)] px-5 py-4 text-center text-[0.875rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)]"
               >
                 {isPro ? dict.nav.proSignup[lang] : dict.nav.findPractitionerCta[lang]}
               </Link>
@@ -216,7 +216,7 @@ export function MobileNav({ isPro, navItems }: { isPro: boolean; navItems: reado
             <SheetClose asChild>
               <Link
                 href={isPro ? "/login" : l(PRACTITIONER_SPACE_HREF)}
-                className="block w-full border border-[var(--sc-black)] px-5 py-4 text-center text-[0.76rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-black)] hover:text-[var(--sc-white)]"
+                className="block w-full border border-[var(--sc-black)] px-5 py-4 text-center text-[0.875rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-black)] hover:text-[var(--sc-white)]"
               >
                 {isPro ? dict.nav.proLogin[lang] : dict.nav.practitionerSpace[lang]}
               </Link>

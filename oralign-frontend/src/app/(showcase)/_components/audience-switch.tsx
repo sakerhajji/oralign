@@ -53,7 +53,7 @@ export function AudienceSwitch({
               aria-current={item.active ? "true" : undefined}
               className={[
                 "relative inline-flex min-h-11 items-center no-underline transition-colors",
-                compact ? "text-[0.8rem]" : "text-[0.84rem]",
+                compact ? "text-[0.8125rem] min-[360px]:text-[0.875rem]" : "text-[0.875rem] xl:text-[0.9375rem]",
                 // The current audience: ink, with the amber line under it.
                 "after:absolute after:inset-x-0 after:bottom-2 after:h-px after:origin-left after:transition-transform after:duration-500 after:ease-[var(--sc-ease)] rtl:after:origin-right",
                 item.active

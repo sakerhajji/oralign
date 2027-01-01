@@ -62,7 +62,7 @@ export function ShareButtons({ url, title }: { url: string; title: string }) {
 
   return (
     <div className="flex items-center gap-3">
-      <span className="text-[0.62rem] uppercase tracking-[0.2em] text-[var(--sc-mid-grey)]">
+      <span className="text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-mid-grey)]">
         {dict.blog.shareLabel[lang]}
       </span>
       <div className="flex items-center gap-2">

@@ -47,9 +47,9 @@ function Action({ action, tone }: { action: HeroAction; tone: "sun" | "light" })
     >
       <span className="flex min-w-0 items-center gap-3">
         <Icon className="h-[1.1rem] w-[1.1rem] shrink-0" strokeWidth={1.7} aria-hidden="true" />
-        <span className="text-[0.86rem] font-medium leading-tight sm:text-[0.8rem]">
+        <span className="text-[1rem] font-medium leading-tight">
           <span className="block">{action.label}</span>
-          <span className="mt-0.5 block text-[0.76rem] font-normal text-[rgba(25,25,25,0.7)] sm:text-[0.72rem]">
+          <span className="mt-0.5 block text-[0.875rem] font-normal text-[rgba(25,25,25,0.7)] sm:text-[0.875rem]">
             {action.hint}
           </span>
         </span>
@@ -91,7 +91,7 @@ export function FilmHero({
       id={id}
       data-section-tone="dark"
       aria-labelledby={titleId}
-      className="relative isolate bg-[var(--sc-black)] text-[var(--sc-white)]"
+      className="sc-under relative isolate overflow-clip bg-[var(--sc-black)] text-[var(--sc-white)]"
     >
       {/* The film opens the page with no marketing copy over it. Actions
           overlay its lower edge from tablet upward; on phones they sit

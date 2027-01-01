@@ -27,7 +27,7 @@ export function SectionHeading({
     <div className={align === "center" ? "text-center" : ""}>
       <div
         className={`flex items-center gap-3 ${align === "center" ? "justify-center" : ""} ${eyebrowColor}`}
-        style={{ fontSize: "0.55rem", letterSpacing: "0.42em", textTransform: "uppercase" }}
+        style={{ fontSize: "0.75rem", letterSpacing: "0.12em", textTransform: "uppercase" }}
       >
         <span className={`sc-eyebrow-line sc-line w-[18px] h-px ${lineBg}`} aria-hidden="true" />
         <span>{eyebrow}</span>

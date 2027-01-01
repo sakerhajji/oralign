@@ -33,7 +33,7 @@ export function GuideStepCard({
           <span className="sc-serif block text-[1.05rem] leading-tight text-[var(--sc-black)] sm:text-[1.18rem]">
             {step.title}
           </span>
-          <span className="mt-1 block text-[0.78rem] leading-5 text-[var(--sc-text-mid)]">
+          <span className="mt-1 block text-[0.875rem] leading-5 text-[var(--sc-text-mid)]">
             {step.subtitle}
           </span>
         </span>

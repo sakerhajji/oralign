@@ -10,17 +10,22 @@ import { Reveal, revealDelay } from "./reveal";
 
 export type Tone = "light" | "dark";
 
-export const H2 = "sc-serif text-balance text-[clamp(1.9rem,4vw,3.5rem)] leading-[1.12]";
-export const H3 = "sc-serif text-balance text-[clamp(1.5rem,2.6vw,2.25rem)] leading-[1.2]";
-export const BODY = "text-pretty text-[1rem] leading-[1.75] text-[rgba(25,25,25,0.72)] sm:text-[1.05rem]";
-export const NOTE = "text-pretty text-[0.82rem] leading-[1.65] text-[rgba(25,25,25,0.62)]";
-export const NOTE_DARK = "text-pretty text-[0.82rem] leading-[1.65] text-[rgba(242,245,239,0.66)]";
+export const H2 = "sc-serif text-balance text-[clamp(2rem,4.2vw,3.75rem)] leading-[1.12]";
+export const H3 = "sc-serif text-balance text-[clamp(1.6rem,2.7vw,2.4rem)] leading-[1.2]";
+export const BODY = "text-pretty text-[1.0625rem] leading-[1.7] text-[rgba(25,25,25,0.78)] sm:text-[1.125rem]";
+export const NOTE = "text-pretty text-[0.9rem] font-normal leading-[1.6] text-[rgba(25,25,25,0.7)]";
+export const NOTE_DARK = "text-pretty text-[0.9rem] font-normal leading-[1.6] text-[rgba(242,245,239,0.74)]";
+/** Reading text on a dark ground. */
+export const BODY_DARK = "text-pretty text-[1.0625rem] leading-[1.7] text-[rgba(242,245,239,0.82)] sm:text-[1.125rem]";
+/** The one button shape: 16 px, medium (the heaviest weight the font has). */
+export const BUTTON =
+  "sc-lift inline-flex min-h-14 items-center justify-center px-7 py-3.5 text-center text-[1rem] font-medium leading-snug no-underline";
 /** The column every light section shares; lg:pe-24 clears the floating
     language switch until the page is wide enough to have a margin. */
 export const COLUMN = "mx-auto w-full max-w-[1400px] px-5 sm:px-10 lg:px-12";
 
 /** The second action is a sentence with a line under it, never a box. */
-const QUIET = "inline-flex min-h-11 items-center text-[0.92rem] underline decoration-1 underline-offset-[7px] transition-colors";
+const QUIET = "inline-flex min-h-11 items-center text-[1rem] underline decoration-1 underline-offset-[7px] transition-colors";
 export const QUIET_LIGHT = `${QUIET} text-[var(--sc-black)] decoration-[rgba(25,25,25,0.35)] hover:decoration-[var(--sc-black)]`;
 export const QUIET_DARK = `${QUIET} text-[var(--sc-white)] decoration-[rgba(242,245,239,0.4)] hover:decoration-[var(--sc-sun)]`;
 
@@ -47,6 +52,10 @@ const SIZES = {
  * seam between them. Phones and tablets: a native swipe, one photo at a
  * time with the next one showing at the edge, so nobody needs an arrow or
  * a hint. `contain` is for drawings that share the page's ground.
+ *
+ * The photos arrive out of line and the scroll brings them into line
+ * (.sc-row, showcase.css); `from` is the side they come from, so two rows
+ * in a row do not move the same way.
  */
 export function PhotoRail({
   photos,
@@ -54,6 +63,7 @@ export function PhotoRail({
   tone = "light",
   aspect = "aspect-[4/3]",
   contain = false,
+  from = "end",
 }: {
   photos: readonly RailPhoto[];
   /** Names the row for screen readers. */
@@ -61,11 +71,12 @@ export function PhotoRail({
   tone?: Tone;
   aspect?: string;
   contain?: boolean;
+  from?: "start" | "end";
 }) {
   const count = (photos.length in COLS ? photos.length : 3) as keyof typeof COLS;
-  const muted = tone === "dark" ? "text-[rgba(242,245,239,0.72)]" : "text-[rgba(25,25,25,0.72)]";
+  const muted = tone === "dark" ? "text-[rgba(242,245,239,0.8)]" : "text-[rgba(25,25,25,0.78)]";
   return (
-    <Reveal variant="group">
+    <Reveal variant="group" className="sc-row mx-auto max-w-[1920px]" from={from}>
       <ul
         tabIndex={0}
         aria-label={label}
@@ -82,8 +93,9 @@ export function PhotoRail({
             id={photo.id}
             className="w-[80vw] max-w-[25rem] shrink-0 snap-start scroll-mt-24 lg:w-auto lg:max-w-none"
           >
-            <figure>
-              <div className={`relative overflow-clip ${contain ? "" : "bg-[var(--sc-grey)]"} ${aspect}`}>
+            {/* On the figure, not on the item: the item is what the swipe snaps to. */}
+            <figure className="sc-align">
+              <div className={`relative overflow-clip ${contain ? "" : "sc-pan bg-[var(--sc-grey)]"} ${aspect}`}>
                 <Image
                   src={photo.src}
                   alt={photo.alt}
@@ -95,9 +107,9 @@ export function PhotoRail({
                 />
               </div>
               <figcaption className="max-w-[26rem] pt-4 lg:px-[clamp(1.25rem,2.6vw,3rem)] lg:pt-6">
-                <span className="block text-[1.08rem] leading-[1.45]">{photo.title}</span>
+                <span className="block text-[1.1875rem] leading-[1.45]">{photo.title}</span>
                 {photo.text ? (
-                  <span className={`mt-1 block text-pretty text-[0.95rem] leading-[1.6] ${muted}`}>{photo.text}</span>
+                  <span className={`mt-1 block text-pretty text-[1rem] leading-[1.6] ${muted}`}>{photo.text}</span>
                 ) : null}
               </figcaption>
             </figure>
@@ -118,12 +130,12 @@ export function Figures({
   tone?: Tone;
   className?: string;
 }) {
-  const muted = tone === "dark" ? "text-[rgba(242,245,239,0.72)]" : "text-[rgba(25,25,25,0.72)]";
+  const muted = tone === "dark" ? "text-[rgba(242,245,239,0.8)]" : "text-[rgba(25,25,25,0.78)]";
   return (
     <dl className={`sc-stagger grid gap-x-8 gap-y-9 ${className}`}>
       {items.map((item) => (
         <div key={item.label} className="flex flex-col">
-          <dt className={`order-2 mt-2 max-w-[18rem] text-pretty text-[0.95rem] leading-[1.55] ${muted}`}>{item.label}</dt>
+          <dt className={`order-2 mt-2 max-w-[18rem] text-pretty text-[1rem] leading-[1.55] ${muted}`}>{item.label}</dt>
           <dd className="sc-serif order-1 text-[clamp(2rem,4.4vw,3.4rem)] leading-none">
             {/* Isolated: « 99 % » and « ±50 µm » keep their order in Arabic. */}
             <bdi>{item.value}</bdi>
@@ -147,8 +159,8 @@ export function Bars({
       {items.map((item, i) => (
         <li key={item.label}>
           <p className="flex items-baseline justify-between gap-5">
-            <span className={`text-[0.97rem] leading-[1.45] ${item.ours ? "" : "text-[rgba(25,25,25,0.72)]"}`}>{item.label}</span>
-            <span className="sc-serif shrink-0 text-[1.35rem] leading-none">
+            <span className={`text-[1rem] leading-[1.45] ${item.ours ? "" : "text-[rgba(25,25,25,0.78)]"}`}>{item.label}</span>
+            <span className="sc-serif shrink-0 text-[1.4rem] leading-none">
               <bdi>{item.display}</bdi>
             </span>
           </p>

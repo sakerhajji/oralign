@@ -41,8 +41,8 @@ export function ConfidenceSection() {
               <div
                 className="flex items-center gap-3"
                 style={{
-                  fontSize: "0.55rem",
-                  letterSpacing: "0.42em",
+                  fontSize: "0.75rem",
+                  letterSpacing: "0.12em",
                   textTransform: "uppercase",
                   color: "var(--sc-sun-deep)",
                   marginBottom: 14,

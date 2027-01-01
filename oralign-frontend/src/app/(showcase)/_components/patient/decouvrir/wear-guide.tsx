@@ -414,7 +414,7 @@ export function WearGuide({
             <button
               type="button"
               onClick={toggle}
-              className="absolute left-1/2 top-1/2 z-10 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-full bg-[rgba(25,25,25,0.74)] px-5 py-3 text-[0.9rem] font-medium text-[var(--sc-white)] backdrop-blur-sm transition-colors hover:bg-[rgba(25,25,25,0.88)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+              className="absolute left-1/2 top-1/2 z-10 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-full bg-[rgba(25,25,25,0.74)] px-5 py-3 text-[1rem] font-medium text-[var(--sc-white)] backdrop-blur-sm transition-colors hover:bg-[rgba(25,25,25,0.88)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
             >
               {status === "ended" ? (
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
@@ -499,20 +499,20 @@ export function WearGuide({
                   <span className="sc-serif text-[1.75rem] leading-none tabular-nums text-[var(--sc-sun)]">
                     {pad(active + 1)}
                   </span>
-                  <span className="text-[0.8rem] tabular-nums text-[var(--sc-text-mid-on-dark)]">
+                  <span className="text-[0.9rem] tabular-nums text-[var(--sc-text-mid-on-dark)]">
                     / {pad(steps.length)}
                   </span>
                 </p>
                 <span aria-hidden="true" className="mt-3 block h-px w-8 bg-[var(--sc-sun)]" />
-                <p className="mt-3 text-[1.08rem] leading-snug text-[var(--sc-white)]">{current.title}</p>
+                <p className="mt-3 text-[1.1875rem] leading-snug text-[var(--sc-white)]">{current.title}</p>
                 {current.note && (
-                  <p className="mt-2 text-[0.86rem] leading-relaxed text-[var(--sc-text-mid-on-dark)]">
+                  <p className="mt-2 text-[1rem] leading-relaxed text-[var(--sc-text-mid-on-dark)]">
                     {current.note}
                   </p>
                 )}
               </>
             ) : (
-              <p className="pt-1 text-[0.92rem] leading-relaxed text-[var(--sc-text-mid-on-dark)]">
+              <p className="pt-1 text-[1rem] leading-relaxed text-[var(--sc-text-mid-on-dark)]">
                 {labels.tapHint}
               </p>
             )}
@@ -540,7 +540,7 @@ export function WearGuide({
         </div>
 
         {labels.captions && (
-          <p className="mt-3 text-[0.8rem] text-[var(--sc-text-mid-on-dark)]">{labels.captions}</p>
+          <p className="mt-3 text-[0.9rem] text-[var(--sc-text-mid-on-dark)]">{labels.captions}</p>
         )}
       </div>
 
@@ -551,7 +551,7 @@ export function WearGuide({
           onClick={() => setListOpen((open) => !open)}
           aria-expanded={listOpen}
           aria-controls={`${listId}-panel`}
-          className="flex w-full items-center justify-between gap-4 border-y border-[rgba(242,245,239,0.12)] py-4 text-start text-[0.95rem] text-[var(--sc-white)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--sc-sun)] sm:hidden"
+          className="flex w-full items-center justify-between gap-4 border-y border-[rgba(242,245,239,0.12)] py-4 text-start text-[1rem] text-[var(--sc-white)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--sc-sun)] sm:hidden"
         >
           {listOpen ? labels.hideSteps : labels.showSteps}
           <ChevronDown
@@ -560,7 +560,7 @@ export function WearGuide({
           />
         </button>
         <div id={`${listId}-panel`} className={listOpen ? "" : "hidden sm:block"}>
-          <p className="hidden text-[0.88rem] text-[var(--sc-text-mid-on-dark)] sm:block">{labels.pickStep}</p>
+          <p className="hidden text-[1rem] text-[var(--sc-text-mid-on-dark)] sm:block">{labels.pickStep}</p>
           <ol id={listId} className="sm:mt-4 sm:border-t sm:border-[rgba(242,245,239,0.12)]">
             {steps.map((step, i) => {
               const isCurrent = i === active;
@@ -577,18 +577,18 @@ export function WearGuide({
                       className={`absolute inset-y-3 start-0 w-0.5 transition-colors ${isCurrent ? "bg-[var(--sc-sun)]" : "bg-transparent"}`}
                     />
                     <span
-                      className={`sc-serif ps-3.5 pt-px text-[0.95rem] tabular-nums transition-colors ${isCurrent ? "text-[var(--sc-sun)]" : "text-[rgba(242,245,239,0.42)]"}`}
+                      className={`sc-serif ps-3.5 pt-px text-[1rem] tabular-nums transition-colors ${isCurrent ? "text-[var(--sc-sun)]" : "text-[rgba(242,245,239,0.6)]"}`}
                     >
                       {pad(i + 1)}
                     </span>
                     <span>
                       <span
-                        className={`block text-[0.98rem] leading-snug transition-colors ${isCurrent ? "text-[var(--sc-white)]" : "text-[rgba(242,245,239,0.8)] group-hover:text-[var(--sc-white)]"}`}
+                        className={`block text-[1rem] leading-snug transition-colors ${isCurrent ? "text-[var(--sc-white)]" : "text-[rgba(242,245,239,0.8)] group-hover:text-[var(--sc-white)]"}`}
                       >
                         {step.title}
                       </span>
                       {step.note && (
-                        <span className="mt-1 block text-[0.84rem] leading-relaxed text-[var(--sc-text-mid-on-dark)]">
+                        <span className="mt-1 block text-[0.9rem] leading-relaxed text-[var(--sc-text-mid-on-dark)]">
                           {step.note}
                         </span>
                       )}

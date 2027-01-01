@@ -147,13 +147,13 @@ export function BookingForm({
           </p>
         </div>
         <div className="border-t border-[rgba(25,25,25,0.1)] bg-[var(--sc-white)] px-6 py-5">
-          <p className="mb-3 text-[0.6rem] font-bold uppercase tracking-[0.18em] text-[var(--sc-sun-deep)]">
+          <p className="mb-3 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
             {f.successNextTitle[lang]}
           </p>
           <ol className="space-y-3">
             {[f.successStep1[lang], f.successStep2[lang]].map((step, i) => (
               <li key={i} className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--sc-black)] text-[0.68rem] font-bold tabular-nums text-[var(--sc-black)]">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--sc-black)] text-[0.8125rem] font-bold tabular-nums text-[var(--sc-black)]">
                   {i + 1}
                 </span>
                 <span className="text-[0.9rem] leading-6 text-[var(--sc-text-mid)]">{step}</span>
@@ -198,7 +198,7 @@ export function BookingForm({
           <button
             type="button"
             onClick={onRefresh}
-            className="mt-3 text-[0.8rem] font-semibold uppercase tracking-[0.12em] text-[var(--sc-sun-deep)] underline underline-offset-4 hover:text-[var(--sc-black)]"
+            className="mt-3 text-[0.8rem] font-semibold uppercase tracking-[0.12em] text-[var(--sc-sun-ink)] underline underline-offset-4 hover:text-[var(--sc-black)]"
           >
             {f.retry[lang]}
           </button>
@@ -223,7 +223,7 @@ export function BookingForm({
               </svg>
             </span>
             <div className="min-w-0">
-              <p className="text-[0.58rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-deep)]">
+              <p className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-ink)]">
                 {f.selectedSlot[lang]}
               </p>
               <p className="truncate text-[0.92rem] font-medium text-[var(--sc-black)]">
@@ -237,7 +237,7 @@ export function BookingForm({
               setSlot(null);
               setErrors((prev) => ({ ...prev, slot: undefined }));
             }}
-            className="shrink-0 text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-[var(--sc-black)] underline underline-offset-4 hover:text-[var(--sc-sun-deep)]"
+            className="shrink-0 text-[0.8125rem] font-semibold uppercase tracking-[0.1em] text-[var(--sc-black)] underline underline-offset-4 hover:text-[var(--sc-sun-deep)]"
           >
             {f.changeSlot[lang]}
           </button>
@@ -245,7 +245,7 @@ export function BookingForm({
       ) : (
         <>
           {/* ── Day selector ── */}
-          <p className="mb-2 text-[0.6rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-deep)]">
+          <p className="mb-2 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-ink)]">
             {f.selectDay[lang]}
           </p>
           <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1.5 [scrollbar-width:thin]">
@@ -268,9 +268,9 @@ export function BookingForm({
                       : "border-[rgba(25,25,25,0.16)] text-[var(--sc-black)] hover:border-[var(--sc-black)]",
                   ].join(" ")}
                 >
-                  <span className="text-[0.62rem] font-semibold uppercase tracking-[0.08em] opacity-70">{wk}</span>
+                  <span className="text-[0.75rem] font-semibold uppercase tracking-[0.08em] opacity-70">{wk}</span>
                   <span className="text-[1.2rem] font-medium leading-none tabular-nums">{dayNum}</span>
-                  <span className="text-[0.58rem] uppercase tracking-[0.06em] opacity-70">{mo}</span>
+                  <span className="text-[0.75rem] uppercase tracking-[0.06em] opacity-70">{mo}</span>
                   <span
                     className={[
                       "mt-0.5 h-1 w-1 rounded-full",
@@ -287,7 +287,7 @@ export function BookingForm({
           <div className="mt-5 space-y-4">
             {periods.map(({ period, slots }) => (
               <div key={period}>
-                <p className="mb-2 text-[0.68rem] font-medium text-[var(--sc-text-mid)]">
+                <p className="mb-2 text-[0.8125rem] font-medium text-[var(--sc-text-mid)]">
                   {f[period][lang]}
                 </p>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -318,7 +318,7 @@ export function BookingForm({
       {/* ── Details — revealed once a slot is chosen ── */}
       {slot && (
         <fieldset className="mt-6 border-t border-[rgba(25,25,25,0.1)] pt-5">
-          <legend className="mb-4 text-[0.6rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-deep)]">
+          <legend className="mb-4 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-ink)]">
             {f.yourInfo[lang]}
           </legend>
 
@@ -330,7 +330,7 @@ export function BookingForm({
           </div>
 
           <label className="mt-4 block">
-            <span className="mb-1 block text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-[var(--sc-text-mid)]">
+            <span className="mb-1 block text-[0.8125rem] font-semibold uppercase tracking-[0.1em] text-[var(--sc-text-mid)]">
               {f.message[lang]}
             </span>
             <textarea
@@ -352,7 +352,7 @@ export function BookingForm({
           <button
             type="submit"
             disabled={submitting}
-            className="sc-serif mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 bg-[var(--sc-black)] px-6 py-3 text-[0.66rem] font-bold uppercase tracking-[0.18em] text-[var(--sc-white)] transition-colors hover:bg-[rgba(25,25,25,0.85)] disabled:cursor-not-allowed disabled:opacity-60"
+            className="sc-serif mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 bg-[var(--sc-black)] px-6 py-3 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-white)] transition-colors hover:bg-[rgba(25,25,25,0.85)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? f.submitting[lang] : f.submit[lang]}
           </button>
@@ -389,7 +389,7 @@ function Field({
   const errId = error ? `err-${label.replace(/\s+/g, "-")}` : undefined;
   return (
     <label className={`block ${className}`}>
-      <span className="mb-1 block text-[0.7rem] font-semibold uppercase tracking-[0.1em] text-[var(--sc-text-mid)]">
+      <span className="mb-1 block text-[0.8125rem] font-semibold uppercase tracking-[0.1em] text-[var(--sc-text-mid)]">
         {label}
         {required && <span className="text-[var(--sc-sun-deep)]"> *</span>}
       </span>
@@ -408,7 +408,7 @@ function Field({
         ].join(" ")}
       />
       {error && (
-        <span id={errId} className="mt-1 block text-[0.78rem] text-red-600">
+        <span id={errId} className="mt-1 block text-[0.875rem] text-red-600">
           {error}
         </span>
       )}

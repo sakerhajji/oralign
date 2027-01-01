@@ -426,7 +426,7 @@ const prixCopy: Record<
 };
 
 const eyebrowClass =
-  "mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]";
+  "mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]";
 const headingClass =
   "sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]";
 const bodyClass = "mt-5 text-[0.98rem] leading-8 text-[var(--sc-text-mid)]";
@@ -494,7 +494,7 @@ export function PrixPage() {
                   key={item.title}
                   className="flex flex-col bg-[var(--sc-white)] p-7 sm:p-8"
                 >
-                  <span className="text-[0.62rem] font-bold uppercase tracking-[0.24em] text-[var(--sc-sun-deep)]">
+                  <span className="text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
                     {String(index + 1).padStart(2, "0")}
                   </span>
                   <span className="mt-4 block h-px w-8 bg-[var(--sc-sun)]" aria-hidden="true" />
@@ -653,7 +653,7 @@ export function PrixPage() {
                   key={question}
                   className="flex items-baseline gap-5 border-b border-[var(--sc-grey)] px-6 py-5 last:border-b-0 sm:px-8"
                 >
-                  <span className="shrink-0 text-[0.62rem] font-bold uppercase tracking-[0.24em] text-[var(--sc-sun-deep)]">
+                  <span className="shrink-0 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
                     {String(index + 1).padStart(2, "0")}
                   </span>
                   <span className="text-[0.96rem] leading-7 text-[var(--sc-black)]">
@@ -690,7 +690,7 @@ export function PrixPage() {
               <p className={bodyClass}>{copy.cta.body}</p>
               <Link
                 href={pathFor("finder", lang)}
-                className="mt-8 inline-flex min-h-12 items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-3 text-center text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]"
+                className="mt-8 inline-flex min-h-12 items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-3 text-center text-[0.8125rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]"
               >
                 {copy.cta.action}
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />

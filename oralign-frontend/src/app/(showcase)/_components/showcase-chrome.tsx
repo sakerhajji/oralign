@@ -93,7 +93,7 @@ export async function ShowcaseChrome({
       <a
         href="#main"
         className="absolute -top-40 left-2 focus:top-2 z-[10000] bg-[var(--sc-black)] text-[var(--sc-white)] px-4 py-2"
-        style={{ fontSize: "0.7rem", letterSpacing: "0.2em", textTransform: "uppercase" }}
+        style={{ fontSize: "0.8125rem", letterSpacing: "0.12em", textTransform: "uppercase" }}
       >
         Skip to content
       </a>

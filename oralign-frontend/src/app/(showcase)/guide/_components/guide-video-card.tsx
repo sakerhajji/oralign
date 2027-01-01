@@ -102,12 +102,12 @@ export function GuideVideoCard({
           <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-[var(--sc-sun)] text-[var(--sc-black)] shadow-[0_18px_40px_rgba(254,202,22,0.24)] transition group-hover:scale-105">
             <Play className="ml-1 h-7 w-7 fill-current" aria-hidden="true" />
           </span>
-          <span className="sc-subhead text-[0.58rem] text-[var(--sc-text-mid-on-dark)]">
+          <span className="sc-subhead text-[0.75rem] text-[var(--sc-text-mid-on-dark)]">
             {label}
           </span>
         </button>
 
-        <span className="absolute bottom-3 right-3 z-10 bg-black/50 px-2 py-1 text-[0.58rem] text-[rgba(242,245,239,0.55)]">
+        <span className="absolute bottom-3 right-3 z-10 bg-black/50 px-2 py-1 text-[0.75rem] text-[rgba(242,245,239,0.55)]">
           {duration}
         </span>
       </div>

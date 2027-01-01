@@ -296,7 +296,7 @@ export function PractitionerFinder({ initial }: { initial?: ListResponse } = {})
       <div className="mx-auto max-w-[1240px]">
         {/* ── Heading ── */}
         <Reveal>
-          <div className="mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)] sm:mb-6">
+          <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)] sm:mb-6">
             <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
             <span>{dict.brand.name[lang]}</span>
           </div>
@@ -405,7 +405,7 @@ export function PractitionerFinder({ initial }: { initial?: ListResponse } = {})
                 onClick={() => setView(v)}
                 aria-pressed={view === v}
                 className={[
-                  "min-h-9 px-3.5 text-[0.8rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--sc-sun)]",
+                  "min-h-11 px-4 text-[0.875rem] lg:min-h-9 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--sc-sun)]",
                   view === v ? "bg-[var(--sc-black)] text-[var(--sc-white)]" : "text-[var(--sc-black)]",
                 ].join(" ")}
               >
@@ -419,7 +419,7 @@ export function PractitionerFinder({ initial }: { initial?: ListResponse } = {})
         <div className="mt-4 grid gap-6 sm:mt-5 lg:grid-cols-[minmax(0,400px)_1fr]">
           {/* The list stays in the DOM in map view (it is the crawlable
               directory); only its display changes. */}
-          <div className={`${view === "map" ? "hidden lg:block" : ""} lg:max-h-[660px] lg:overflow-y-auto lg:pr-1`}>
+          <div className={`${view === "map" ? "hidden lg:block" : ""} min-w-0 lg:max-h-[660px] lg:overflow-y-auto lg:pr-1`}>
             <PractitionerList
               practitioners={practitioners}
               loading={loading}
@@ -454,7 +454,7 @@ export function PractitionerFinder({ initial }: { initial?: ListResponse } = {})
               {phoneMap && (
                 <>
                   {!userPosition && geoStatus !== "locating" && (
-                    <p className="pointer-events-none absolute inset-x-3 top-3 z-[1100] bg-[rgba(25,25,25,0.72)] px-3 py-2 text-center text-[0.78rem] text-[var(--sc-white)] backdrop-blur-sm">
+                    <p className="pointer-events-none absolute inset-x-3 top-3 z-[1100] bg-[rgba(25,25,25,0.72)] px-3 py-2 text-center text-[0.875rem] text-[var(--sc-white)] backdrop-blur-sm">
                       {f.tapOnMapHint[lang]}
                     </p>
                   )}
@@ -481,7 +481,7 @@ export function PractitionerFinder({ initial }: { initial?: ListResponse } = {})
                       <button
                         type="button"
                         onClick={() => handleSelect(selected)}
-                        className="sc-serif inline-flex min-h-10 shrink-0 items-center gap-1 bg-[var(--sc-black)] ps-3.5 pe-2.5 text-[0.6rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-white)] transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+                        className="sc-serif inline-flex min-h-10 shrink-0 items-center gap-1 bg-[var(--sc-black)] ps-3.5 pe-2.5 text-[0.75rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-white)] transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
                       >
                         {f.viewDetails[lang]}
                         <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 rtl:rotate-180" />

@@ -13,8 +13,8 @@ export function GuideSectionHeading({
 }: GuideSectionHeadingProps) {
   return (
     <div>
-      <div className="mb-4 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.34em] text-[var(--sc-text-mid)]">
-        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--sc-sun)] text-[0.62rem] font-medium text-[var(--sc-black)]">
+      <div className="mb-4 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-text-mid)]">
+        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--sc-sun)] text-[0.75rem] font-medium text-[var(--sc-black)]">
           {number}
         </span>
         <span>{eyebrow}</span>

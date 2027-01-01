@@ -19,7 +19,7 @@ export function RibbonMarquee() {
           <div
             key={`${it}-${i}`}
             className="flex items-center gap-3.5 whitespace-nowrap"
-            style={{ fontSize: "0.55rem", letterSpacing: "0.38em", textTransform: "uppercase", color: "rgba(248,246,242,0.28)" }}
+            style={{ fontSize: "0.75rem", letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(248,246,242,0.28)" }}
           >
             <span className="w-1 h-1 rounded-full bg-[var(--sc-sun)]" />
             {it}

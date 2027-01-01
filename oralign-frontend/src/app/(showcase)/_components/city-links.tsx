@@ -29,7 +29,7 @@ export function CityLinks({
           <Link href={cityPath(g.label, lang)} className={CHIP}>
             {cityLabel(g.label, lang) ?? g.label}
             {/* The bare figure is for the eye; the accessible name says what it counts. */}
-            <span aria-hidden="true" className="text-[0.74rem] tabular-nums text-[var(--sc-text-mid)]">
+            <span aria-hidden="true" className="text-[0.8125rem] tabular-nums text-[var(--sc-text-mid)]">
               {g.practitioners.length}
             </span>
             <span className="sr-only">, {partnerPractitionerCount(g.practitioners.length, lang)}</span>
@@ -52,7 +52,7 @@ export function CityStrip({ groups, lang }: { groups: readonly CityGroup[]; lang
       <div className="mx-auto max-w-[1240px] border-t border-[rgba(25,25,25,0.08)] pt-8">
         <h2
           id="by-city-title"
-          className="text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-deep)]"
+          className="text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-ink)]"
         >
           {dict.finder.byCity[lang]}
         </h2>

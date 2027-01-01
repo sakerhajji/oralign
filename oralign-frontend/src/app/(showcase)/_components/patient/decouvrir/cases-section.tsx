@@ -55,7 +55,7 @@ export function CasesSection() {
         <Reveal variant="group" className="lg:self-end">
           <RevealWords
             id="autres-cas-title"
-            className="sc-serif text-balance text-[clamp(1.9rem,3.4vw,3.1rem)] leading-[1.14]"
+            className="sc-serif text-balance text-[clamp(2rem,3.8vw,3.4rem)] leading-[1.14]"
             text={copy.title[lang]}
           />
         </Reveal>
@@ -74,7 +74,7 @@ export function CasesSection() {
               label={copy.slider[lang]}
             />
             {/* Left-to-right in every language: the words name the sides. */}
-            <div dir="ltr" className="mt-3 flex justify-between px-5 text-[0.92rem] sm:px-0">
+            <div dir="ltr" className="mt-3 flex justify-between px-5 text-[1rem] sm:px-0">
               <span>{copy.before[lang]}</span>
               <span>{copy.after[lang]}</span>
             </div>
@@ -94,7 +94,7 @@ export function CasesSection() {
                     type="button"
                     aria-pressed={on}
                     onClick={() => setActive(index)}
-                    className={`flex min-h-13 w-full cursor-pointer items-center gap-2.5 py-2 text-start text-[0.95rem] leading-[1.3] transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)] sm:text-[1rem] ${on ? "text-[var(--sc-black)]" : "text-[rgba(25,25,25,0.62)]"}`}
+                    className={`flex min-h-13 w-full cursor-pointer items-center gap-2.5 py-2 text-start text-[1rem] leading-[1.3] transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)] sm:text-[1rem] ${on ? "text-[var(--sc-black)]" : "text-[rgba(25,25,25,0.7)]"}`}
                   >
                     <span
                       aria-hidden="true"
@@ -115,15 +115,15 @@ export function CasesSection() {
                 key={item.id}
                 className={`transition-opacity duration-500 [grid-area:1/1] motion-reduce:transition-none ${index === active ? "opacity-100" : "invisible opacity-0"}`}
               >
-                <h3 className="text-[1.15rem] leading-[1.4]">{item.title[lang]}</h3>
-                <p className="mt-2 max-w-[34rem] text-pretty text-[0.97rem] leading-[1.65] text-[rgba(25,25,25,0.72)]">
+                <h3 className="text-[1.1875rem] leading-[1.4]">{item.title[lang]}</h3>
+                <p className="mt-2 max-w-[34rem] text-pretty text-[1rem] leading-[1.65] text-[rgba(25,25,25,0.78)]">
                   {item.concern[lang]} {item.explanation[lang]}
                 </p>
               </div>
             ))}
           </div>
 
-          <p className="mt-6 max-w-[34rem] text-pretty text-[0.82rem] leading-[1.6] text-[rgba(25,25,25,0.62)]">
+          <p className="mt-6 max-w-[34rem] text-pretty text-[0.9rem] leading-[1.6] text-[rgba(25,25,25,0.7)]">
             {copy.disclaimer[lang]}
           </p>
         </Reveal>

@@ -36,7 +36,7 @@ export function GuideHero({ hero }: GuideHeroProps) {
       </div>
 
       <div className="mx-auto max-w-[920px]">
-        <div className="inline-flex items-center gap-3 rounded-full border border-[rgba(254,202,22,0.28)] bg-[var(--sc-sun-3)] px-5 py-2 text-[0.62rem] uppercase tracking-[0.28em]">
+        <div className="inline-flex items-center gap-3 rounded-full border border-[rgba(254,202,22,0.28)] bg-[var(--sc-sun-3)] px-5 py-2 text-[0.75rem] uppercase tracking-[0.12em]">
           <span className="h-1.5 w-1.5 rounded-full bg-[var(--sc-sun)]" />
           <span>{hero.badge}</span>
         </div>
@@ -59,7 +59,7 @@ export function GuideHero({ hero }: GuideHeroProps) {
             <Link
               key={item.href}
               href={item.href}
-              className="inline-flex min-h-10 items-center justify-center border border-[var(--sc-grey)] px-4 py-2 text-[0.62rem] uppercase tracking-[0.18em] text-[var(--sc-text-mid)] no-underline transition hover:border-[var(--sc-sun)] hover:bg-[var(--sc-sun-3)] hover:text-[var(--sc-black)]"
+              className="inline-flex min-h-10 items-center justify-center border border-[var(--sc-grey)] px-4 py-2 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-text-mid)] no-underline transition hover:border-[var(--sc-sun)] hover:bg-[var(--sc-sun-3)] hover:text-[var(--sc-black)]"
             >
               {item.label}
             </Link>

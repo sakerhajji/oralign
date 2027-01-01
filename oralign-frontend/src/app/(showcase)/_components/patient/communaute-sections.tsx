@@ -223,7 +223,7 @@ function text(value: Copy, lang: Lang) {
 
 function Tag({ value, tone }: { value: string; tone?: string }) {
   return (
-    <span className={`rounded-full border px-2.5 py-1 text-[0.58rem] font-medium uppercase tracking-[0.14em] ${tone ?? "border-[var(--sc-grey)] bg-[rgba(25,25,25,0.035)] text-[var(--sc-text-mid)]"}`}>
+    <span className={`rounded-full border px-2.5 py-1 text-[0.75rem] font-medium uppercase tracking-[0.14em] ${tone ?? "border-[var(--sc-grey)] bg-[rgba(25,25,25,0.035)] text-[var(--sc-text-mid)]"}`}>
       {value}
     </span>
   );
@@ -232,7 +232,7 @@ function Tag({ value, tone }: { value: string; tone?: string }) {
 function Field({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   return (
     <label className={`flex min-w-0 flex-col gap-2 ${className}`}>
-      <span className="text-[0.62rem] font-medium uppercase tracking-[0.16em] text-[var(--sc-text-mid)]">{label}</span>
+      <span className="text-[0.75rem] font-medium uppercase tracking-[0.16em] text-[var(--sc-text-mid)]">{label}</span>
       {children}
     </label>
   );
@@ -325,7 +325,7 @@ export function TemoignagesSection() {
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setActiveFilter(filter)}
-                className={`min-h-10 rounded-sm border px-4 py-2 text-[0.62rem] font-medium uppercase tracking-[0.16em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun-deep)] ${selected ? "border-[var(--sc-black)] bg-[var(--sc-black)] text-[var(--sc-white)]" : "border-[var(--sc-grey)] bg-transparent text-[var(--sc-text-mid)] hover:border-[var(--sc-black)] hover:text-[var(--sc-black)]"}`}
+                className={`min-h-10 rounded-sm border px-4 py-2 text-[0.75rem] font-medium uppercase tracking-[0.16em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun-deep)] ${selected ? "border-[var(--sc-black)] bg-[var(--sc-black)] text-[var(--sc-white)]" : "border-[var(--sc-grey)] bg-transparent text-[var(--sc-text-mid)] hover:border-[var(--sc-black)] hover:text-[var(--sc-black)]"}`}
               >
                 {text(pageCopy.filters[filter], lang)}
               </button>
@@ -340,7 +340,7 @@ export function TemoignagesSection() {
               <article key={story.name.en} className="group flex flex-col overflow-hidden border border-[var(--sc-grey)] bg-[var(--sc-white)] transition-colors hover:border-[var(--sc-sun-deep)]">
                 <div className="relative aspect-[16/8] overflow-hidden border-b border-[var(--sc-grey)] bg-[var(--sc-grey)]">
                   <Image src={item.after} alt={`${item.shortTitle[lang]} — ORALIGN`} fill quality={85} sizes="(min-width: 768px) 50vw, 100vw" className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]" />
-                  <span className="absolute left-4 top-4 bg-[var(--sc-white)]/90 px-2.5 py-1 text-[0.56rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)]">{item.shortTitle[lang]}</span>
+                  <span className="absolute left-4 top-4 bg-[var(--sc-white)]/90 px-2.5 py-1 text-[0.75rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)]">{item.shortTitle[lang]}</span>
                 </div>
                 <div className="flex flex-1 flex-col p-6 sm:p-7">
                   <p className="flex-1 text-[0.94rem] italic leading-7 text-[var(--sc-black)]">“{text(story.quote, lang)}”</p>
@@ -375,7 +375,7 @@ export function TemoignagesSection() {
                     ) : (
                       <img src={mediaUrl} alt={`${story.firstName} — ORALIGN`} loading="lazy" className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]" />
                     )}
-                    <span className="absolute left-4 top-4 bg-[var(--sc-white)]/90 px-2.5 py-1 text-[0.56rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)]">ORALIGN</span>
+                    <span className="absolute left-4 top-4 bg-[var(--sc-white)]/90 px-2.5 py-1 text-[0.75rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)]">ORALIGN</span>
                   </div>
                 ) : null}
                 <div className="flex flex-1 flex-col p-6 sm:p-7">
@@ -478,7 +478,7 @@ export function PartagerSection() {
                     <Icon className="h-7 w-7 text-[var(--sc-sun-deep)]" aria-hidden="true" />
                     <span className="mt-3 text-sm font-medium">{text(pageCopy.share.formats[item].label, lang)}</span>
                     <span className="mt-1 text-xs leading-5 text-[var(--sc-text-mid)]">{text(pageCopy.share.formats[item].description, lang)}</span>
-                    <span className="mt-3 rounded-full bg-[var(--sc-sun-3)] px-2.5 py-1 text-[0.56rem] uppercase tracking-[0.12em] text-[var(--sc-sun-deep)]">{text(pageCopy.share.formats[item].badge, lang)}</span>
+                    <span className="mt-3 rounded-full bg-[var(--sc-sun-3)] px-2.5 py-1 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">{text(pageCopy.share.formats[item].badge, lang)}</span>
                   </button>
                 );
               })}
@@ -555,7 +555,7 @@ export function PartagerSection() {
               <div className="flex items-start gap-3 text-xs leading-5 text-[var(--sc-text-mid)]"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sc-sun-deep)]" aria-hidden="true" />{text(pageCopy.share.privacy, lang)}</div>
             </div>
 
-            <button type="submit" disabled={createSubmission.isPending} className="mt-8 inline-flex min-h-11 items-center gap-2 bg-[var(--sc-sun)] px-5 py-3 text-[0.68rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-sun-deep)] disabled:cursor-wait disabled:opacity-60">
+            <button type="submit" disabled={createSubmission.isPending} className="mt-8 inline-flex min-h-11 items-center gap-2 bg-[var(--sc-sun)] px-5 py-3 text-[0.8125rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-sun-deep)] disabled:cursor-wait disabled:opacity-60">
               {submitted ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> : <FormatIcon className="h-4 w-4" aria-hidden="true" />}
               {createSubmission.isPending ? "…" : submitted ? text(pageCopy.share.success, lang) : text(pageCopy.share.submit, lang)}
             </button>
@@ -573,10 +573,10 @@ export function CommunauteCta() {
     <section data-section-tone="light" className="relative overflow-hidden bg-[var(--sc-white)] px-5 py-20 text-center text-[var(--sc-black)] sm:px-8 sm:py-28 lg:px-12">
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--sc-sun-3)] blur-3xl" aria-hidden="true" />
       <Reveal className="relative mx-auto max-w-2xl">
-        <div className="mb-5 flex items-center justify-center gap-3 text-[0.6rem] uppercase tracking-[0.4em] text-[var(--sc-text-mid)]"><span className="h-px w-7 bg-[var(--sc-text-mid)]" aria-hidden="true" />{text(pageCopy.cta.eyebrow, lang)}<span className="h-px w-7 bg-[var(--sc-text-mid)]" aria-hidden="true" /></div>
+        <div className="mb-5 flex items-center justify-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-text-mid)]"><span className="h-px w-7 bg-[var(--sc-text-mid)]" aria-hidden="true" />{text(pageCopy.cta.eyebrow, lang)}<span className="h-px w-7 bg-[var(--sc-text-mid)]" aria-hidden="true" /></div>
         <h2 className="sc-serif text-[clamp(2rem,4.5vw,3.8rem)] font-normal leading-[1.05]">{text(pageCopy.cta.title, lang)}<br /><em className="font-normal italic">{text(pageCopy.cta.emphasis, lang)}</em></h2>
         <p className="mx-auto mt-5 max-w-lg text-sm leading-7 text-[var(--sc-text-mid)]">{text(pageCopy.cta.body, lang)}</p>
-        <Link href={pathFor("finder", lang)} className="mt-8 inline-flex min-h-11 items-center gap-2 bg-[var(--sc-black)] px-5 py-3 text-[0.68rem] font-medium uppercase tracking-[0.16em] text-[var(--sc-white)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]">{text(pageCopy.cta.action, lang)}<ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+        <Link href={pathFor("finder", lang)} className="mt-8 inline-flex min-h-11 items-center gap-2 bg-[var(--sc-black)] px-5 py-3 text-[0.8125rem] font-medium uppercase tracking-[0.16em] text-[var(--sc-white)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]">{text(pageCopy.cta.action, lang)}<ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
       </Reveal>
     </section>
   );

@@ -92,7 +92,7 @@ export function OralignHeroSection() {
           {/* The space above is for text extraction: both spans are blocks. */}
           <span
             aria-hidden="true"
-            className="sc-fade mt-4 block text-balance text-[0.95rem] leading-[1.5] text-[var(--sc-sun)] sm:text-[1.02rem]"
+            className="sc-fade mt-4 block text-balance text-[1rem] leading-[1.5] text-[var(--sc-sun)] sm:text-[1.0625rem]"
             style={revealDelay(420)}
           >
             {copy.keyword}
@@ -100,7 +100,7 @@ export function OralignHeroSection() {
         </h1>
 
         <div className="sc-stagger" style={revealDelay(420)}>
-          <p className="max-w-[34rem] text-pretty text-[1.02rem] leading-[1.75] text-[rgba(242,245,239,0.8)] sm:text-[1.08rem]">
+          <p className="max-w-[34rem] text-pretty text-[1.0625rem] leading-[1.75] text-[rgba(242,245,239,0.8)] sm:text-[1.125rem]">
             {copy.intro}
           </p>
           <a href="#how-it-works" className={`mt-4 ${QUIET_DARK}`}>

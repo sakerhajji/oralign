@@ -73,7 +73,7 @@ export function cityPageTitle(group: CityGroup, lang: Lang): string {
 }
 
 const eyebrowClass =
-  "mb-5 flex items-center gap-3 text-[0.58rem] uppercase tracking-[0.42em] text-[var(--sc-sun-deep)]";
+  "mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]";
 
 export function CityDirectory({
   group,
@@ -122,7 +122,7 @@ export function CityDirectory({
             <p className="mt-6 max-w-[680px] text-[0.98rem] leading-8 text-[var(--sc-text-mid)]">
               {c.intro(city)}
             </p>
-            <p className="mt-6 text-[0.62rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-deep)]">
+            <p className="mt-6 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-sun-ink)]">
               {partnerPractitionerCount(group.practitioners.length, lang)}
             </p>
           </Reveal>
@@ -152,7 +152,7 @@ export function CityDirectory({
           )}
           <Link
             href={FINDER_PATH[lang]}
-            className="mt-8 inline-flex items-center gap-2 text-[0.78rem] font-bold uppercase tracking-[0.14em] underline decoration-[var(--sc-sun)] decoration-2 underline-offset-4"
+            className="mt-8 inline-flex items-center gap-2 text-[0.875rem] font-bold uppercase tracking-[0.14em] underline decoration-[var(--sc-sun)] decoration-2 underline-offset-4"
           >
             {c.allPractitioners}
             <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -255,14 +255,14 @@ function PracticeCard({
       <div className="mt-auto flex flex-wrap gap-2 pt-6">
         <Link
           href={`${FINDER_PATH[lang]}?p=${encodeURIComponent(p.id)}`}
-          className="inline-flex items-center gap-2 bg-[var(--sc-black)] px-4 py-2.5 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-white)] transition-opacity hover:opacity-85"
+          className="inline-flex items-center gap-2 bg-[var(--sc-black)] px-4 py-2.5 text-[0.8125rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-white)] transition-opacity hover:opacity-85"
         >
           {c.book}
           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
         <Link
           href={practitionerPath(p, lang)}
-          className="inline-flex items-center gap-2 border border-[var(--sc-black)] px-4 py-2.5 text-[0.68rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-black)] transition-colors hover:bg-[var(--sc-sun-3)]"
+          className="inline-flex items-center gap-2 border border-[var(--sc-black)] px-4 py-2.5 text-[0.8125rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-black)] transition-colors hover:bg-[var(--sc-sun-3)]"
         >
           {c.profile}
         </Link>

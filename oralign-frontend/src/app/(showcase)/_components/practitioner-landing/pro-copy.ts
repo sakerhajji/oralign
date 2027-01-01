@@ -17,22 +17,22 @@ const t = (fr: string, en: string, ar: string): T => ({ fr, en, ar });
 
 /** Hashed file names: public/showcase is served immutable for a year. */
 export const PRO_IMAGES = {
-  boxOpen: "/showcase/pro/oralign-box-open.85abe705.webp",
-  caseOpen: "/showcase/patient/aligner-in-case.a820304a.webp",
+  boxOpen: "/showcase/pro/oralign-box-open.960ceda1.webp",
+  caseOpen: "/showcase/patient/aligner-in-case.1757deb6.webp",
   controlScan: "/showcase/pro/control-scan.f14e3699.webp",
   newPatient: "/showcase/pro/new-patient.c00a3784.webp",
-  plannedArch: "/showcase/pro/planned-arch-mist.aba339c9.webp",
-  dicomFront: "/showcase/pro/dicom-front-mist.bcdc9915.webp",
-  dicomProfile: "/showcase/pro/dicom-profile-mist.3a927bc8.webp",
+  plannedArch: "/showcase/pro/planned-arch-mist.fabc2748.webp",
+  dicomFront: "/showcase/pro/dicom-front-mist.158f2976.webp",
+  dicomProfile: "/showcase/pro/dicom-profile-mist.b5575126.webp",
   simulationBefore: "/showcase/patient/simulation-before-mist.20d9ccaa.webp",
   simulationAfter: "/showcase/patient/simulation-after-mist.f2284f02.webp",
-  printers: "/showcase/pro/formlabs-printers-mist.660685aa.webp",
-  filmLayers: "/showcase/pro/film-three-layers.2b8225a3.webp",
-  bondingBrackets: "/showcase/pro/bonding-brackets.1a4077cc.webp",
-  shortCheckUp: "/showcase/pro/short-check-up.ddf8dc94.webp",
-  simulationPage: "/showcase/pro/simulation-page.d819f201.webp",
-  retainerCase: "/showcase/pro/retainer-case.eed7a020.webp",
-  boxes: "/showcase/pro/oralign-boxes.12ce16ae.webp",
+  printers: "/showcase/pro/formlabs-printers-mist.24deb3e2.webp",
+  filmLayers: "/showcase/pro/film-three-layers.c7852f6d.webp",
+  bondingBrackets: "/showcase/pro/bonding-brackets.b2b016ab.webp",
+  shortCheckUp: "/showcase/pro/short-check-up.cdde5a63.webp",
+  simulationPage: "/showcase/pro/simulation-page.f5b12bfe.webp",
+  retainerCase: "/showcase/pro/retainer-case.2815dc2f.webp",
+  boxes: "/showcase/pro/oralign-boxes.468e1413.webp",
 } as const;
 
 export const proHero = {

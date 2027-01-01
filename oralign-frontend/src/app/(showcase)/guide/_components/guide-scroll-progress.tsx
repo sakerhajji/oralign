@@ -40,7 +40,7 @@ export function GuideScrollProgress({ progress }: GuideScrollProgressProps) {
       className="bg-[var(--sc-white)] px-5 pb-8 text-center text-[var(--sc-black)] sm:px-8 lg:px-12"
     >
       <div className="mx-auto max-w-[620px]">
-        <p className="text-[0.64rem] uppercase tracking-[0.28em] text-[var(--sc-text-mid)]">
+        <p className="text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-text-mid)]">
           {progress.label}
         </p>
         <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[var(--sc-grey)]">
@@ -49,7 +49,7 @@ export function GuideScrollProgress({ progress }: GuideScrollProgressProps) {
             style={{ width: `${value}%` }}
           />
         </div>
-        <p className="mt-3 text-[0.78rem] text-[var(--sc-text-mid)]">
+        <p className="mt-3 text-[0.875rem] text-[var(--sc-text-mid)]">
           {progress.helper}
         </p>
       </div>

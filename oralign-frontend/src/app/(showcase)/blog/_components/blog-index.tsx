@@ -223,7 +223,7 @@ export function BlogIndex({ initialPosts }: Props) {
               <button
                 type="button"
                 onClick={() => setVisible((v) => v + PAGE_SIZE)}
-                className="sc-serif inline-flex min-h-12 items-center justify-center border border-[var(--sc-black)] bg-transparent px-7 py-3 text-[0.66rem] font-bold uppercase tracking-[0.18em] text-[var(--sc-black)] transition-colors hover:bg-[var(--sc-black)] hover:text-[var(--sc-white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+                className="sc-serif inline-flex min-h-12 items-center justify-center border border-[var(--sc-black)] bg-transparent px-7 py-3 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-black)] transition-colors hover:bg-[var(--sc-black)] hover:text-[var(--sc-white)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
               >
                 {dict.blog.loadMore[lang]}
               </button>
@@ -253,7 +253,7 @@ function AudienceTabButton({
       aria-selected={active}
       onClick={onClick}
       className={[
-        "relative -mb-px inline-flex items-baseline gap-2 border-b-2 pb-3.5 pt-1 text-[0.74rem] font-bold uppercase tracking-[0.18em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]",
+        "relative -mb-px inline-flex items-baseline gap-2 border-b-2 pb-3.5 pt-1 text-[0.8125rem] font-bold uppercase tracking-[0.12em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]",
         active
           ? "border-[var(--sc-black)] text-[var(--sc-black)]"
           : "border-transparent text-[var(--sc-text-mid)] hover:text-[var(--sc-black)]",
@@ -262,7 +262,7 @@ function AudienceTabButton({
       {label}
       <span
         className={[
-          "text-[0.62rem] font-medium tabular-nums",
+          "text-[0.75rem] font-medium tabular-nums",
           active ? "text-[var(--sc-sun-deep)]" : "text-[var(--sc-mid-grey)]",
         ].join(" ")}
       >
@@ -287,7 +287,7 @@ function CategoryChip({
       onClick={onClick}
       aria-pressed={active}
       className={[
-        "inline-flex h-9 items-center px-4 text-[0.7rem] font-medium uppercase tracking-[0.14em] transition-colors",
+        "inline-flex h-9 items-center px-4 text-[0.8125rem] font-medium uppercase tracking-[0.14em] transition-colors",
         active
           ? "bg-[var(--sc-black)] text-[var(--sc-white)]"
           : "border border-[var(--sc-grey)] text-[var(--sc-text-mid)] hover:border-[var(--sc-black)] hover:text-[var(--sc-black)]",
@@ -344,7 +344,7 @@ function BlogCard({
         </div>
 
         <div className="mt-5 flex flex-1 flex-col">
-          <div className="flex items-center gap-3 text-[0.6rem] uppercase tracking-[0.2em] text-[var(--sc-sun-deep)]">
+          <div className="flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
             {/* Always render a type badge — fall back to a generic
                 "Article" label when the post has no category, so the card
                 never shows a bare reading-time with no type. */}
@@ -365,7 +365,7 @@ function BlogCard({
             </p>
           ) : null}
 
-          <div className="mt-4 flex items-center gap-3 text-[0.78rem] text-[var(--sc-mid-grey)]">
+          <div className="mt-4 flex items-center gap-3 text-[0.875rem] text-[var(--sc-mid-grey)]">
             {post.authorName ? <span>{post.authorName}</span> : null}
             {post.authorName && date ? (
               <span aria-hidden="true">·</span>
@@ -373,7 +373,7 @@ function BlogCard({
             {date ? <span>{date}</span> : null}
           </div>
 
-          <span className="sc-serif mt-5 inline-flex items-center gap-1.5 text-[0.66rem] font-bold uppercase tracking-[0.18em] text-[var(--sc-black)]">
+          <span className="sc-serif mt-5 inline-flex items-center gap-1.5 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-black)]">
             {dict.blog.readMore[lang]}
             <span
               aria-hidden="true"

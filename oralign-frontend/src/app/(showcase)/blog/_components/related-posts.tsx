@@ -104,7 +104,7 @@ function RelatedCard({
           )}
         </div>
         {post.category ? (
-          <span className="mt-4 text-[0.58rem] uppercase tracking-[0.2em] text-[var(--sc-sun-deep)]">
+          <span className="mt-4 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
             {post.category}
           </span>
         ) : null}
@@ -112,7 +112,7 @@ function RelatedCard({
           {title}
         </h3>
         {date ? (
-          <span className="mt-2 text-[0.76rem] text-[var(--sc-mid-grey)]">
+          <span className="mt-2 text-[0.875rem] text-[var(--sc-mid-grey)]">
             {date}
           </span>
         ) : null}

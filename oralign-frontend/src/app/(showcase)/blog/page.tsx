@@ -54,8 +54,8 @@ export default async function PublicBlogPage() {
             <div
               className="flex items-center gap-3 text-[var(--sc-sun-deep)]"
               style={{
-                fontSize: "0.55rem",
-                letterSpacing: "0.42em",
+                fontSize: "0.75rem",
+                letterSpacing: "0.12em",
                 textTransform: "uppercase",
               }}
             >

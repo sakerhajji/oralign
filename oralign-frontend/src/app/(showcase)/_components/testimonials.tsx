@@ -51,7 +51,7 @@ export function Testimonials() {
                     </div>
                     <figcaption
                       className="mt-3"
-                      style={{ fontSize: "0.52rem", letterSpacing: "0.28em", textTransform: "uppercase", color: "var(--sc-text-mid)" }}
+                      style={{ fontSize: "0.75rem", letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--sc-text-mid)" }}
                     >
                       {item.shortTitle[lang]} · {dict.preview.after[lang]}
                     </figcaption>
@@ -71,7 +71,7 @@ export function Testimonials() {
                       style={{
                         background: "var(--sc-black)",
                         color: "var(--sc-sun)",
-                        fontSize: "0.72rem",
+                        fontSize: "0.8125rem",
                         fontWeight: 600,
                         letterSpacing: "0.08em",
                       }}
@@ -82,8 +82,8 @@ export function Testimonials() {
                       <div style={{ fontSize: "0.85rem", fontWeight: 500, color: "var(--sc-black)" }}>{t.name[lang]}</div>
                       <div
                         style={{
-                          fontSize: "0.65rem",
-                          letterSpacing: "0.18em",
+                          fontSize: "0.75rem",
+                          letterSpacing: "0.12em",
                           textTransform: "uppercase",
                           color: "var(--sc-text-mid)",
                         }}

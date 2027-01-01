@@ -44,38 +44,38 @@ export function SmileConsultationCtaSection() {
       data-cta-rest
       data-section-tone="dark"
       aria-labelledby="consultation-cta-title"
-      className="sc-drift relative isolate min-h-[calc(100svh-4rem)] overflow-clip bg-[var(--sc-black)] text-[var(--sc-white)] sm:min-h-[calc(100svh-4.5rem)] lg:min-h-[calc(100svh-5rem)]"
+      className="sc-open relative isolate overflow-clip bg-[var(--sc-black)] text-[var(--sc-white)]"
     >
-      <Image
-        src="/showcase/oralign-consultation-cta.webp"
-        alt={copy.imageAlt}
-        fill
-        sizes="100vw"
-        quality={85}
-        className="object-cover object-center lg:object-[58%_center]"
-      />
+      {/* Phones and tablets: the photo in its own shape, sharp, fading into
+          the words under it. Desktop: the whole width, words on its dark foot. */}
+      <div className="sc-pan relative aspect-[5/4] w-full overflow-clip [mask-image:linear-gradient(180deg,#000_70%,transparent)] sm:aspect-[16/9] lg:absolute lg:inset-0 lg:aspect-auto lg:[mask-image:none]">
+        <Image
+          src="/showcase/oralign-consultation-cta.webp"
+          alt={copy.imageAlt}
+          fill
+          sizes="100vw"
+          quality={85}
+          className="object-cover object-center lg:object-[58%_center]"
+        />
+      </div>
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-black/82 via-black/26 to-black/8 sm:from-black/72 sm:via-black/18 lg:from-black/66 lg:via-black/12"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 h-[62%] bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.48),transparent_62%)] sm:h-1/2 sm:bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.36),transparent_58%)]"
+        className="absolute inset-0 hidden bg-gradient-to-t from-black/75 via-black/18 to-black/8 lg:block"
       />
 
-      <div className="relative z-10 flex min-h-[calc(100svh-4rem)] items-end justify-center px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-24 text-center sm:min-h-[calc(100svh-4.5rem)] sm:px-8 sm:pb-[clamp(3.5rem,10vh,6.5rem)] lg:min-h-[calc(100svh-5rem)]">
+      <div className="relative z-10 flex items-end justify-center px-5 pb-20 pt-6 text-center sm:px-8 sm:pb-24 lg:min-h-[calc(100svh-5rem)] lg:pb-[clamp(3.5rem,10vh,6.5rem)] lg:pt-24">
         <Reveal variant="group" className="w-full max-w-[760px]">
           <div className="sc-stagger">
             <RevealWords
               id="consultation-cta-title"
-              className="sc-serif text-balance text-[clamp(1.9rem,3.8vw,3.4rem)] leading-[1.16] text-white"
-              style={{ textShadow: "0 2px 24px rgba(0,0,0,0.5)" }}
+              className="sc-serif text-balance text-[clamp(2rem,4.2vw,3.75rem)] leading-[1.16] text-white"
+              style={{ textShadow: "0 2px 24px rgba(0,0,0,0.45)" }}
               text={copy.title}
             />
 
             <Link
               href={pathFor("finder", lang)}
-              className="sc-lift mt-8 inline-flex min-h-13 w-full items-center justify-center bg-[var(--sc-sun)] px-7 py-3.5 text-[0.84rem] font-semibold text-[var(--sc-black)] no-underline hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-white)] sm:w-auto"
+              className="sc-lift mt-8 inline-flex min-h-14 w-full items-center justify-center bg-[var(--sc-sun)] px-7 py-3.5 text-[1rem] font-medium text-[var(--sc-black)] no-underline hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-white)] sm:w-auto"
             >
               {copy.cta}
             </Link>

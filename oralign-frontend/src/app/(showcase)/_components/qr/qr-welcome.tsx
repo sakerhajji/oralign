@@ -68,7 +68,7 @@ const CARD = [
  * ! because that rule is unlayered.
  */
 const ACTION = [
-  "inline-flex min-h-11 cursor-pointer items-center gap-2 text-[0.7rem] font-semibold uppercase no-underline",
+  "inline-flex min-h-11 cursor-pointer items-center gap-2 text-[0.8125rem] font-semibold uppercase no-underline",
   "tracking-[0.16em] rtl:tracking-normal",
   "after:absolute after:inset-0",
   "focus-visible:outline-none! focus-visible:after:outline-2 focus-visible:after:-outline-offset-4",
@@ -142,7 +142,7 @@ export function QrWelcome({
                 aria-label={LANG_NAMES[code]}
                 aria-pressed={lang === code}
                 onClick={() => setLang(code)}
-                className="min-h-11 min-w-11 cursor-pointer px-2 text-[0.68rem] font-medium tracking-[0.16em] text-[rgba(25,25,25,0.66)] uppercase transition-colors hover:text-[var(--sc-black)] focus-visible:outline-[var(--sc-black)]! aria-pressed:text-[var(--sc-black)] aria-pressed:underline aria-pressed:decoration-[var(--sc-black)] aria-pressed:decoration-2 aria-pressed:underline-offset-[7px]"
+                className="min-h-11 min-w-11 cursor-pointer px-2 text-[0.8125rem] font-medium tracking-[0.16em] text-[rgba(25,25,25,0.66)] uppercase transition-colors hover:text-[var(--sc-black)] focus-visible:outline-[var(--sc-black)]! aria-pressed:text-[var(--sc-black)] aria-pressed:underline aria-pressed:decoration-[var(--sc-black)] aria-pressed:decoration-2 aria-pressed:underline-offset-[7px]"
               >
                 {code}
               </button>
@@ -206,13 +206,13 @@ export function QrWelcome({
                         attribute would flip this badge onto the play button. */}
                     <span
                       aria-hidden="true"
-                      className="absolute end-3 bottom-3 bg-[rgba(25,25,25,0.78)] px-2 py-1 text-[0.72rem] font-medium text-[var(--sc-white)] tabular-nums sm:end-4 sm:bottom-4"
+                      className="absolute end-3 bottom-3 bg-[rgba(25,25,25,0.78)] px-2 py-1 text-[0.8125rem] font-medium text-[var(--sc-white)] tabular-nums sm:end-4 sm:bottom-4"
                     >
                       {FILM.m}:{FILM.s}
                     </span>
                   </div>
                   <div className="flex flex-col p-5 sm:p-6">
-                    <p className="text-[0.64rem] tracking-[0.18em] text-[rgba(25,25,25,0.64)] uppercase rtl:tracking-normal">
+                    <p className="text-[0.75rem] tracking-[0.12em] text-[rgba(25,25,25,0.64)] uppercase rtl:tracking-normal">
                       {c.guide.meta}
                       {/* The badge's "1:05" could be read as a time of day. */}
                       <span className="sr-only"> · {filmLengthSpoken}</span>
@@ -355,7 +355,7 @@ function GroupTitle({ id, style, children }: { id: string; style: CSSProperties;
   return (
     <h2 id={id} className="sc-qr-in flex items-center gap-3" style={style}>
       <span aria-hidden="true" className="h-px w-[18px] shrink-0 bg-[var(--sc-sun-deep)]" />
-      <span className="text-[0.68rem] tracking-[0.2em] text-[rgba(25,25,25,0.7)] uppercase rtl:tracking-normal">
+      <span className="text-[0.8125rem] tracking-[0.12em] text-[rgba(25,25,25,0.7)] uppercase rtl:tracking-normal">
         {children}
       </span>
     </h2>

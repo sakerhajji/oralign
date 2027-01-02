@@ -100,6 +100,11 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // <html lang> is fixed to "fr" in the root layout (one root layout for
+      // the app and the site); the localized trees say their language here,
+      // which is what Bing reads. Google goes by the text and hreflang.
+      { source: "/en/:path*", headers: [{ key: "Content-Language", value: "en" }] },
+      { source: "/ar/:path*", headers: [{ key: "Content-Language", value: "ar" }] },
       {
         // The social card is RENDERED (app/og.png/route.tsx) under a fixed
         // name, so it must not fall under the immutable rule below: a

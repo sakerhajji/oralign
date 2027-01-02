@@ -6,6 +6,7 @@ import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import { createAppointment, type AvailabilityResponse } from "../../_lib/finder";
 import { formatDateTime, formatTime, localeOf } from "./format";
 import { BOOKING_SENT_EVENT } from "@/lib/marketing/events";
+import { ScButton } from "../shared/sc-button";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -349,13 +350,9 @@ export function BookingForm({
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="sc-serif mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 bg-[var(--sc-black)] px-6 py-3 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-white)] transition-colors hover:bg-[rgba(25,25,25,0.85)] disabled:cursor-not-allowed disabled:opacity-60"
-          >
+          <ScButton type="submit" disabled={submitting} width="full" className="mt-5">
             {submitting ? f.submitting[lang] : f.submit[lang]}
-          </button>
+          </ScButton>
         </fieldset>
       )}
 

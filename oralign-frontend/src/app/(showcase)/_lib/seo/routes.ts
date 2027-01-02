@@ -117,7 +117,7 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
     },
     en: {
       path: "/en",
-      title: "Clear Aligners in Tunisia — Transparent Aligners | ORALIGN®",
+      title: "Clear Aligners in Tunisia, Aligners or Braces | ORALIGN®",
       description:
         "ORALIGN® transparent aligners made in Tunisia: aligners or braces, see the difference, then find a dentist or orthodontist near you.",
       keywords: [
@@ -347,7 +347,7 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
       path: "/prix",
       title: "Prix des aligneurs dentaires en Tunisie | ORALIGN®",
       description:
-        "Ce qui détermine le prix d'un traitement par aligneurs transparents en Tunisie, ce que couvre le devis de votre praticien et les questions à poser avant de vous engager.",
+        "Ce qui fait le prix d'un traitement par aligneurs transparents en Tunisie, ce que couvre le devis et les questions à poser avant de vous engager.",
       keywords: [
         "prix aligneurs Tunisie",
         "prix aligneurs dentaires",
@@ -361,7 +361,7 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
     },
     en: {
       path: "/en/aligner-cost",
-      title: "Clear Aligner Prices in Tunisia — What Drives the Cost | ORALIGN®",
+      title: "Clear Aligner Prices in Tunisia | ORALIGN®",
       description:
         "What determines the price of clear aligner treatment in Tunisia, what a practitioner's quote covers, and the questions to ask before you commit.",
       keywords: [
@@ -391,9 +391,9 @@ export const MARKETING_PAGES: Record<MarketingPageKey, Record<Lang, PageSeo>> = 
   comparison: {
     fr: {
       path: "/oralign-ou-invisalign",
-      title: "Oralign ou Invisalign : quelles différences ? | ORALIGN®",
+      title: "ORALIGN ou Invisalign : quelles différences en Tunisie ?",
       description:
-        "Comparer deux systèmes d'aligneurs transparents : ce qui les rapproche, ce qui distingue ORALIGN® et comment choisir avec votre praticien plutôt que depuis un site web.",
+        "Deux systèmes d'aligneurs transparents : ce qui les rapproche, ce qui distingue ORALIGN® et comment choisir avec votre praticien.",
       keywords: [
         "Oralign ou Invisalign",
         "alternative Invisalign Tunisie",

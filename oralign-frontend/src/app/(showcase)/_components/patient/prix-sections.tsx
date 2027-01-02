@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Lang } from "../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import { pathFor } from "../../_lib/seo/routes";
 import { Reveal } from "../shared/reveal";
+import { ScButton } from "../shared/sc-button";
 
 /**
  * Sections of the "Prix" page (/prix).
@@ -22,39 +22,35 @@ type Item = { title: string; body: string };
 const prixCopy: Record<
   Lang,
   {
-    hero: { eyebrow: string; title: string; lede: string; note: string };
-    drivers: { eyebrow: string; title: string; intro: string; items: Item[] };
+    hero: { title: string; lede: string; note: string };
+    drivers: { title: string; intro: string; items: Item[] };
     quote: {
-      eyebrow: string;
       title: string;
       intro: string;
       items: Item[];
       note: string;
     };
-    payment: { eyebrow: string; title: string; paragraphs: string[] };
-    transparency: { eyebrow: string; title: string; paragraphs: string[] };
+    payment: { title: string; paragraphs: string[] };
+    transparency: { title: string; paragraphs: string[] };
     questions: {
-      eyebrow: string;
       title: string;
       intro: string;
       items: string[];
       note: string;
     };
-    cta: { eyebrow: string; title: string; body: string; action: string };
+    cta: { title: string; body: string; action: string };
   }
 > = {
   fr: {
     hero: {
-      eyebrow: "PRIX ET DEVIS",
       title:
-        "Prix des aligneurs dentaires en Tunisie : ce qui compose réellement le tarif.",
+        "Prix des aligneurs dentaires en Tunisie : ce qui compose réellement le tarif.",
       lede:
-        "ORALIGN travaille avec les praticiens, pas directement avec les patients : les honoraires sont fixés par le dentiste ou l’orthodontiste qui vous suit, en fonction de votre cas et du plan de traitement qu’il conçoit. Cette page explique ce qui fait varier ce tarif, ce qu’un devis contient, et comment comparer deux propositions sans vous tromper.",
+        "ORALIGN travaille avec les praticiens, pas directement avec les patients : les honoraires sont fixés par le dentiste ou l’orthodontiste qui vous suit, en fonction de votre cas et du plan de traitement qu’il conçoit. Cette page explique ce qui fait varier ce tarif, ce qu’un devis contient, et comment comparer deux propositions sans vous tromper.",
       note:
         "Vous ne trouverez aucun montant sur cette page. Nous expliquons plus bas pourquoi un prix affiché serait trompeur pour un traitement médical.",
     },
     drivers: {
-      eyebrow: "CE QUI FAIT LE PRIX",
       title: "Ce qui détermine le coût de votre traitement.",
       intro:
         "Deux sourires qui se ressemblent sur une photo peuvent demander deux plans très différents. Voici les éléments que votre praticien prend en compte lorsqu’il chiffre votre traitement.",
@@ -72,7 +68,7 @@ const prixCopy: Record<
         {
           title: "Une arcade ou les deux",
           body:
-            "Certains plans ne concernent que l’arcade supérieure ou inférieure ; d’autres traitent les deux. C’est le praticien qui détermine ce qui est nécessaire cliniquement.",
+            "Certains plans ne concernent que l’arcade supérieure ou inférieure ; d’autres traitent les deux. C’est le praticien qui détermine ce qui est nécessaire cliniquement.",
         },
         {
           title: "La durée et le suivi",
@@ -92,7 +88,6 @@ const prixCopy: Record<
       ],
     },
     quote: {
-      eyebrow: "LE DEVIS",
       title: "Ce que contient le devis d’un praticien.",
       intro:
         "Un devis écrit est la seule référence fiable. Demandez-le, relisez-le et gardez-en une copie. Voici les lignes que l’on retrouve habituellement, sans qu’aucun montant ne puisse être annoncé à l’avance.",
@@ -120,50 +115,46 @@ const prixCopy: Record<
         {
           title: "Les affinements éventuels",
           body:
-            "Compris dans la proposition ou facturés séparément selon le cabinet : c’est précisément le point à faire préciser par écrit.",
+            "Compris dans la proposition ou facturés séparément selon le cabinet : c’est précisément le point à faire préciser par écrit.",
         },
       ],
       note:
         "Si une ligne n’apparaît pas sur le devis, elle n’est pas comprise. Demandez que chaque poste soit nommé, même lorsque le praticien vous annonce un montant global.",
     },
     payment: {
-      eyebrow: "LE RÈGLEMENT",
       title: "Le paiement peut généralement être échelonné.",
       paragraphs: [
         "La plupart des cabinets acceptent d’étaler le règlement sur la durée du traitement. Les modalités — le nombre de versements, le calendrier des échéances, les moyens de paiement acceptés — sont définies par le cabinet lui-même, jamais par ORALIGN. Demandez-les par écrit avant de commencer.",
         "Selon votre couverture, une prise en charge partielle par une assurance ou une mutuelle peut exister. Votre praticien vous indiquera les justificatifs à fournir, mais seul votre assureur peut confirmer ce qui est pris en charge dans votre situation.",
-        "Un point mérite d’être posé dès le premier rendez-vous : ce qu’il advient du règlement si le plan est modifié en cours de traitement. Une réponse claire à cette question en dit long sur la transparence d’une proposition.",
+        "Un point mérite d’être posé dès le premier rendez-vous : ce qu’il advient du règlement si le plan est modifié en cours de traitement. Une réponse claire à cette question en dit long sur la transparence d’une proposition.",
       ],
     },
     transparency: {
-      eyebrow: "TRANSPARENCE",
       title: "Pourquoi vous ne trouverez pas de grille tarifaire en ligne.",
       paragraphs: [
         "Un traitement d’alignement est un acte médical, pas un article de catalogue. Il commence par un examen, s’appuie sur un diagnostic et engage la responsabilité du praticien qui le conduit.",
         "Afficher un prix unique reviendrait soit à annoncer un montant que beaucoup de patients ne paieraient pas réellement, soit à laisser croire qu’un traitement peut se décider sans examen clinique. Les deux nous semblent malhonnêtes envers vous.",
         "ORALIGN fournit la technologie de planification et les aligneurs aux praticiens. La relation de soin, la décision clinique et les honoraires appartiennent au praticien qui vous examine et qui vous suit.",
-        "La réponse honnête à la question « combien ça coûte ? » est donc toujours la même : une consultation, puis un devis écrit qui porte sur votre cas et sur rien d’autre.",
+        "La réponse honnête à la question « combien ça coûte ? » est donc toujours la même : une consultation, puis un devis écrit qui porte sur votre cas et sur rien d’autre.",
       ],
     },
     questions: {
-      eyebrow: "COMPARER",
       title: "Les questions à poser pour comparer deux propositions.",
       intro:
         "Comparer deux devis n’a de sens que si vous comparez le même périmètre. Ces questions vous permettent de ramener deux propositions sur un terrain commun.",
       items: [
-        "Que couvre exactement le montant annoncé : le bilan, la série complète, les rendez-vous de suivi, la contention ?",
-        "Combien d’étapes le plan prévoit-il, et concerne-t-il une arcade ou les deux ?",
-        "Que se passe-t-il s’il faut des aligneurs supplémentaires ? Les affinements sont-ils compris, et jusqu’à quand ?",
-        "La contention de fin de traitement est-elle incluse ? Et son remplacement en cas de perte ou de casse ?",
-        "Quelles sont les modalités de règlement proposées et à quel rythme ?",
-        "Que devient le devis si le plan évolue en cours de route, et comment en serai-je informé ?",
-        "Qui assure le suivi, à quelle fréquence, et que faire entre deux rendez-vous en cas de problème ?",
+        "Que couvre exactement le montant annoncé : le bilan, la série complète, les rendez-vous de suivi, la contention ?",
+        "Combien d’étapes le plan prévoit-il, et concerne-t-il une arcade ou les deux ?",
+        "Que se passe-t-il s’il faut des aligneurs supplémentaires ? Les affinements sont-ils compris, et jusqu’à quand ?",
+        "La contention de fin de traitement est-elle incluse ? Et son remplacement en cas de perte ou de casse ?",
+        "Quelles sont les modalités de règlement proposées et à quel rythme ?",
+        "Que devient le devis si le plan évolue en cours de route, et comment en serai-je informé ?",
+        "Qui assure le suivi, à quelle fréquence, et que faire entre deux rendez-vous en cas de problème ?",
       ],
       note:
         "Un praticien qui prend le temps de répondre à ces questions par écrit vous donne déjà une bonne indication sur la façon dont votre traitement sera suivi.",
     },
     cta: {
-      eyebrow: "VOTRE DEVIS",
       title: "Un devis personnalisé commence par une consultation.",
       body:
         "Un praticien formé aux aligneurs ORALIGN examine votre situation, vous dit si ce type de traitement est indiqué pour vous et vous remet une proposition écrite adaptée à votre cas.",
@@ -172,7 +163,6 @@ const prixCopy: Record<
   },
   en: {
     hero: {
-      eyebrow: "PRICING AND QUOTES",
       title:
         "The price of clear aligners in Tunisia: what actually makes up the fee.",
       lede:
@@ -181,7 +171,6 @@ const prixCopy: Record<
         "You will not find an amount on this page. Further down, we explain why a published price would be misleading for a medical treatment.",
     },
     drivers: {
-      eyebrow: "WHAT SETS THE PRICE",
       title: "What determines the cost of your treatment.",
       intro:
         "Two smiles that look alike in a photo can call for very different plans. These are the elements your practitioner weighs when pricing your treatment.",
@@ -219,7 +208,6 @@ const prixCopy: Record<
       ],
     },
     quote: {
-      eyebrow: "THE QUOTE",
       title: "What a practitioner's quote contains.",
       intro:
         "A written quote is the only reliable reference. Ask for it, read it carefully and keep a copy. These are the lines it usually contains — none of which can be priced in advance.",
@@ -254,7 +242,6 @@ const prixCopy: Record<
         "If a line does not appear on the quote, it is not included. Ask for every item to be named, even when the practitioner quotes a single overall figure.",
     },
     payment: {
-      eyebrow: "PAYMENT",
       title: "Payment can generally be spread out.",
       paragraphs: [
         "Most practices accept staging payment across the treatment. The terms — how many instalments, when each falls due, which payment methods are accepted — are set by the practice itself, never by ORALIGN. Ask for them in writing before you begin.",
@@ -263,7 +250,6 @@ const prixCopy: Record<
       ],
     },
     transparency: {
-      eyebrow: "TRANSPARENCY",
       title: "Why you will not find a price list online.",
       paragraphs: [
         "Aligner treatment is a medical procedure, not a catalogue item. It begins with an examination, rests on a diagnosis, and engages the responsibility of the practitioner who carries it out.",
@@ -273,7 +259,6 @@ const prixCopy: Record<
       ],
     },
     questions: {
-      eyebrow: "COMPARING",
       title: "The questions to ask when comparing two proposals.",
       intro:
         "Comparing two quotes only makes sense if you are comparing the same scope. These questions bring two proposals onto common ground.",
@@ -290,7 +275,6 @@ const prixCopy: Record<
         "A practitioner who takes the time to answer these questions in writing already tells you a lot about how your treatment will be followed.",
     },
     cta: {
-      eyebrow: "YOUR QUOTE",
       title: "A personalised quote starts with a consultation.",
       body:
         "A practitioner trained on ORALIGN aligners examines your situation, tells you whether this kind of treatment is indicated for you, and gives you a written proposal built around your case.",
@@ -299,7 +283,6 @@ const prixCopy: Record<
   },
   ar: {
     hero: {
-      eyebrow: "الأسعار والتقديرات",
       title: "أسعار التقويم الشفاف في تونس: ما الذي يحدّد التكلفة فعلاً.",
       lede:
         "تعمل ORALIGN مع الأطباء لا مع المرضى مباشرة: فالأتعاب يحدّدها طبيب الأسنان أو أخصائي التقويم الذي يتابعك، حسب حالتك وخطة العلاج التي يضعها. تشرح هذه الصفحة ما الذي يجعل هذه التكلفة تتغيّر، وما الذي يتضمّنه التقدير الكتابي، وكيف تقارن بين عرضين دون التباس.",
@@ -307,7 +290,6 @@ const prixCopy: Record<
         "لن تجد أي مبلغ في هذه الصفحة. ونوضّح أدناه لماذا يكون نشر سعر ثابت مضلّلاً حين يتعلّق الأمر بعلاج طبي.",
     },
     drivers: {
-      eyebrow: "ما الذي يحدّد السعر",
       title: "العناصر التي تحدّد تكلفة علاجك.",
       intro:
         "قد تتشابه ابتسامتان في صورة وتحتاج كلٌّ منهما إلى خطة مختلفة تماماً. هذه هي العناصر التي يأخذها طبيبك في الحسبان عند تقدير تكلفة العلاج.",
@@ -345,7 +327,6 @@ const prixCopy: Record<
       ],
     },
     quote: {
-      eyebrow: "التقدير الكتابي",
       title: "ما الذي يتضمّنه تقدير الطبيب.",
       intro:
         "التقدير الكتابي هو المرجع الموثوق الوحيد. اطلبه واقرأه بعناية واحتفظ بنسخة منه. وهذه البنود التي يتضمّنها عادةً، دون أن يكون بالإمكان تسعير أيٍّ منها مسبقاً.",
@@ -380,7 +361,6 @@ const prixCopy: Record<
         "إذا لم يرد بند في التقدير فهو غير مشمول. اطلب تسمية كل بند على حدة حتى عندما يعلن الطبيب مبلغاً إجمالياً واحداً.",
     },
     payment: {
-      eyebrow: "طريقة الدفع",
       title: "يمكن عادةً تقسيط الدفع.",
       paragraphs: [
         "تقبل أغلب العيادات توزيع الدفع على مدة العلاج. أما الشروط — عدد الدفعات ومواعيدها ووسائل الدفع المقبولة — فتحدّدها العيادة نفسها ولا تحدّدها ORALIGN إطلاقاً. اطلبها كتابةً قبل بدء العلاج.",
@@ -389,7 +369,6 @@ const prixCopy: Record<
       ],
     },
     transparency: {
-      eyebrow: "الشفافية",
       title: "لماذا لن تجد قائمة أسعار على الإنترنت.",
       paragraphs: [
         "علاج تقويم الأسنان عمل طبي وليس منتجاً في كتالوج. يبدأ بفحص، ويستند إلى تشخيص، ويرتّب مسؤولية على الطبيب الذي يقوم به.",
@@ -399,7 +378,6 @@ const prixCopy: Record<
       ],
     },
     questions: {
-      eyebrow: "المقارنة",
       title: "الأسئلة التي تطرحها لمقارنة عرضين.",
       intro:
         "لا معنى لمقارنة تقديرين إلا إذا كنت تقارن النطاق نفسه. تساعدك هذه الأسئلة على وضع العرضين على أرضية واحدة.",
@@ -416,7 +394,6 @@ const prixCopy: Record<
         "الطبيب الذي يخصّص وقتاً للإجابة عن هذه الأسئلة كتابةً يعطيك أصلاً فكرة جيدة عن الطريقة التي ستُتابَع بها حالتك.",
     },
     cta: {
-      eyebrow: "تقديرك الخاص",
       title: "التقدير الشخصي يبدأ باستشارة.",
       body:
         "يفحص طبيب مدرَّب على أجهزة ORALIGN الشفافة وضعك، ويخبرك ما إذا كان هذا النوع من العلاج مناسباً لحالتك، ثم يسلّمك عرضاً كتابياً مبنياً على حالتك.",
@@ -425,13 +402,12 @@ const prixCopy: Record<
   },
 };
 
-const eyebrowClass =
-  "mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]";
 const headingClass =
   "sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]";
 const bodyClass = "mt-5 text-[0.98rem] leading-8 text-[var(--sc-text-mid)]";
 
-export function PrixPage() {
+/** `questions`: the page's FAQ, rendered by the server, before the last call. */
+export function PrixPage({ questions }: { questions?: ReactNode }) {
   const { lang } = useShowcaseLang();
   const copy = prixCopy[lang];
 
@@ -447,10 +423,6 @@ export function PrixPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[880px]">
-              <div className={eyebrowClass}>
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.hero.eyebrow}</span>
-              </div>
               <h1 id="prix-hero-title" className={`${headingClass} text-balance`}>
                 {copy.hero.title}
               </h1>
@@ -476,10 +448,6 @@ export function PrixPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[720px]">
-              <div className={eyebrowClass}>
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.drivers.eyebrow}</span>
-              </div>
               <h2 id="prix-facteurs-title" className={headingClass}>
                 {copy.drivers.title}
               </h2>
@@ -521,10 +489,6 @@ export function PrixPage() {
         <div className="mx-auto grid w-full max-w-[1240px] gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
           <Reveal>
             <div className="max-w-[460px]">
-              <div className={eyebrowClass}>
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.quote.eyebrow}</span>
-              </div>
               <h2 id="prix-devis-title" className={headingClass}>
                 {copy.quote.title}
               </h2>
@@ -565,10 +529,6 @@ export function PrixPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[720px]">
-              <div className={eyebrowClass}>
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.payment.eyebrow}</span>
-              </div>
               <h2 id="prix-reglement-title" className={headingClass}>
                 {copy.payment.title}
               </h2>
@@ -600,10 +560,6 @@ export function PrixPage() {
         <div className="mx-auto grid w-full max-w-[1240px] gap-12 lg:grid-cols-2 lg:gap-16">
           <Reveal>
             <div className="max-w-[520px]">
-              <div className={eyebrowClass}>
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.transparency.eyebrow}</span>
-              </div>
               <h2 id="prix-transparence-title" className={headingClass}>
                 {copy.transparency.title}
               </h2>
@@ -635,10 +591,6 @@ export function PrixPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[720px]">
-              <div className={eyebrowClass}>
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.questions.eyebrow}</span>
-              </div>
               <h2 id="prix-questions-title" className={headingClass}>
                 {copy.questions.title}
               </h2>
@@ -669,6 +621,8 @@ export function PrixPage() {
         </div>
       </section>
 
+      {questions}
+
       {/* ── Closing CTA ──────────────────────────────────────── */}
       <section
         id="prix-cta"
@@ -680,21 +634,13 @@ export function PrixPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[720px] border border-[var(--sc-grey)] p-7 sm:p-10 lg:p-12">
-              <div className={eyebrowClass}>
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.cta.eyebrow}</span>
-              </div>
               <h2 id="prix-cta-title" className={headingClass}>
                 {copy.cta.title}
               </h2>
               <p className={bodyClass}>{copy.cta.body}</p>
-              <Link
-                href={pathFor("finder", lang)}
-                className="mt-8 inline-flex min-h-12 items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-3 text-center text-[0.8125rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]"
-              >
+              <ScButton href={pathFor("finder", lang)} className="mt-8">
                 {copy.cta.action}
-                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              </ScButton>
             </div>
           </Reveal>
         </div>

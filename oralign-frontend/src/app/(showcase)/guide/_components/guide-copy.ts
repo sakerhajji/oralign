@@ -36,7 +36,6 @@ export type GuideFaq = {
 
 export type GuideCopy = {
   hero: {
-    badge: string;
     title: string;
     emphasis: string;
     intro: string;
@@ -84,7 +83,6 @@ export type GuideCopy = {
 export const guideCopy: Record<Lang, GuideCopy> = {
   fr: {
     hero: {
-      badge: "Bienvenue dans l'expérience ORALIGN",
       title: "Votre guide",
       emphasis: "d'utilisation.",
       intro:
@@ -125,7 +123,7 @@ export const guideCopy: Record<Lang, GuideCopy> = {
             bullets: [
               "Vos sachets d'aligneurs numérotés",
               "Votre boîtier de rangement ORALIGN",
-              "Ce QR code, bravo, vous y êtes !",
+              "Ce QR code, bravo, vous y êtes !",
             ],
             noteTitle: "Important",
             note:
@@ -174,7 +172,7 @@ export const guideCopy: Record<Lang, GuideCopy> = {
         steps: [
           {
             marker: "☀",
-            title: "Quand le retirer ?",
+            title: "Quand le retirer ?",
             subtitle: "Les seuls moments autorisés",
             contentTitle: "Retirez uniquement pour",
             bullets: [
@@ -276,9 +274,9 @@ export const guideCopy: Record<Lang, GuideCopy> = {
       ],
     },
     emergency: {
-      title: "Un problème ? Une urgence ?",
+      title: "Un problème ? Une urgence ?",
       body:
-        "Aligneur cassé, perdu ou inconfort persistant : contactez votre praticien ORALIGN immédiatement.",
+        "Aligneur cassé, perdu ou inconfort persistant : contactez votre praticien ORALIGN immédiatement.",
       phone: "+216 98 760 728",
       email: "contact@auraaligners.com",
     },
@@ -289,27 +287,27 @@ export const guideCopy: Record<Lang, GuideCopy> = {
       emphasis: "nos réponses.",
       items: [
         {
-          question: "Est-ce que ça fait mal ?",
+          question: "Est-ce que ça fait mal ?",
           answer:
             "Les premières heures avec un nouvel aligneur peuvent provoquer une légère pression ou un inconfort. C'est normal et temporaire. Si la douleur est forte ou persistante, contactez votre praticien.",
         },
         {
-          question: "Puis-je manger avec l'aligneur ?",
+          question: "Puis-je manger avec l'aligneur ?",
           answer:
             "Non. Retirez toujours l'aligneur avant de manger ou boire, sauf eau claire. Mangez normalement, brossez-vous les dents, puis remettez l'aligneur.",
         },
         {
-          question: "Que faire si je perds un aligneur ?",
+          question: "Que faire si je perds un aligneur ?",
           answer:
             "Remettez l'aligneur précédent, gardez-le toujours en secours, et contactez votre praticien ORALIGN immédiatement pour évaluer la marche à suivre.",
         },
         {
-          question: "Combien de temps dure le traitement ?",
+          question: "Combien de temps dure le traitement ?",
           answer:
             "La durée varie selon votre plan personnalisé, généralement entre 6 et 18 mois. Votre praticien vous communique une estimation lors de votre consultation.",
         },
         {
-          question: "L'aligneur est-il vraiment invisible ?",
+          question: "L'aligneur est-il vraiment invisible ?",
           answer:
             "La résine ORALIGN est quasi transparente et indétectable à distance. La plupart des personnes de votre entourage ne remarqueront rien.",
         },
@@ -324,7 +322,6 @@ export const guideCopy: Record<Lang, GuideCopy> = {
   },
   en: {
     hero: {
-      badge: "Welcome to the ORALIGN experience",
       title: "Your user",
       emphasis: "guide.",
       intro:
@@ -563,7 +560,6 @@ export const guideCopy: Record<Lang, GuideCopy> = {
   },
   ar: {
     hero: {
-      badge: "مرحباً بك في تجربة أورالاين",
       title: "دليل",
       emphasis: "الاستخدام.",
       intro:

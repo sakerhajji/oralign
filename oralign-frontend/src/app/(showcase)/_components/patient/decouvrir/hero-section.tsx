@@ -1,6 +1,5 @@
 "use client";
 
-import { MapPin, Stethoscope } from "lucide-react";
 import type { Lang } from "../../../_lib/i18n/dict";
 import { useLocalizedHref, useShowcaseLang } from "../../../_lib/i18n/lang-context";
 import { QUIET_DARK } from "../../shared/editorial";
@@ -15,9 +14,7 @@ const heroCopy: Record<
     keyword: string;
     intro: string;
     practitioner: string;
-    practitionerHint: string;
     practitionerSpace: string;
-    practitionerSpaceHint: string;
     scroll: string;
   }
 > = {
@@ -27,9 +24,7 @@ const heroCopy: Record<
     intro:
       "ORALIGN aligne vos dents avec des aligneurs transparents, fabriqués pour vous et suivis par un praticien certifié près de chez vous. Vous continuez à vivre, à manger et à sourire comme d'habitude.",
     practitioner: "Trouver un praticien",
-    practitionerHint: "près de chez moi",
     practitionerSpace: "Vous êtes praticien ?",
-    practitionerSpaceHint: "dentistes et orthodontistes",
     scroll: "Voir le parcours",
   },
   en: {
@@ -38,9 +33,7 @@ const heroCopy: Record<
     intro:
       "ORALIGN straightens your teeth with clear aligners, made for you and monitored by a certified practitioner near you. You go on living, eating and smiling as usual.",
     practitioner: "Find a practitioner",
-    practitionerHint: "near me",
     practitionerSpace: "Are you a practitioner?",
-    practitionerSpaceHint: "dentists and orthodontists",
     scroll: "See the journey",
   },
   ar: {
@@ -49,9 +42,7 @@ const heroCopy: Record<
     intro:
       "تصفّف ORALIGN أسنانك بقوالب شفافة مصنوعة خصيصاً لك، ويتابعك طبيب معتمد قريب منك. تواصل حياتك وأكلك وابتسامتك كالمعتاد.",
     practitioner: "ابحث عن طبيب",
-    practitionerHint: "بالقرب مني",
     practitionerSpace: "هل أنت طبيب أسنان؟",
-    practitionerSpaceHint: "أطباء الأسنان وأخصائيو التقويم",
     scroll: "اكتشف المراحل",
   },
 };
@@ -67,15 +58,11 @@ export function OralignHeroSection() {
       titleId="oralign-title"
       primary={{
         href: localizedHref("/trouver-un-praticien"),
-        icon: MapPin,
         label: copy.practitioner,
-        hint: copy.practitionerHint,
       }}
       secondary={{
         href: localizedHref("/praticiens"),
-        icon: Stethoscope,
         label: copy.practitionerSpace,
-        hint: copy.practitionerSpaceHint,
       }}
     >
       {/* The slogan first; the words people search for are PART of the H1,

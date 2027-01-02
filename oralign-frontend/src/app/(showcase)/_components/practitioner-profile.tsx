@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, MapPin, Phone } from "lucide-react";
+import { ArrowUpRight, MapPin } from "lucide-react";
 import { dict, type Lang } from "../_lib/i18n/dict";
 import {
   isUploadUrl,
@@ -11,6 +11,7 @@ import {
 } from "../_lib/finder";
 import { cityLabel, cityPath, citySlug, FINDER_PATH, frInCity, practitionerPath } from "../_lib/practitioner-url";
 import { pathFor } from "../_lib/seo/routes";
+import { ScButton } from "./shared/sc-button";
 
 /**
  * Public profile of one partner practitioner — /trouver-un-praticien/<slug>
@@ -201,21 +202,11 @@ export function PractitionerProfile({
               )}
 
               <div className="mt-10 flex flex-wrap gap-3">
-                <Link
-                  href={`${FINDER_PATH[lang]}?p=${encodeURIComponent(p.id)}`}
-                  className="inline-flex items-center gap-2 bg-[var(--sc-black)] px-6 py-3.5 text-[0.875rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-white)] transition-opacity hover:opacity-85"
-                >
-                  {c.bookCta}
-                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+                <ScButton href={`${FINDER_PATH[lang]}?p=${encodeURIComponent(p.id)}`}>{c.bookCta}</ScButton>
                 {p.clinicPhone && (
-                  <a
-                    href={`tel:${p.clinicPhone.replace(/\s/g, "")}`}
-                    className="inline-flex items-center gap-2 border border-[var(--sc-black)] px-6 py-3.5 text-[0.875rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-black)] transition-colors hover:bg-[var(--sc-sun-3)]"
-                  >
-                    <Phone className="h-4 w-4" aria-hidden="true" />
+                  <ScButton href={`tel:${p.clinicPhone.replace(/\s/g, "")}`} tone="line">
                     {c.call}
-                  </a>
+                  </ScButton>
                 )}
               </div>
             </div>

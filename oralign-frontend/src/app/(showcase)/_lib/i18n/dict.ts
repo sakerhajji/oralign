@@ -45,7 +45,7 @@ export const dict = {
   nav: {
     confidence: { fr: "Confiance", en: "Trust", ar: "الثقة" } as T,
     solution: { fr: "Pourquoi", en: "Why", ar: "لماذا" } as T,
-    howItWorks: { fr: "Parcours", en: "Journey", ar: "المسار" } as T,
+    howItWorks: { fr: "Les 5 étapes", en: "The 5 steps", ar: "المراحل الخمس" } as T,
     adults: { fr: "Adultes", en: "Adults", ar: "الكبار" } as T,
     parents: { fr: "Enfants", en: "Kids", ar: "الأطفال" } as T,
     testimonials: { fr: "Avis", en: "Reviews", ar: "آراء" } as T,
@@ -79,14 +79,14 @@ export const dict = {
     guide: { fr: "Guide", en: "Guide", ar: "دليل" } as T,
     navPricing: { fr: "Prix", en: "Pricing", ar: "الأسعار" } as T,
     navComparison: {
-      fr: "Oralign ou Invisalign",
-      en: "Oralign vs Invisalign",
+      fr: "ORALIGN ou Invisalign",
+      en: "ORALIGN or Invisalign",
       ar: "ORALIGN أم Invisalign",
     } as T,
-    navAligner: { fr: "C'est quoi, un aligneur ?", en: "What is an aligner?", ar: "ما هو القالب الشفاف؟" } as T,
+    navAligner: { fr: "C'est quoi, un aligneur ?", en: "What is an aligner?", ar: "ما هو القالب الشفاف؟" } as T,
     navBraces: { fr: "Aligneurs ou bagues", en: "Aligners or braces", ar: "التقويم الشفاف أم المعدني" } as T,
     navWear: { fr: "Porter ses aligneurs", en: "Wearing your aligners", ar: "ارتداء التقويم الشفاف" } as T,
-    navTeens: { fr: "Adolescents", en: "Teenagers", ar: "المراهقون" } as T,
+    navTeens: { fr: "Enfants et ados, ORALIGN Prime", en: "Kids and teens, ORALIGN Prime", ar: "الأطفال والمراهقون، ORALIGN Prime" } as T,
     shop: { fr: "Shop", en: "Shop", ar: "المتجر" } as T,
     blogs: { fr: "Blog", en: "Blog", ar: "مدوّنة" } as T,
     navOralign: { fr: "Oralign", en: "Oralign", ar: "أورالاين" } as T,
@@ -924,7 +924,9 @@ export const dict = {
       en: "ORALIGN® by Aura Aligners — precision orthodontic aligners. Designed in Germany, manufactured in Tunisia. Distributed through a network of certified practitioners.",
       ar: "ORALIGN® من Aura Aligners — أجهزة تقويم دقيقة. مصمَّمة في ألمانيا، مصنوعة في تونس.",
     } as T,
-    access: { fr: "Espace praticien", en: "Practitioner area", ar: "فضاء الطبيب" } as T,
+    access: { fr: "Praticiens", en: "Practitioners", ar: "الأطباء" } as T,
+    signup: { fr: "Créer un compte", en: "Create an account", ar: "إنشاء حساب" } as T,
+    login: { fr: "Se connecter", en: "Sign in", ar: "تسجيل الدخول" } as T,
     partner: {
       fr: "Devenir praticien partenaire",
       en: "Become a partner practitioner",
@@ -936,6 +938,9 @@ export const dict = {
     // Header for the compliance column (Qui sommes-nous, Réclamations,
     // Mentions légales, Conditions de vente). Distinct from `legal` above
     // so the column title doesn't collide with the "Mentions légales" item.
+    patients: { fr: "Patients", en: "Patients", ar: "المرضى" } as T,
+    price: { fr: "Prix des aligneurs", en: "Price of aligners", ar: "سعر التقويم الشفاف" } as T,
+    teens: { fr: "Enfants et adolescents", en: "Children and teenagers", ar: "الأطفال والمراهقون" } as T,
     legalCol: { fr: "Informations légales", en: "Legal information", ar: "معلومات قانونية" } as T,
     companyLinks: [
       { fr: "À propos", en: "About Oralign", ar: "من نحن" },
@@ -947,7 +952,8 @@ export const dict = {
       { fr: "Conditions d'utilisation", en: "Terms of use", ar: "شروط الاستخدام" },
       { fr: "Avertissement médical", en: "Medical disclaimer", ar: "تنويه طبّي" },
     ] as T[],
-    rights: { fr: "© 2026 Aura Aligners SARL — Tous droits réservés.", en: "© 2026 Aura Aligners SARL — All rights reserved.", ar: "© 2026 Aura Aligners SARL — جميع الحقوق محفوظة." } as T,
+    /** After « © <year> »: the year comes from the server (showcase-chrome). */
+    rights: { fr: "Aura Aligners SARL. Tous droits réservés.", en: "Aura Aligners SARL. All rights reserved.", ar: "Aura Aligners SARL. جميع الحقوق محفوظة." } as T,
     sub: { fr: "Conçu en Allemagne · Fabriqué en Tunisie", en: "Designed in Germany · Manufactured in Tunisia", ar: "مصمَّم في ألمانيا · صُنع في تونس" } as T,
   },
   blog: {

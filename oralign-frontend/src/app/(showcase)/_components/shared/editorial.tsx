@@ -17,11 +17,7 @@ export const NOTE = "text-pretty text-[0.9rem] font-normal leading-[1.6] text-[r
 export const NOTE_DARK = "text-pretty text-[0.9rem] font-normal leading-[1.6] text-[rgba(242,245,239,0.74)]";
 /** Reading text on a dark ground. */
 export const BODY_DARK = "text-pretty text-[1.0625rem] leading-[1.7] text-[rgba(242,245,239,0.82)] sm:text-[1.125rem]";
-/** The one button shape: 16 px, medium (the heaviest weight the font has). */
-export const BUTTON =
-  "sc-lift inline-flex min-h-14 items-center justify-center px-7 py-3.5 text-center text-[1rem] font-medium leading-snug no-underline";
-/** The column every light section shares; lg:pe-24 clears the floating
-    language switch until the page is wide enough to have a margin. */
+/** The column every light section shares. */
 export const COLUMN = "mx-auto w-full max-w-[1400px] px-5 sm:px-10 lg:px-12";
 
 /** The second action is a sentence with a line under it, never a box. */

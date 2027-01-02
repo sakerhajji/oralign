@@ -7,6 +7,7 @@ import { cityLabel, FINDER_PATH, frInCity, practitionerPath, type CityGroup } fr
 import { pathFor } from "../_lib/seo/routes";
 import { Reveal } from "./shared/reveal";
 import { CityLinks } from "./city-links";
+import { ScButton } from "./shared/sc-button";
 
 /**
  * City landing page of the directory — /trouver-un-praticien/ville/<city>
@@ -253,19 +254,12 @@ function PracticeCard({
       </dl>
 
       <div className="mt-auto flex flex-wrap gap-2 pt-6">
-        <Link
-          href={`${FINDER_PATH[lang]}?p=${encodeURIComponent(p.id)}`}
-          className="inline-flex items-center gap-2 bg-[var(--sc-black)] px-4 py-2.5 text-[0.8125rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-white)] transition-opacity hover:opacity-85"
-        >
+        <ScButton href={`${FINDER_PATH[lang]}?p=${encodeURIComponent(p.id)}`} width="full">
           {c.book}
-          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </Link>
-        <Link
-          href={practitionerPath(p, lang)}
-          className="inline-flex items-center gap-2 border border-[var(--sc-black)] px-4 py-2.5 text-[0.8125rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-black)] transition-colors hover:bg-[var(--sc-sun-3)]"
-        >
+        </ScButton>
+        <ScButton href={practitionerPath(p, lang)} tone="line" width="full">
           {c.profile}
-        </Link>
+        </ScButton>
       </div>
     </article>
   );

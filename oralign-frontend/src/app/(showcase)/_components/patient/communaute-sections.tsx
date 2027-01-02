@@ -1,12 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useEffect, useMemo, useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 import {
-  ArrowRight,
   Check,
-  CheckCircle2,
   ImageIcon,
   PenLine,
   ShieldCheck,
@@ -26,6 +23,7 @@ import {
   CommunitySubmissionTreatmentStatus,
 } from "@/lib/types";
 import { getAvatarUrl } from "@/lib/utils";
+import { ScButton } from "../shared/sc-button";
 
 type Copy = Record<Lang, string>;
 type Filter = "all" | "adult" | "parent" | "teen" | "done" | "ongoing";
@@ -325,7 +323,7 @@ export function TemoignagesSection() {
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setActiveFilter(filter)}
-                className={`min-h-10 rounded-sm border px-4 py-2 text-[0.75rem] font-medium uppercase tracking-[0.16em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun-deep)] ${selected ? "border-[var(--sc-black)] bg-[var(--sc-black)] text-[var(--sc-white)]" : "border-[var(--sc-grey)] bg-transparent text-[var(--sc-text-mid)] hover:border-[var(--sc-black)] hover:text-[var(--sc-black)]"}`}
+                className={`min-h-11 border px-5 py-2 text-[1rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun-deep)] ${selected ? "border-[var(--sc-black)] bg-[var(--sc-black)] text-[var(--sc-white)]" : "border-[var(--sc-grey)] bg-transparent text-[var(--sc-text-mid)] hover:border-[var(--sc-black)] hover:text-[var(--sc-black)]"}`}
               >
                 {text(pageCopy.filters[filter], lang)}
               </button>
@@ -454,7 +452,6 @@ export function PartagerSection() {
     photo: ImageIcon,
     text: PenLine,
   };
-  const FormatIcon = formatIcons[format];
 
   return (
     <section id="partager" data-section-tone="light" className="bg-[rgba(25,25,25,0.025)] px-5 py-20 text-[var(--sc-black)] sm:px-8 sm:py-28 lg:px-12">
@@ -555,10 +552,9 @@ export function PartagerSection() {
               <div className="flex items-start gap-3 text-xs leading-5 text-[var(--sc-text-mid)]"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--sc-sun-deep)]" aria-hidden="true" />{text(pageCopy.share.privacy, lang)}</div>
             </div>
 
-            <button type="submit" disabled={createSubmission.isPending} className="mt-8 inline-flex min-h-11 items-center gap-2 bg-[var(--sc-sun)] px-5 py-3 text-[0.8125rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-sun-deep)] disabled:cursor-wait disabled:opacity-60">
-              {submitted ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> : <FormatIcon className="h-4 w-4" aria-hidden="true" />}
+            <ScButton type="submit" disabled={createSubmission.isPending} className="mt-8">
               {createSubmission.isPending ? "…" : submitted ? text(pageCopy.share.success, lang) : text(pageCopy.share.submit, lang)}
-            </button>
+            </ScButton>
             {submitted ? <div className="mt-4 border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-800"><p className="font-medium">{text(pageCopy.share.success, lang)}</p><p className="mt-1 text-xs leading-5">{text(pageCopy.share.successBody, lang)}</p></div> : null}
           </form>
         </Reveal>
@@ -574,9 +570,9 @@ export function CommunauteCta() {
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-80 w-80 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--sc-sun-3)] blur-3xl" aria-hidden="true" />
       <Reveal className="relative mx-auto max-w-2xl">
         <div className="mb-5 flex items-center justify-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-text-mid)]"><span className="h-px w-7 bg-[var(--sc-text-mid)]" aria-hidden="true" />{text(pageCopy.cta.eyebrow, lang)}<span className="h-px w-7 bg-[var(--sc-text-mid)]" aria-hidden="true" /></div>
-        <h2 className="sc-serif text-[clamp(2rem,4.5vw,3.8rem)] font-normal leading-[1.05]">{text(pageCopy.cta.title, lang)}<br /><em className="font-normal italic">{text(pageCopy.cta.emphasis, lang)}</em></h2>
+        <h2 className="sc-serif text-[clamp(2rem,4.5vw,3.8rem)] font-normal leading-[1.05]">{text(pageCopy.cta.title, lang)}{" "}<br /><em className="font-normal italic">{text(pageCopy.cta.emphasis, lang)}</em></h2>
         <p className="mx-auto mt-5 max-w-lg text-sm leading-7 text-[var(--sc-text-mid)]">{text(pageCopy.cta.body, lang)}</p>
-        <Link href={pathFor("finder", lang)} className="mt-8 inline-flex min-h-11 items-center gap-2 bg-[var(--sc-black)] px-5 py-3 text-[0.8125rem] font-medium uppercase tracking-[0.16em] text-[var(--sc-white)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]">{text(pageCopy.cta.action, lang)}<ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>
+        <ScButton href={pathFor("finder", lang)} className="mt-8">{text(pageCopy.cta.action, lang)}</ScButton>
       </Reveal>
     </section>
   );

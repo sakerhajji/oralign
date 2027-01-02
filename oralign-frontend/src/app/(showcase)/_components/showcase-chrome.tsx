@@ -7,7 +7,7 @@ import { JsonLd, organizationLd, webSiteLd } from "../_lib/seo/jsonld";
 import { getLegalCompany } from "../_lib/legal-info";
 import { Header } from "./header";
 import { Footer } from "./footer";
-import { FloatingLang } from "./floating-lang";
+import { SkipLink } from "./skip-link";
 
 // Fonts are self-hosted from src/fonts (see its README), never
 // next/font/google: that loader downloads from Google during `next build`,
@@ -70,12 +70,13 @@ export async function ShowcaseChrome({
   children: ReactNode;
   forcedLang?: Lang;
   /**
-   * No navigation header and no floating language rail: for a page that is
+   * No navigation header: for a page that is
    * its own entrance (the /qr welcome a printed code opens), which carries
    * its own language switch. Fonts, language, footer and JSON-LD stay.
    */
   bare?: boolean;
 }) {
+  const company = await getLegalCompany();
   return (
     <div
       data-theme="showcase"
@@ -88,22 +89,19 @@ export async function ShowcaseChrome({
       {...(forcedLang
         ? { lang: forcedLang, dir: forcedLang === "ar" ? "rtl" : "ltr" }
         : {})}
-      className={`${jost.variable} ${dmSans.variable}`}
     >
-      <a
-        href="#main"
-        className="absolute -top-40 left-2 focus:top-2 z-[10000] bg-[var(--sc-black)] text-[var(--sc-white)] px-4 py-2"
-        style={{ fontSize: "0.8125rem", letterSpacing: "0.12em", textTransform: "uppercase" }}
-      >
-        Skip to content
-      </a>
+      {/* On :root, not on this div: the menu, dialogs and lists that open
+          in a portal under <body> read the same two typefaces. */}
+      <style href="sc-fonts" precedence="default">
+        {`:root{--font-sc-serif:${jost.style.fontFamily};--font-sc-sans:${dmSans.style.fontFamily}}`}
+      </style>
       <LangProvider forced={forcedLang}>
+        <SkipLink />
         {!bare && <Header />}
-        {!bare && <FloatingLang />}
         <main id="main">{children}</main>
-        <Footer />
+        <Footer company={company} year={new Date().getFullYear()} />
       </LangProvider>
-      <JsonLd data={organizationLd(await getLegalCompany())} />
+      <JsonLd data={organizationLd(company)} />
       <JsonLd data={webSiteLd()} />
     </div>
   );

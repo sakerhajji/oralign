@@ -7,6 +7,7 @@ import type { Stories, Story } from "../../../_lib/stories";
 import { Reveal, revealDelay } from "../../shared/reveal";
 import { RevealWords } from "../../shared/split-words";
 import { useStories } from "../../shared/use-stories";
+import { ScButton } from "../../shared/sc-button";
 
 type T = Record<Lang, string>;
 
@@ -51,7 +52,7 @@ export function StoriesSection({ stories: initial }: { stories: Stories | null }
       <div
         className={
           has
-            ? "mx-auto grid max-w-[1240px] gap-x-[clamp(3rem,7vw,8rem)] gap-y-10 px-5 py-20 sm:px-10 sm:py-24 md:grid-cols-[0.85fr_1.15fr] lg:px-12 lg:py-32 lg:pe-24 2xl:pe-12"
+            ? "mx-auto grid max-w-[1240px] gap-x-[clamp(3rem,7vw,8rem)] gap-y-10 px-5 py-20 sm:px-10 sm:py-24 md:grid-cols-[0.85fr_1.15fr] lg:px-12 lg:py-32"
             : "mx-auto max-w-[760px] px-5 py-20 text-center sm:px-8 sm:py-24 lg:py-28"
         }
       >
@@ -70,12 +71,9 @@ export function StoriesSection({ stories: initial }: { stories: Stories | null }
             {has ? copy.lead[lang] : copy.inviteLead[lang]}
           </p>
           <div className="sc-fade mt-8" style={revealDelay(320)}>
-            <Link
-              href={l("/communaute")}
-              className="inline-flex min-h-14 w-full items-center justify-center border border-[rgba(242,245,239,0.45)] px-7 py-3.5 text-[1rem] text-[var(--sc-white)] no-underline transition-colors hover:border-[var(--sc-white)] hover:bg-[var(--sc-white)] hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[var(--sc-sun)] sm:w-auto"
-            >
+            <ScButton href={l("/communaute")} tone="line">
               {copy.add[lang]}
-            </Link>
+            </ScButton>
           </div>
         </Reveal>
 

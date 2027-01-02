@@ -19,10 +19,11 @@ export const PATIENT_IMAGES = {
   caseOpen: "/showcase/patient/aligner-in-open-case.d47d8cd5.webp",
   onTeeth: "/showcase/patient/aligner-on-teeth.8d188092.webp",
   gumLine: "/showcase/patient/aligner-gum-line.df0f4eaf.webp",
-  // One frame, two mouths matched to each other: the slider wipes between
-  // them (same crop, same tooth shade — an aligner does not whiten teeth).
-  smileBraces: "/showcase/patient/smile-braces.57b6bb64.webp",
-  smileAligner: "/showcase/patient/smile-aligner.5e5f81fb.webp",
+  // One frame, one smile (the owner's pictures, 1585 x 992): the slider
+  // wipes between them. The skin of the braces picture was given the tone
+  // of the other one, so that only the teeth change under the line.
+  smileBraces: "/showcase/patient/smile-braces.5ffa5705.webp",
+  smileAligner: "/showcase/patient/smile-aligner.0befc370.webp",
   // On the page's own ground (Porcelain Mist), so the arch floats on it.
   simulationBefore: "/showcase/patient/simulation-before-mist.20d9ccaa.webp",
   simulationAfter: "/showcase/patient/simulation-after-mist.f2284f02.webp",
@@ -35,7 +36,6 @@ export const PATIENT_IMAGES = {
   bracesBrushing: "/showcase/patient/braces-brushing.acec32ed.webp",
   alignerApple: "/showcase/patient/aligner-apple.175b4d8f.webp",
   alignerInHand: "/showcase/patient/aligner-in-hand.84fe681a.webp",
-  alignerSmile: "/showcase/patient/aligner-smile.71c6dcf6.webp",
   alignerSeaside: "/showcase/patient/aligner-seaside.42a62352.webp",
   alignerBrushing: "/showcase/patient/aligner-brushing.f55c0c87.webp",
   gumsPlaque: "/showcase/patient/gums-plaque.8a99ddb3.webp",
@@ -43,7 +43,14 @@ export const PATIENT_IMAGES = {
   gumsStains: "/showcase/patient/gums-stains.e87ed333.webp",
 } as const;
 
-type Photo = { image: keyof typeof PATIENT_IMAGES; alt: T; title: T; text: T };
+type Photo = {
+  image: keyof typeof PATIENT_IMAGES;
+  alt: T;
+  title: T;
+  text: T;
+  /** object-position, when the subject is not in the middle. */
+  position?: string;
+};
 
 export const sliderCopy = {
   before: t("Avant", "Before", "قبل"),
@@ -77,7 +84,7 @@ export const alignerCopy = {
       text: t("Fin, transparent, rangé dans son étui.", "Thin, clear, stored in its case.", "رقيق وشفاف ومحفوظ في علبته."),
     },
     {
-      image: "alignerSmile",
+      image: "smileAligner",
       alt: t(
         "Sourire avec un aligneur transparent presque invisible",
         "Smile with an almost invisible clear aligner",
@@ -153,6 +160,7 @@ export const compareCopy = {
           "A smiling woman by the sea, her clear aligner in her hand",
           "امرأة مبتسمة على شاطئ البحر وفي يدها قالبها الشفاف",
         ),
+        position: "50% 18%",
         title: t("Personne ne le remarque", "Nobody notices", "لا أحد يلاحظه"),
         text: t("Vous souriez sans y penser.", "You smile without thinking about it.", "تبتسم دون أن تفكّر فيه."),
       },

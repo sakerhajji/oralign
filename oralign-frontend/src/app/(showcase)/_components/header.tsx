@@ -6,17 +6,25 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { NAV_ITEMS, PRO_NAV_ITEMS, type NavItem } from "../_lib/nav";
-import { dict } from "../_lib/i18n/dict";
+import { dict, type Lang } from "../_lib/i18n/dict";
 import { useLocalizedHref, useShowcaseLang } from "../_lib/i18n/lang-context";
 import { MobileNav } from "./mobile-nav";
 import { AudienceSwitch, useIsProPage } from "./audience-switch";
+import { LangMenu } from "./lang-menu";
+import { ScButton } from "./shared/sc-button";
 
-// The public site is the patient website with one nav. Two clear actions
-// live in the header: "Trouver un praticien" (the public finder) and
-// "Espace praticien" — the B2B landing that presents the partner program
-// before funnelling to /signup and /login (a crawlable marketing page
-// beats a bare login form, for practitioners and for search engines).
+// One bar for the whole public site, from edge to edge: who you are
+// (patients | practitioners) beside the logo, the page's menu in the
+// middle, the language and the one action at the end. The practitioners
+// landing keeps the same bar with its own menu and action.
 const FINDER_HREF = "/trouver-un-praticien";
+
+/** What drops from an entry of the bar: shown on hover and keyboard focus. */
+const PANEL =
+  "invisible absolute top-full z-50 translate-y-1 pt-2 opacity-0 transition-all duration-300 ease-[var(--sc-ease)] group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100";
+
+const HOME_LABEL: Record<Lang, string> = { fr: "ORALIGN, accueil", en: "ORALIGN, home", ar: "ORALIGN، الصفحة الرئيسية" };
+const MENU_LABEL: Record<Lang, string> = { fr: "Menu", en: "Menu", ar: "القائمة" };
 
 export function Header() {
   const { lang } = useShowcaseLang();
@@ -53,25 +61,27 @@ export function Header() {
   // page (a stale id won't be among the current page's sectionIds).
   const activeSection = active && sectionIds.includes(active) ? active : null;
 
-  // A top-level item is active when its page is current (or one of its
-  // children lives on the current page); a dropdown child is active when
-  // its section is the one in view (tracked by the observer below).
-  const isItemActive = (item: NavItem): boolean => {
-    const [route, hash] = l(item.href).split("#");
-    // An in-page anchor (the practitioners nav) is active while its
-    // section is on screen, not merely because the page is open.
-    if (hash && !item.children?.length) return route === pathname && activeSection === hash;
-    // The page's own entry gives way to a section that has one in the bar.
-    const inOwnEntry = navItems.some((other) => {
-      const [r, h] = l(other.href).split("#");
-      return !other.children?.length && r === pathname && !!h && h === activeSection;
-    });
-    if (inOwnEntry) return false;
-    return (
-      pathname === route ||
-      (item.children ?? []).some((c) => l(c.href).split("#")[0] === pathname)
-    );
+  const at = (href: string) => {
+    const [route, hash] = l(href).split("#");
+    return { route, hash };
   };
+  const entriesOf = (item: NavItem) => [item, ...(item.children ?? [])];
+
+  // The section on screen belongs to one entry of the bar, and that entry
+  // is the active one; otherwise it is the entry that holds the page.
+  const sectionOwner = navItems.find((item) =>
+    entriesOf(item).some(({ href }) => {
+      const { route, hash } = at(href);
+      return !!hash && route === pathname && hash === activeSection;
+    }),
+  );
+  const isItemActive = (item: NavItem): boolean =>
+    sectionOwner
+      ? sectionOwner.id === item.id
+      : entriesOf(item).some(({ href }) => {
+          const { route, hash } = at(href);
+          return !hash && route === pathname;
+        });
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -115,116 +125,94 @@ export function Header() {
           : "border-b border-[var(--sc-grey)]",
       ].join(" ")}
     >
-      <div className="relative mx-auto flex h-16 max-w-[1400px] items-center px-4 sm:h-[72px] sm:px-6 lg:h-20 lg:px-12">
-        {/* Phones: the audience switch on the left, opposite the menu. */}
-        <AudienceSwitch isPro={isPro} compact className="lg:hidden" />
+      <div className="relative flex h-16 items-center justify-between px-4 sm:h-[72px] sm:px-8 lg:grid lg:h-20 lg:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] lg:gap-x-6 xl:px-12 2xl:px-16">
+        {/* Who you are. Phones: on the left, opposite the menu button. */}
+        <div className="flex items-center lg:gap-7 xl:gap-9">
+          {/* Centred on phones and tablets, first in the bar above. */}
+          <Link
+            href={l("/")}
+            aria-label={HOME_LABEL[lang]}
+            className="absolute left-1/2 top-1/2 flex shrink-0 -translate-x-1/2 -translate-y-1/2 items-center outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)] lg:static lg:translate-x-0 lg:translate-y-0"
+          >
+            <Image
+              src="/mainlogo.svg"
+              alt="ORALIGN"
+              width={1240}
+              height={880}
+              sizes="(min-width: 1024px) 80px, 68px"
+              className="h-12 w-auto lg:h-14"
+            />
+          </Link>
+          <AudienceSwitch isPro={isPro} compact className="lg:hidden" />
+          <AudienceSwitch isPro={isPro} className="hidden lg:block" />
+        </div>
 
-        {/* Logo — absolute-centered on <lg, inline on lg+ */}
-        <Link
-          href={l("/")}
-          aria-label="Oralign — home"
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 lg:static lg:translate-x-0 lg:translate-y-0 flex shrink-0 items-center outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-sun)]"
-        >
-          <Image
-            src="/mainlogo.svg"
-            alt="Oralign"
-            width={1240}
-            height={880}
-            sizes="(min-width: 1024px) 56px, (min-width: 640px) 48px, 40px"
-            className="h-12 w-auto sm:h-12 lg:h-14"
-          />
-        </Link>
-
-        {/* Desktop nav — only on lg+ */}
-        <nav
-          aria-label="Primary"
-          className="mx-4 hidden min-w-0 flex-1 items-center justify-center lg:flex xl:mx-6"
-        >
-          <ul className="flex list-none items-center gap-0.5 xl:gap-1">
+        <nav aria-label={MENU_LABEL[lang]} className="hidden lg:block">
+          <ul className="flex list-none items-center gap-x-5 xl:gap-x-6 min-[90rem]:gap-x-8">
             {navItems.map((item) => {
               const isActive = isItemActive(item);
               const hasChildren = !!item.children?.length;
-
-              const trigger = (
-                <Link
-                  href={l(item.href)}
-                  aria-current={isActive ? "true" : undefined}
-                  aria-haspopup={hasChildren ? "true" : undefined}
-                  className={[
-                    "relative inline-flex items-center gap-1.5 rounded-md px-2 py-2.5 text-[0.875rem] font-medium leading-none no-underline transition-colors xl:px-2.5 xl:text-[0.9375rem] 2xl:px-3 2xl:text-[1rem]",
-                    isActive
-                      ? "text-[var(--sc-black)]"
-                      : "text-[var(--sc-text-mid)] hover:text-[var(--sc-black)]",
-                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]",
-                  ].join(" ")}
-                >
-                  <span>{navLabel(item.labelKey)}</span>
-                  {hasChildren ? (
-                    <ChevronDown
-                      aria-hidden="true"
-                      className="h-3.5 w-3.5 opacity-70 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180"
-                    />
-                  ) : null}
-                  <span
-                    aria-hidden="true"
-                    className={[
-                      "absolute inset-x-2 -bottom-0.5 h-px origin-left bg-[var(--sc-sun)] transition-transform duration-300",
-                      isActive ? "scale-x-100" : "scale-x-0",
-                    ].join(" ")}
-                  />
-                </Link>
-              );
-
-              if (!hasChildren) {
-                return <li key={item.id}>{trigger}</li>;
-              }
-
               return (
-                <li key={item.id} className="group relative">
-                  {trigger}
-                  {/* Dropdown — opens on hover + keyboard focus-within. */}
-                  <div className="invisible absolute left-1/2 top-full z-50 -translate-x-1/2 translate-y-1 pt-3 opacity-0 transition-all duration-200 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
-                    <ul className="min-w-[264px] list-none border border-[var(--sc-grey)] bg-[var(--sc-white)] p-2 shadow-[0_24px_60px_-28px_rgba(10,10,10,0.4)]">
-                      {(item.children ?? []).map((child) => {
-                        // Localized, like sectionIds: on /en the raw "/" never matches.
-                        const [childRoute, childHash] = l(child.href).split("#");
-                        const childActive =
-                          (childRoute === "" || childRoute === pathname) &&
-                          activeSection === childHash;
-                        return (
-                          <li key={child.id}>
-                            <Link
-                              href={l(child.href)}
-                              aria-current={childActive ? "true" : undefined}
-                              className={[
-                                "block rounded-md px-3 py-2.5 text-[0.9375rem] font-medium leading-snug no-underline transition-colors",
-                                childActive
-                                  ? "bg-[var(--sc-sun-3)] text-[var(--sc-black)]"
-                                  : "text-[var(--sc-text-mid)] hover:bg-[rgba(25,25,25,0.05)] hover:text-[var(--sc-black)]",
-                              ].join(" ")}
-                            >
-                              {navLabel(child.labelKey)}
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
+                <li key={item.id} className={`group relative ${item.wideOnly ? "max-xl:hidden" : ""}`}>
+                  <Link
+                    href={l(item.href)}
+                    aria-current={isActive ? "true" : undefined}
+                    aria-haspopup={hasChildren ? "true" : undefined}
+                    className={[
+                      "relative inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap text-[0.9375rem] no-underline transition-colors xl:text-[1rem]",
+                      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)]",
+                      // The same line as the audience switch, one language for « you are here ».
+                      "after:absolute after:inset-x-0 after:bottom-2 after:h-0.5 after:origin-left after:bg-[var(--sc-sun)] after:transition-transform after:duration-500 after:ease-[var(--sc-ease)] rtl:after:origin-right",
+                      isActive
+                        ? "text-[var(--sc-black)]"
+                        : "text-[rgba(25,25,25,0.72)] after:scale-x-0 hover:text-[var(--sc-black)]",
+                    ].join(" ")}
+                  >
+                    {navLabel(item.labelKey)}
+                    {hasChildren ? (
+                      <ChevronDown
+                        aria-hidden="true"
+                        className="size-3.5 opacity-70 transition-transform duration-300 group-focus-within:rotate-180 group-hover:rotate-180"
+                      />
+                    ) : null}
+                  </Link>
+                  {hasChildren ? (
+                    <div className={`${PANEL} -start-6`}>
+                      <ul className="list-none bg-[var(--sc-white)] px-6 py-4 shadow-[0_24px_60px_-28px_rgba(10,10,10,0.4)]">
+                        {(item.children ?? []).map((child) => {
+                          const { route, hash } = at(child.href);
+                          const here = route === pathname && (hash ? hash === activeSection : !sectionOwner);
+                          return (
+                            <li key={child.id}>
+                              <Link
+                                href={l(child.href)}
+                                aria-current={here ? "true" : undefined}
+                                className={[
+                                  "flex min-h-11 items-center whitespace-nowrap text-[1rem] no-underline transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)]",
+                                  here ? "font-medium text-[var(--sc-black)]" : "text-[rgba(25,25,25,0.72)]",
+                                ].join(" ")}
+                              >
+                                {navLabel(child.labelKey)}
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
           </ul>
         </nav>
 
-        {/* Right cluster — the two public actions on lg+; hamburger on <lg */}
-        <div className="ms-auto flex shrink-0 items-center gap-2 sm:gap-3">
-          <AudienceSwitch isPro={isPro} className="hidden lg:block" />
-          <Link
-            href={isPro ? "/signup" : l(FINDER_HREF)}
-            className="hidden min-h-11 items-center bg-[var(--sc-sun)] px-4 py-3 text-[0.875rem] font-medium leading-none text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2,#f9d96a)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)] lg:inline-flex xl:px-5 xl:text-[0.9375rem]"
-          >
+        <div className="flex items-center justify-end gap-6 xl:gap-8">
+          <div className="hidden lg:block">
+            <LangMenu panel={PANEL} />
+          </div>
+          <ScButton href={isPro ? "/signup" : l(FINDER_HREF)} width="fit" className="hidden! lg:inline-flex!">
             {isPro ? dict.nav.proSignup[lang] : dict.nav.findPractitionerCta[lang]}
-          </Link>
+          </ScButton>
           <MobileNav isPro={isPro} navItems={navItems} />
         </div>
       </div>

@@ -1,9 +1,8 @@
 /**
  * Showcase navigation model.
  *
- * The public site is the PATIENT website. The nav is a grouped mega-menu:
- * a few top-level entries open a dropdown of `children`, the rest are plain
- * links. An entry with no `children` is a plain link; one with `children`
+ * The public site is the PATIENT website: a few top-level entries open a
+ * dropdown of `children`, the rest are plain links. An entry with no `children` is a plain link; one with `children`
  * opens a dropdown (desktop) / accordion (mobile).
  *
  * `labelKey` indexes `dict.nav` (resolved by the renderer, so this file
@@ -17,28 +16,42 @@ export type NavChild = {
 };
 
 export type NavItem = {
+  /** Left out of the bar between 1024 and 1280 px, where five do not fit. */
+  wideOnly?: boolean;
   id: string;
   labelKey: string;
   href: string;
   children?: readonly NavChild[];
 };
 
+/**
+ * Four entries, one question each: what is it, does it work, what does it
+ * cost, how do I live with it. A new page goes under one of them; the bar
+ * itself does not grow.
+ */
 export const PATIENT_NAV_ITEMS: readonly NavItem[] = [
   {
-    id: "why-oralign",
+    id: "discover",
     labelKey: "whyOralign",
     href: "/",
     children: [
       { id: "aligner", labelKey: "navAligner", href: "/#aligneur" },
       { id: "aligners-or-braces", labelKey: "navBraces", href: "/#aligneurs-ou-bagues" },
       { id: "how-it-works", labelKey: "howItWorks", href: "/#how-it-works" },
-      // The act-early block (ORALIGN PRIME) of the teenagers page.
-      { id: "oralign-prime", labelKey: "oralignPrime", href: "/aligneurs-adolescents#agir-tot" },
+      // ORALIGN Prime, the act-early offer, is a block of this page.
+      { id: "teens", labelKey: "navTeens", href: "/aligneurs-adolescents" },
     ],
   },
-  // Sections of the home. The stories' section leads to the form (/communaute).
-  { id: "before-after", labelKey: "beforeAfter", href: "/#avant-apres" },
-  { id: "testimonials", labelKey: "temoignages", href: "/#temoignages" },
+  {
+    // Sections of the home. The stories lead to the form (/communaute).
+    id: "results",
+    labelKey: "results",
+    href: "/#avant-apres",
+    children: [
+      { id: "before-after", labelKey: "beforeAfter", href: "/#avant-apres" },
+      { id: "testimonials", labelKey: "temoignages", href: "/#temoignages" },
+    ],
+  },
   { id: "pricing", labelKey: "navPricing", href: "/prix" },
   {
     id: "guide",
@@ -46,14 +59,12 @@ export const PATIENT_NAV_ITEMS: readonly NavItem[] = [
     href: "/guide",
     children: [
       // The parent of a dropdown is not a link on phones (it unfolds), so
-      // its own page is listed too. High-intent questions follow: linking
-      // them from the nav is what makes them discoverable.
+      // its own page is listed too.
       { id: "wear-guide", labelKey: "navWear", href: "/guide" },
       { id: "comparison", labelKey: "navComparison", href: "/oralign-ou-invisalign" },
-      { id: "teens", labelKey: "navTeens", href: "/aligneurs-adolescents" },
+      { id: "blog", labelKey: "blogs", href: "/blog" },
     ],
   },
-  { id: "blogs", labelKey: "blogs", href: "/blog" },
 ] as const;
 
 /**
@@ -63,9 +74,9 @@ export const PATIENT_NAV_ITEMS: readonly NavItem[] = [
  */
 export const PRO_NAV_ITEMS: readonly NavItem[] = [
   { id: "pro-monitoring", labelKey: "proMonitoring", href: "/praticiens#monitoring" },
-  { id: "pro-reasons", labelKey: "proReasons", href: "/praticiens#raisons" },
+  { id: "pro-reasons", labelKey: "proReasons", href: "/praticiens#raisons", wideOnly: true },
   { id: "pro-manufacturing", labelKey: "proManufacturing", href: "/praticiens#fabrication" },
-  { id: "pro-practice", labelKey: "proPractice", href: "/praticiens#cabinet" },
+  { id: "pro-practice", labelKey: "proPractice", href: "/praticiens#cabinet", wideOnly: true },
   { id: "pro-patients", labelKey: "proPatients", href: "/praticiens#nouveaux-patients" },
 ] as const;
 

@@ -21,7 +21,7 @@ export function GuideSectionHeading({
       </div>
 
       <h2 className="sc-serif text-balance text-[clamp(2rem,4vw,3.3rem)] leading-[1.12] text-[var(--sc-black)]">
-        {title}
+        {title}{" "}
         <br />
         <em className="font-normal not-italic text-[var(--sc-black)]">
           {emphasis}

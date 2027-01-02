@@ -45,7 +45,7 @@ export function AudienceSwitch({
   ];
   return (
     <nav aria-label={dict.nav.audience[lang]} className={className}>
-      <ul className={`flex list-none items-center ${compact ? "gap-3.5" : "gap-4 xl:gap-5"}`}>
+      <ul className={`flex list-none items-center ${compact ? "gap-3.5" : "gap-5 xl:gap-6"}`}>
         {items.map((item) => (
           <li key={item.key}>
             <Link
@@ -53,13 +53,13 @@ export function AudienceSwitch({
               aria-current={item.active ? "true" : undefined}
               className={[
                 "relative inline-flex min-h-11 items-center no-underline transition-colors",
-                compact ? "text-[0.8125rem] min-[360px]:text-[0.875rem]" : "text-[0.875rem] xl:text-[0.9375rem]",
+                compact ? "text-[0.8125rem] min-[360px]:text-[0.875rem]" : "text-[0.9375rem] xl:text-[1rem]",
                 // The current audience: ink, with the amber line under it.
                 "after:absolute after:inset-x-0 after:bottom-2 after:h-px after:origin-left after:transition-transform after:duration-500 after:ease-[var(--sc-ease)] rtl:after:origin-right",
                 item.active
                   ? "font-medium text-[var(--sc-black)] after:h-0.5 after:bg-[var(--sc-sun)]"
-                  : "text-[rgba(25,25,25,0.66)] after:scale-x-0 after:bg-[var(--sc-black)] hover:text-[var(--sc-black)] hover:after:scale-x-100",
-                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]",
+                  : "text-[rgba(25,25,25,0.72)] after:scale-x-0 after:bg-[var(--sc-black)] hover:text-[var(--sc-black)] hover:after:scale-x-100",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)]",
               ].join(" ")}
             >
               {item.label}

@@ -1,3 +1,4 @@
+import type { PageFaq } from "../page-faq";
 import type { Lang } from "../i18n/dict";
 import { MARKETING_PAGES, pathFor, type MarketingPageKey } from "./routes";
 import { BRAND, SITE_NAME, SITE_URL, SOCIAL_PROFILES, absoluteUrl } from "./meta";
@@ -59,7 +60,7 @@ export function organizationLd(company?: LegalCompany | null) {
     logo: `${SITE_URL}/icon-512.png`,
     image: `${SITE_URL}/icon-512.png`,
     description:
-      "Aligneurs orthodontiques invisibles ORALIGN® — conçus en Allemagne, fabriqués en Tunisie. Clear aligners designed in Germany, manufactured in Tunisia.",
+      "Aligneurs transparents ORALIGN® — conçus en Allemagne, fabriqués en Tunisie. Clear aligners designed in Germany, manufactured in Tunisia.",
     brand: {
       "@type": "Brand",
       name: "ORALIGN®",
@@ -122,7 +123,7 @@ const PROCEDURE_COPY: Record<
   { name: string; preparation: string; followup: string; howPerformed: string }
 > = {
   fr: {
-    name: "Traitement par aligneurs invisibles ORALIGN®",
+    name: "Traitement par aligneurs transparents ORALIGN®",
     preparation:
       "Consultation et empreinte 3D (scanner intra-oral) chez un praticien certifié ORALIGN®.",
     followup:
@@ -251,6 +252,19 @@ export function patientFaqLd(lang: Lang) {
     "@context": "https://schema.org",
     "@type": "FAQPage",
     mainEntity: patientFaqCopy.items.map((item) => ({
+      "@type": "Question",
+      name: item.q[lang],
+      acceptedAnswer: { "@type": "Answer", text: item.a[lang] },
+    })),
+  };
+}
+
+/** FAQPage for a page whose questions live in _lib/page-faq.ts. */
+export function pageFaqLd(faq: PageFaq, lang: Lang) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faq.items.map((item) => ({
       "@type": "Question",
       name: item.q[lang],
       acceptedAnswer: { "@type": "Answer", text: item.a[lang] },

@@ -1,10 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useLocalizedHref, useShowcaseLang } from "../../../_lib/i18n/lang-context";
 import type { Lang } from "../../../_lib/i18n/dict";
 import { BeforeAfterSlider } from "../../shared/before-after-slider";
+import { PhotoCarousel } from "../../shared/photo-carousel";
 import { ProductScene } from "../../shared/product-scene";
 import { BODY, COLUMN, Figures, H2, H3, NOTE, NOTE_DARK, PhotoRail, QUIET_LIGHT, type RailPhoto } from "../../shared/editorial";
 import { Reveal, revealDelay } from "../../shared/reveal";
@@ -17,9 +17,9 @@ import {
   rulesCopy,
   seriesCopy,
   sliderCopy,
-  stepsCopy,
   type T,
 } from "./patient-home-copy";
+import { StepsJourney } from "./steps-journey";
 import { WearGuide } from "./wear-guide";
 import { wearGuideCopy } from "./wear-guide-copy";
 
@@ -31,12 +31,21 @@ import { wearGuideCopy } from "./wear-guide-copy";
 
 const LIGHT = "overflow-clip bg-[var(--sc-white)] text-[var(--sc-black)]";
 const DARK = "overflow-clip bg-[var(--sc-black)] text-[var(--sc-white)]";
+/** The two columns of the comparison, either side of the line. */
+const LEFT_OF_LINE = "w-1/2 text-balance ps-2 pe-4 sm:ps-8 sm:pe-[clamp(2rem,4vw,4.5rem)]";
+const RIGHT_OF_LINE = "w-1/2 border-l border-[rgba(25,25,25,0.16)] text-balance pe-2 ps-4 sm:pe-8 sm:ps-[clamp(2rem,4vw,4.5rem)]";
 
 const rail = (
-  photos: readonly { image: keyof typeof PATIENT_IMAGES; alt: T; title: T; text: T }[],
+  photos: readonly { image: keyof typeof PATIENT_IMAGES; alt: T; title: T; text: T; position?: string }[],
   lang: Lang,
 ): RailPhoto[] =>
-  photos.map((p) => ({ src: PATIENT_IMAGES[p.image], alt: p.alt[lang], title: p.title[lang], text: p.text[lang] }));
+  photos.map((p) => ({
+    src: PATIENT_IMAGES[p.image],
+    alt: p.alt[lang],
+    title: p.title[lang],
+    text: p.text[lang],
+    position: p.position,
+  }));
 
 /** « Avant » and « Après » under a slider: left to right in every
     language, because the words name the two sides of the picture. */
@@ -94,24 +103,27 @@ export function BracesVsAlignersSection() {
           <RevealWords id="aligneurs-ou-bagues-title" className={H2} text={c.title[lang]} />
         </Reveal>
 
-        {/* One smile, half braces, half ORALIGN. */}
+        {/* One smile, half braces, half ORALIGN, from edge to edge. The line
+            is in the middle when the picture is in the middle of the screen. */}
         <BeforeAfterSlider
-          className="mx-auto aspect-[5/4] max-w-[1180px] sm:aspect-[16/10] lg:w-[82vw]"
-          sizes="(min-width: 1440px) 1180px, (min-width: 1024px) 82vw, 100vw"
+          className="aspect-[5/4] max-h-svh [animation-range:cover_20%_cover_50%]! sm:aspect-[16/10] lg:aspect-[21/10]"
+          sizes="(min-width: 640px) 100vw, 130vw"
           before={{ src: PATIENT_IMAGES.smileBraces, alt: c.bracesAlt[lang] }}
           after={{ src: PATIENT_IMAGES.smileAligner, alt: c.alignersAlt[lang] }}
           label={c.sliderLabel[lang]}
         />
 
-        {/* Each line under its half of the picture, in every language. */}
-        <Reveal variant="group" className="mx-auto max-w-[1000px] px-5 pb-20 pt-6 sm:px-10 sm:pb-28 sm:pt-10">
-          <table dir="ltr" className="sc-fade w-full table-fixed border-collapse text-[1rem] leading-[1.5] sm:text-[1.1875rem]">
+        {/* As wide as the picture, and the line goes on between the two
+            columns: braces on its left, aligners on its right, in every
+            language. */}
+        <Reveal variant="group" className="pb-20 sm:pb-28">
+          <table dir="ltr" className="sc-fade w-full table-fixed border-collapse text-[1rem] leading-[1.5] sm:text-[1.25rem]">
             <thead>
               <tr className="border-b border-[rgba(25,25,25,0.4)] align-bottom">
-                <th scope="col" className="sc-serif w-1/2 pb-4 pe-4 text-left text-[1.25rem] font-normal leading-tight text-[rgba(25,25,25,0.7)] sm:text-[1.6rem]">
+                <th scope="col" className={`sc-serif pt-8 text-right text-[clamp(1.125rem,5.8vw,1.375rem)] font-normal leading-tight text-[rgba(25,25,25,0.7)] sm:pt-12 sm:text-[clamp(1.6rem,2.7vw,2.4rem)] ${LEFT_OF_LINE} pb-5 sm:pb-7`}>
                   <bdi>{c.braces[lang]}</bdi>
                 </th>
-                <th scope="col" className="sc-serif w-1/2 pb-4 ps-4 text-right text-[1.25rem] font-normal leading-tight sm:text-[1.6rem]">
+                <th scope="col" className={`sc-serif pt-8 text-left text-[clamp(1.125rem,5.8vw,1.375rem)] font-normal leading-tight sm:pt-12 sm:text-[clamp(1.6rem,2.7vw,2.4rem)] ${RIGHT_OF_LINE} pb-5 sm:pb-7`}>
                   <bdi>{c.aligners[lang]}</bdi>
                 </th>
               </tr>
@@ -119,10 +131,10 @@ export function BracesVsAlignersSection() {
             <tbody>
               {c.rows.map((row) => (
                 <tr key={row.braces.fr} className="border-b border-[rgba(25,25,25,0.12)] align-top">
-                  <td className="py-4 pe-4 text-left text-[rgba(25,25,25,0.7)]">
+                  <td className={`py-4 text-right text-[rgba(25,25,25,0.7)] sm:py-5 ${LEFT_OF_LINE}`}>
                     <bdi>{row.braces[lang]}</bdi>
                   </td>
-                  <td className="py-4 ps-4 text-right">
+                  <td className={`py-4 text-left sm:py-5 ${RIGHT_OF_LINE}`}>
                     <bdi>{row.aligners[lang]}</bdi>
                   </td>
                 </tr>
@@ -131,41 +143,30 @@ export function BracesVsAlignersSection() {
           </table>
         </Reveal>
 
-        <Reveal variant="group" className={`${COLUMN} pb-9 sm:pb-12`}>
-          <RevealWords as="h3" className={`${H3} max-w-[20ch]`} text={a.title[lang]} />
-        </Reveal>
-        <PhotoRail photos={rail(a.photos, lang)} label={a.title[lang]} aspect="aspect-square" />
+      </section>
 
-        <Reveal variant="group" className={`${COLUMN} pb-9 pt-20 sm:pb-12 sm:pt-24`}>
-          <RevealWords as="h3" className={`${H3} max-w-[22ch]`} text={a.gumsTitle[lang]} />
-          <p className={`sc-fade mt-4 max-w-[34rem] ${BODY}`} style={revealDelay(220)}>
-            {a.gumsText[lang]}
-          </p>
-        </Reveal>
-        <PhotoRail from="start" photos={rail(a.gums, lang)} label={a.gumsTitle[lang]} />
+      {/* First what braces ask of a patient, then what changes without
+          them. One row goes right, the next one left, and so on. */}
+      <section id="avec-des-bagues" data-section-tone="dark" aria-labelledby="avec-des-bagues-title" className={`sc-open sc-under ${DARK}`}>
+        <PhotoCarousel id="avec-des-bagues-title" moves="right" tone="dark" title={b.title[lang]} photos={rail(b.photos, lang)} />
+        <PhotoCarousel
+          moves="left"
+          tone="dark"
+          ratio={1.25}
+          title={b.gumsTitle[lang]}
+          lead={b.gumsText[lang]}
+          photos={rail(b.gums, lang)}
+        />
         <div className={`${COLUMN} pb-20 pt-12 sm:pb-28`}>
-          <p className={`max-w-[60rem] ${NOTE}`}>{a.note[lang]}</p>
+          <p className={`max-w-[60rem] ${NOTE_DARK}`}>{b.note[lang]}</p>
         </div>
       </section>
 
-      <section id="avec-des-bagues" data-section-tone="dark" aria-labelledby="avec-des-bagues-title" className={`sc-open sc-under ${DARK}`}>
-        <Reveal variant="group" className={`${COLUMN} pb-9 pt-20 sm:pb-12 sm:pt-28`}>
-          <RevealWords as="h3" id="avec-des-bagues-title" className={`${H3} max-w-[22ch]`} text={b.title[lang]} />
-        </Reveal>
-        <PhotoRail tone="dark" photos={rail(b.photos, lang)} label={b.title[lang]} aspect="aspect-square" />
-
-        <Reveal variant="group" className={`${COLUMN} pb-9 pt-20 sm:pb-12 sm:pt-24`}>
-          <RevealWords as="h3" className={`${H3} max-w-[22ch]`} text={b.gumsTitle[lang]} />
-          <p
-            className="sc-fade mt-4 max-w-[36rem] text-pretty text-[1.0625rem] leading-[1.7] text-[rgba(242,245,239,0.78)] sm:text-[1.125rem]"
-            style={revealDelay(220)}
-          >
-            {b.gumsText[lang]}
-          </p>
-        </Reveal>
-        <PhotoRail from="start" tone="dark" photos={rail(b.gums, lang)} label={b.gumsTitle[lang]} />
+      <section id="avec-oralign" data-section-tone="light" aria-labelledby="avec-oralign-title" className={`relative ${LIGHT}`}>
+        <PhotoCarousel id="avec-oralign-title" moves="right" title={a.title[lang]} photos={rail(a.photos, lang)} />
+        <PhotoCarousel moves="left" ratio={1.25} title={a.gumsTitle[lang]} lead={a.gumsText[lang]} photos={rail(a.gums, lang)} />
         <div className={`${COLUMN} pb-20 pt-12 sm:pb-28`}>
-          <p className={`max-w-[60rem] ${NOTE_DARK}`}>{b.note[lang]}</p>
+          <p className={`max-w-[60rem] ${NOTE}`}>{a.note[lang]}</p>
         </div>
       </section>
     </>
@@ -179,7 +180,7 @@ export function SeriesSection() {
   const c = seriesCopy;
   const plan = c.plan;
   return (
-    <section id="principe" data-section-tone="light" aria-labelledby="principe-title" className={LIGHT}>
+    <section id="principe" data-section-tone="light" aria-labelledby="principe-title" className={`sc-seam ${LIGHT}`}>
       <div className="mx-auto grid max-w-[1400px] px-5 pb-20 pt-20 sm:px-10 sm:pt-28 lg:grid-cols-[1fr_1.15fr] lg:gap-x-[clamp(3rem,6vw,7rem)] lg:px-12">
         <Reveal variant="group" className="lg:self-end">
           <RevealWords id="principe-title" className={H2} text={c.title[lang]} />
@@ -248,42 +249,9 @@ export function SeriesSection() {
 // ── 4. From the first appointment to the final smile ───────────────────
 
 export function StepsSection() {
-  const { lang } = useShowcaseLang();
-  const c = stepsCopy;
   return (
     <section id="how-it-works" data-section-tone="light" aria-labelledby="how-it-works-title" className={`sc-seam ${LIGHT}`}>
-      <Reveal variant="group" className="mx-auto max-w-[920px] px-5 pb-10 pt-16 text-center sm:px-8 sm:pb-16 sm:pt-24">
-        <RevealWords id="how-it-works-title" className={H2} text={c.title[lang]} />
-      </Reveal>
-      {/* Phones: five short rows, the photo beside its words. Desktop: five
-          photographs edge to edge. */}
-      <Reveal variant="group" className="sc-row mx-auto max-w-[1920px] px-5 pb-20 sm:px-10 sm:pb-28 lg:px-0">
-        <ol className="sc-stagger grid list-none gap-y-9 sm:gap-y-11 lg:grid-cols-5 lg:gap-1">
-          {c.items.map((step, i) => (
-            <li key={step.title.fr}>
-              <div className="sc-zig grid grid-cols-[8.5rem_1fr] items-center gap-5 sm:grid-cols-[13rem_1fr] sm:gap-9 lg:block">
-              <div className="relative aspect-[4/5] overflow-clip bg-[var(--sc-grey)]">
-                <Image
-                  src={step.image}
-                  alt={step.alt[lang]}
-                  fill
-                  sizes="(min-width: 1024px) 20vw, (min-width: 640px) 208px, 136px"
-                  quality={85}
-                  className="object-cover"
-                />
-              </div>
-              <div className="lg:px-[clamp(1rem,1.6vw,1.75rem)] lg:pt-6">
-                <span aria-hidden="true" className="sc-serif block text-[1.1875rem] leading-none text-[var(--sc-sun-ink)]">
-                  {i + 1}
-                </span>
-                <h3 className="mt-2.5 text-[1.1875rem] leading-[1.35]">{step.title[lang]}</h3>
-                <p className="mt-1.5 text-pretty text-[1rem] leading-[1.6] text-[rgba(25,25,25,0.78)]">{step.text[lang]}</p>
-              </div>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </Reveal>
+      <StepsJourney />
     </section>
   );
 }

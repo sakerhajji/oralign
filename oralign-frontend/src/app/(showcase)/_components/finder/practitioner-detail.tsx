@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { CalendarDays, ChevronDown, ChevronLeft, Navigation, Phone, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, Navigation, Phone, X } from "lucide-react";
 import { dict } from "../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import {
@@ -17,6 +17,7 @@ import {
 import { BookingForm } from "./booking-form";
 import { formatDistanceLabel } from "./distance";
 import { Avatar } from "./practitioner-list";
+import { ScButton } from "../shared/sc-button";
 
 const DAY_ORDER: DayOfWeek[] = [
   "monday",
@@ -357,14 +358,9 @@ export function PractitionerDetailPanel({ summary, onClose }: Props) {
         {/* Phone: the way to the booking form, pinned until the form is on screen. */}
         {!bookingInView && (
           <div className="sticky bottom-0 z-10 border-t border-[rgba(25,25,25,0.1)] bg-[var(--sc-white)] px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden">
-            <button
-              type="button"
-              onClick={scrollToBooking}
-              className="sc-serif inline-flex min-h-12 w-full items-center justify-center gap-2 bg-[var(--sc-black)] px-6 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-white)] transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
-            >
-              <CalendarDays aria-hidden="true" className="h-4 w-4" />
+            <ScButton onClick={scrollToBooking} width="full">
               {f.book[lang]}
-            </button>
+            </ScButton>
           </div>
         )}
       </div>

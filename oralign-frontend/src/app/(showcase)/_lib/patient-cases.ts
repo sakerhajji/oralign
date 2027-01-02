@@ -22,7 +22,8 @@ export type PatientCase = {
   name: T;
   aligners: number;
   duration: T;
-  note: T;
+  /** What was done to this patient's photos, or when they were taken: said next to them. */
+  remark?: T;
   views: readonly CaseView[];
 };
 
@@ -39,22 +40,16 @@ export const caseViewNames: Record<CaseViewId, T> = {
 /** Views whose two photos cannot be laid one over the other. */
 export const SIDE_BY_SIDE: ReadonlySet<CaseViewId> = new Set(["threeQuarter", "profile"]);
 
-const REAL = t(
-  "Photos réelles, cadrées sur le sourire pour préserver l'anonymat de la patiente.",
-  "Real photos, framed on the smile to protect the patient's anonymity.",
-  "صور حقيقية مؤطَّرة على الابتسامة حفاظاً على خصوصية المريضة.",
-);
-
 export const patientCases: readonly PatientCase[] = [
   {
     id: "gaps",
     name: t("Des espaces entre les dents", "Gaps between the teeth", "فراغات بين الأسنان"),
     aligners: 20,
     duration: t("7 mois", "7 months", "7 أشهر"),
-    note: t(
-      "Photos réelles, cadrées sur le sourire pour préserver l'anonymat du patient. Netteté des photos « après » améliorée.",
-      "Real photos, framed on the smile to protect the patient's anonymity. Sharpness of the “after” photos enhanced.",
-      "صور حقيقية مؤطَّرة على الابتسامة حفاظاً على خصوصية المريض. تم تحسين وضوح صور « بعد ».",
+    remark: t(
+      "Netteté des photos « après » améliorée.",
+      "Sharpness of the “after” photos enhanced.",
+      "تم تحسين وضوح صور « بعد ».",
     ),
     views: [
       {
@@ -84,7 +79,6 @@ export const patientCases: readonly PatientCase[] = [
     name: t("Des dents qui se chevauchent", "Overlapping teeth", "أسنان متراكبة"),
     aligners: 36,
     duration: t("1 an", "1 year", "سنة واحدة"),
-    note: REAL,
     views: [
       {
         id: "smile",
@@ -113,10 +107,10 @@ export const patientCases: readonly PatientCase[] = [
     name: t("Des canines hautes et des dents serrées", "High canines and crowded teeth", "أنياب مرتفعة وأسنان متزاحمة"),
     aligners: 43,
     duration: t("14 mois", "14 months", "14 شهراً"),
-    note: t(
-      "Photos réelles, cadrées sur le sourire pour préserver l'anonymat de la patiente. Photos « après » prises en fin de traitement, taquets encore en place.",
-      "Real photos, framed on the smile to protect the patient's anonymity. “After” photos taken at the end of treatment, attachments still in place.",
-      "صور حقيقية مؤطَّرة على الابتسامة حفاظاً على خصوصية المريضة. صور « بعد » التُقطت في نهاية العلاج والمثبّتات ما زالت في مكانها.",
+    remark: t(
+      "Photos « après » prises en fin de traitement, taquets encore en place.",
+      "“After” photos taken at the end of treatment, attachments still in place.",
+      "صور « بعد » التُقطت في نهاية العلاج والمثبّتات ما زالت في مكانها.",
     ),
     views: [
       {
@@ -146,7 +140,6 @@ export const patientCases: readonly PatientCase[] = [
     name: t("Des dents serrées et de travers", "Crowded, crooked teeth", "أسنان متزاحمة ومائلة"),
     aligners: 55,
     duration: t("18 mois", "18 months", "18 شهراً"),
-    note: REAL,
     views: [
       {
         id: "smile",
@@ -180,7 +173,6 @@ export const patientCases: readonly PatientCase[] = [
     name: t("Des dents du bas qui se chevauchent", "Overlapping lower teeth", "أسنان سفلية متراكبة"),
     aligners: 60,
     duration: t("20 mois", "20 months", "20 شهراً"),
-    note: REAL,
     views: [
       {
         id: "smile",

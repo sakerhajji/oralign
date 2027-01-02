@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import { companyByline, dialablePhone, displayPhone } from "../../_lib/contact-card";
 import { QR_COPY } from "./qr-copy";
+import { scButtonClass } from "../shared/sc-button";
 
 /**
  * Small tracked capitals, the site's caption voice. Arabic letters join, so
@@ -113,10 +114,7 @@ export function ContactPanel({
           {/* A plain link, not next/link: the route answers a file, which a
               phone opens in its contacts (iOS: straight into Contacts;
               Android: downloaded, then opened by Contacts). */}
-          <a
-            href="/qr/contact.vcf"
-            className="mt-6 flex min-h-12 w-full items-center justify-center gap-2.5 bg-[var(--sc-sun)] px-6 text-center text-[0.8125rem] font-semibold uppercase tracking-[0.15em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] rtl:tracking-normal"
-          >
+          <a href="/qr/contact.vcf" className={scButtonClass("sun", "full", "mt-6")}>
             <UserPlus className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             {c.save}
           </a>

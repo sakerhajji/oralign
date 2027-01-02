@@ -17,12 +17,12 @@ import { OG_IMAGE, OG_LOCALE, SITE_NAME, SITE_URL } from "./_lib/seo/meta";
  */
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "ORALIGN® — Aligneurs dentaires invisibles en Tunisie",
+  title: "Aligneurs transparents en Tunisie | ORALIGN®",
   description:
-    "ORALIGN® — aligneurs dentaires invisibles conçus en Allemagne et fabriqués en Tunisie. Orthodontie invisible supervisée par un praticien certifié, pour adultes, enfants et adolescents.",
+    "Aligneurs transparents ORALIGN®, conçus en Allemagne et fabriqués en Tunisie. Un traitement supervisé par un praticien certifié, pour adultes, enfants et adolescents.",
   keywords: [
     "aligneur dentaire",
-    "aligneurs invisibles",
+    "gouttière dentaire",
     "aligneurs transparents",
     "orthodontie invisible",
     "aligneur dentaire Tunisie",
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   // call marketingMetadata (blog, legal) would otherwise ship none.
   openGraph: {
     type: "website",
-    title: "ORALIGN® — Aligneurs dentaires invisibles en Tunisie",
+    title: "Aligneurs transparents en Tunisie | ORALIGN®",
     description:
       "Un sourire aligné aujourd'hui, une confiance durable demain. Aligneurs transparents, conçus en Allemagne, fabriqués en Tunisie et validés par votre praticien.",
     siteName: SITE_NAME,
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "ORALIGN® — Aligneurs dentaires invisibles en Tunisie",
+    title: "Aligneurs transparents en Tunisie | ORALIGN®",
     description:
       "Aligneurs transparents supervisés par un praticien certifié, pour adultes, enfants et adolescents.",
     images: [OG_IMAGE.url],

@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { LogIn, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Lang } from "../../_lib/i18n/dict";
 import { useLocalizedHref, useShowcaseLang } from "../../_lib/i18n/lang-context";
@@ -13,7 +12,6 @@ import { BeforeAfterSlider } from "../shared/before-after-slider";
 import { DarkPhotoSection } from "../shared/dark-photo-section";
 import {
   BODY,
-  BUTTON,
   Bars,
   COLUMN,
   Figures,
@@ -51,6 +49,7 @@ import {
   studyCopy,
   workflowCopy,
 } from "./pro-copy";
+import { ScButton } from "../shared/sc-button";
 
 /**
  * B2B landing for dentists / orthodontists (/praticiens, /en/for-dentists,
@@ -95,8 +94,6 @@ export function PractitionerLanding({
 }
 
 const LIGHT = "overflow-clip bg-[var(--sc-white)] text-[var(--sc-black)]";
-const BTN_SUN = `${BUTTON} bg-[var(--sc-sun)] text-[var(--sc-black)] hover:bg-[var(--sc-sun-2)]`;
-const BTN_INK = `${BUTTON} bg-[var(--sc-black)] text-[var(--sc-white)] hover:bg-[#333]`;
 
 type T = Record<Lang, string>;
 
@@ -120,8 +117,9 @@ function ProHeroSection() {
     <FilmHero
       id="praticiens-hero"
       titleId="praticiens-title"
-      primary={{ href: "/signup", icon: UserPlus, label: proHero.ctaJoin[lang], hint: proHero.gift[lang] }}
-      secondary={{ href: "/login", icon: LogIn, label: proHero.ctaLogin[lang], hint: proHero.ctaLoginHint[lang] }}
+      primary={{ href: "/signup", label: proHero.ctaJoin[lang] }}
+      secondary={{ href: "/login", label: proHero.ctaLogin[lang] }}
+      note={proHero.gift[lang]}
     >
       <Reveal
         variant="group"
@@ -577,18 +575,11 @@ function PracticeSection({ whatsapp }: { whatsapp: string | null }) {
             </div>
             <div data-cta-rest className="sc-fade mt-10" style={revealDelay(320)}>
               {whatsapp ? (
-                <a
-                  href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(c.pricesMessage[lang])}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`${BTN_INK} w-full sm:w-auto`}
-                >
+                <ScButton href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(c.pricesMessage[lang])}`} newTab>
                   {c.prices[lang]}
-                </a>
+                </ScButton>
               ) : (
-                <Link href={l("/contact")} className={`${BTN_INK} w-full sm:w-auto`}>
-                  {c.prices[lang]}
-                </Link>
+                <ScButton href={l("/contact")}>{c.prices[lang]}</ScButton>
               )}
             </div>
           </Reveal>
@@ -624,9 +615,7 @@ function NewPatientsSection({ network: initial }: { network: Network | null }) {
               </p>
             ) : null}
             <div data-cta-rest className="sc-fade mt-9 flex flex-col items-center gap-x-8 gap-y-3 sm:flex-row" style={revealDelay(420)}>
-              <Link href="/signup" className={`${BTN_INK} w-full sm:w-auto`}>
-                {proHero.ctaJoin[lang]}
-              </Link>
+              <ScButton href="/signup">{proHero.ctaJoin[lang]}</ScButton>
               <Link href={l("/trouver-un-praticien")} className={QUIET_LIGHT}>
                 {c.cta[lang]}
               </Link>
@@ -724,9 +713,7 @@ function JoinSection({ whatsapp }: { whatsapp: string | null }) {
       title={c.title[lang]}
       text={c.text[lang]}
     >
-      <Link href="/signup" className={`${BTN_SUN} w-full sm:w-auto`}>
-        {c.cta[lang]}
-      </Link>
+      <ScButton href="/signup">{c.cta[lang]}</ScButton>
       {whatsapp ? (
         <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" className={QUIET_DARK}>
           {c.whatsapp[lang]}

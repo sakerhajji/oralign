@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Lang } from "../../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../../_lib/i18n/lang-context";
+import { ScButton } from "../../shared/sc-button";
 import { HeroFilm } from "./hero-film";
 
 /**
@@ -31,42 +30,20 @@ const FILM_LABELS: Record<Lang, { alt: string; play: string; pause: string }> = 
   },
 };
 
-export type HeroAction = { href: string; icon: LucideIcon; label: string; hint: string };
+export type HeroAction = { href: string; label: string };
 
-function Action({ action, tone }: { action: HeroAction; tone: "sun" | "light" }) {
-  const Icon = action.icon;
+function Actions({ primary, secondary, note }: { primary: HeroAction; secondary: HeroAction; note?: string }) {
   return (
-    <Link
-      href={action.href}
-      className={[
-        "sc-lift group inline-flex min-h-14 items-center justify-between gap-4 px-5 py-3 text-[var(--sc-black)] no-underline shadow-[0_18px_40px_rgba(0,0,0,0.28)] transition-colors",
-        tone === "sun"
-          ? "bg-[var(--sc-sun)] hover:bg-[var(--sc-sun-2)]"
-          : "bg-[var(--sc-white)] hover:bg-white",
-      ].join(" ")}
-    >
-      <span className="flex min-w-0 items-center gap-3">
-        <Icon className="h-[1.1rem] w-[1.1rem] shrink-0" strokeWidth={1.7} aria-hidden="true" />
-        <span className="text-[1rem] font-medium leading-tight">
-          <span className="block">{action.label}</span>
-          <span className="mt-0.5 block text-[0.875rem] font-normal text-[rgba(25,25,25,0.7)] sm:text-[0.875rem]">
-            {action.hint}
-          </span>
-        </span>
-      </span>
-      <span
-        aria-hidden="true"
-        className="h-px w-5 shrink-0 bg-current transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1"
-      />
-    </Link>
-  );
-}
-
-function Actions({ primary, secondary }: { primary: HeroAction; secondary: HeroAction }) {
-  return (
-    <div className="mx-auto grid w-full max-w-[600px] gap-3 sm:grid-cols-2">
-      <Action action={primary} tone="sun" />
-      <Action action={secondary} tone="light" />
+    <div className="mx-auto w-full max-w-[34rem] text-center text-[var(--sc-white)]">
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+        <ScButton href={primary.href} width="full">
+          {primary.label}
+        </ScButton>
+        <ScButton href={secondary.href} tone="line" width="full">
+          {secondary.label}
+        </ScButton>
+      </div>
+      {note ? <p className="mt-3.5 text-[1rem] leading-[1.5] text-[rgba(242,245,239,0.86)]">{note}</p> : null}
     </div>
   );
 }
@@ -76,6 +53,7 @@ export function FilmHero({
   titleId,
   primary,
   secondary,
+  note,
   children,
 }: {
   id: string;
@@ -83,6 +61,8 @@ export function FilmHero({
   /** What this page's visitor came for: the only yellow button. */
   primary: HeroAction;
   secondary: HeroAction;
+  /** One line under the buttons. */
+  note?: string;
   children: ReactNode;
 }) {
   const { lang } = useShowcaseLang();
@@ -95,11 +75,12 @@ export function FilmHero({
     >
       {/* The film opens the page with no marketing copy over it. Actions
           overlay its lower edge from tablet upward; on phones they sit
-          under it, and the film leaves them their room (10.25rem) so the
+          under it, and the film leaves them their room (--sc-room) so the
           first screen already carries the action. */}
       <div
         data-cta-rest
-        className="relative h-[calc(100svh-4rem-10.25rem)] min-h-[280px] overflow-hidden sm:h-[calc(100svh-4.5rem)] lg:h-[calc(100svh-5rem)] lg:min-h-[560px]"
+        className="relative h-[calc(100svh-4rem-var(--sc-room))] min-h-[280px] overflow-hidden sm:h-[calc(100svh-4.5rem)] lg:h-[calc(100svh-5rem)] lg:min-h-[560px]"
+        style={{ "--sc-room": note ? "11.625rem" : "9.25rem" } as CSSProperties}
       >
         <HeroFilm labels={FILM_LABELS[lang]} />
         {/* Darkens the lower part for the buttons, and ends in the section's
@@ -113,12 +94,12 @@ export function FilmHero({
           }}
         />
         <div className="absolute inset-x-0 bottom-0 z-10 hidden px-10 pb-24 sm:block lg:pb-20">
-          <Actions primary={primary} secondary={secondary} />
+          <Actions primary={primary} secondary={secondary} note={note} />
         </div>
       </div>
 
       <div data-cta-rest className="px-5 py-5 sm:hidden">
-        <Actions primary={primary} secondary={secondary} />
+        <Actions primary={primary} secondary={secondary} note={note} />
       </div>
 
       {/* Then the copy, always visible (not on hover: phones have none, and

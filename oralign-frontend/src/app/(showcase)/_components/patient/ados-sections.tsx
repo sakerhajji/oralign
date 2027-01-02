@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Lang } from "../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import { pathFor } from "../../_lib/seo/routes";
 import { Reveal } from "../shared/reveal";
 import { AgirTotSection } from "./agir-tot-section";
+import { ScButton } from "../shared/sc-button";
 
 /**
  * "Aligneurs pour adolescents" page (/aligneurs-adolescents).
@@ -20,28 +20,26 @@ import { AgirTotSection } from "./agir-tot-section";
 type Item = { title: string; body: string };
 
 type AdosCopy = {
-  hero: { eyebrow: string; title: string; lede: string; cta: string };
-  why: { eyebrow: string; title: string; intro: string; items: Item[] };
-  check: { eyebrow: string; title: string; body: string; items: Item[]; note: string };
-  wear: { eyebrow: string; title: string; body: string; helps: Item; honest: Item };
-  daily: { eyebrow: string; title: string; intro: string; items: Item[] };
-  parent: { eyebrow: string; title: string; body: string; items: Item[] };
-  cta: { eyebrow: string; title: string; body: string; action: string };
+  hero: { title: string; lede: string; cta: string };
+  why: { title: string; intro: string; items: Item[] };
+  check: { title: string; body: string; items: Item[]; note: string };
+  wear: { title: string; body: string; helps: Item; honest: Item };
+  daily: { title: string; intro: string; items: Item[] };
+  parent: { title: string; body: string; items: Item[] };
+  cta: { title: string; body: string; action: string };
 };
 
 const adosCopy: Record<Lang, AdosCopy> = {
   fr: {
     hero: {
-      eyebrow: "ORALIGN · ADOLESCENTS",
-      title: "Des aligneurs pour votre adolescent : ce qu’il faut savoir avant de décider.",
-      lede: "Votre adolescent vous parle d’aligneurs transparents plutôt que d’un appareil métallique. La demande est légitime, et souvent bon signe : il s’intéresse à son sourire. Reste à savoir si son cas s’y prête, et s’il est prêt à jouer le jeu. Cette page vous donne de quoi en discuter avec lui — puis avec un praticien, qui seul peut trancher.",
+      title: "Des aligneurs pour votre adolescent : ce qu’il faut savoir avant de décider.",
+      lede: "Votre adolescent vous parle d’aligneurs transparents plutôt que d’un appareil métallique. La demande est légitime, et souvent bon signe : il s’intéresse à son sourire. Reste à savoir si son cas s’y prête, et s’il est prêt à jouer le jeu. Cette page vous donne de quoi en discuter avec lui — puis avec un praticien, qui seul peut trancher.",
       cta: "Trouver un praticien",
     },
     why: {
-      eyebrow: "CE QU’ILS EN ATTENDENT",
       title: "Pourquoi votre adolescent demande des aligneurs.",
       intro:
-        "Les raisons qu’ils avancent sont rarement médicales. Elles n’en sont pas moins réelles : à cet âge, l’image que l’on renvoie compte, et un appareil que l’on peut retirer change le rapport au traitement.",
+        "Les raisons qu’ils avancent sont rarement médicales. Elles n’en sont pas moins réelles : à cet âge, l’image que l’on renvoie compte, et un appareil que l’on peut retirer change le rapport au traitement.",
       items: [
         {
           title: "Discret au lycée",
@@ -62,13 +60,12 @@ const adosCopy: Record<Lang, AdosCopy> = {
       ],
     },
     check: {
-      eyebrow: "L’ÉVALUATION",
       title: "Ce que le praticien vérifie avant de dire oui.",
-      body: "Un adolescent n’est pas un adulte en plus petit. Sa bouche évolue encore, et cette évolution fait partie du raisonnement clinique. C’est pourquoi la réponse ne vient jamais d’une page web : elle vient d’un examen.",
+      body: "Un adolescent n’est pas un adulte en plus petit. Sa bouche évolue encore, et cette évolution fait partie du raisonnement clinique. C’est pourquoi la réponse ne vient jamais d’une page web : elle vient d’un examen.",
       items: [
         {
           title: "Le stade de développement dentaire",
-          body: "Le praticien regarde où en est la denture : quelles dents sont déjà en place, lesquelles sont encore attendues, et ce que cela implique pour le plan de traitement.",
+          body: "Le praticien regarde où en est la denture : quelles dents sont déjà en place, lesquelles sont encore attendues, et ce que cela implique pour le plan de traitement.",
         },
         {
           title: "Les dents effectivement sorties",
@@ -80,7 +77,7 @@ const adosCopy: Record<Lang, AdosCopy> = {
         },
         {
           title: "L’état de santé bucco-dentaire",
-          body: "Caries à soigner, hygiène, gencives : ces points se règlent avant d’envisager de déplacer des dents.",
+          body: "Caries à soigner, hygiène, gencives : ces points se règlent avant d’envisager de déplacer des dents.",
         },
         {
           title: "La motivation réelle de l’adolescent",
@@ -90,20 +87,18 @@ const adosCopy: Record<Lang, AdosCopy> = {
       note: "À l’issue de ce bilan, la réponse peut être non — ou pas maintenant, ou pas avec des aligneurs. Un autre dispositif est parfois mieux adapté au cas, et le dire fait partie du travail du praticien. Un avis qui écarte une solution reste un avis utile.",
     },
     wear: {
-      eyebrow: "LA CONDITION",
       title: "Un aligneur ne fait rien tant qu’il est dans son boîtier.",
-      body: "C’est le point sur lequel il faut être direct, parce qu’il pèse sur le résultat plus que tout le reste. Les gouttières ne déplacent les dents que pendant qu’elles sont portées. Le praticien fixe le port attendu et le moment de passer à la gouttière suivante ; tout le reste se joue à la maison, au lycée et le week-end.",
+      body: "C’est le point sur lequel il faut être direct, parce qu’il pèse sur le résultat plus que tout le reste. Les gouttières ne déplacent les dents que pendant qu’elles sont portées. Le praticien fixe le port attendu et le moment de passer à la gouttière suivante ; tout le reste se joue à la maison, au lycée et le week-end.",
       helps: {
         title: "Ce qui aide",
-        body: "Une routine simple et toujours la même : on retire pour manger, on se brosse les dents, on remet aussitôt. Un endroit fixe pour le boîtier. Un rappel sur le téléphone les premières semaines. Et un adulte qui demande comment ça se passe sans transformer chaque repas en contrôle.",
+        body: "Une routine simple et toujours la même : on retire pour manger, on se brosse les dents, on remet aussitôt. Un endroit fixe pour le boîtier. Un rappel sur le téléphone les premières semaines. Et un adulte qui demande comment ça se passe sans transformer chaque repas en contrôle.",
       },
       honest: {
         title: "Ce qu’il faut regarder en face",
-        body: "Un adolescent qui ne veut pas porter ses gouttières ne les portera pas, et aucun argument commercial n’y changera quoi que ce soit. Dans ce cas, les aligneurs ne sont pas le bon choix : mieux vaut le dire au praticien, qui pourra proposer une autre approche plutôt que d’engager un traitement qui n’avancera pas.",
+        body: "Un adolescent qui ne veut pas porter ses gouttières ne les portera pas, et aucun argument commercial n’y changera quoi que ce soit. Dans ce cas, les aligneurs ne sont pas le bon choix : mieux vaut le dire au praticien, qui pourra proposer une autre approche plutôt que d’engager un traitement qui n’avancera pas.",
       },
     },
     daily: {
-      eyebrow: "AU QUOTIDIEN",
       title: "À quoi ressemble une journée avec des aligneurs.",
       intro: "Rien de compliqué, mais quelques réflexes à installer dès les premiers jours.",
       items: [
@@ -113,34 +108,33 @@ const adosCopy: Record<Lang, AdosCopy> = {
         },
         {
           title: "Les boissons",
-          body: "On boit de l’eau gouttières en place ; pour le reste, on les retire d’abord et on se brosse les dents avant de les remettre. Le praticien précise ce qu’il attend.",
+          body: "On boit de l’eau gouttières en place ; pour le reste, on les retire d’abord et on se brosse les dents avant de les remettre. Le praticien précise ce qu’il attend.",
         },
         {
           title: "Le nettoyage",
-          body: "Les gouttières se rincent et se nettoient en douceur, selon la méthode indiquée par le praticien. L’eau très chaude est à éviter : elle peut déformer le plastique.",
+          body: "Les gouttières se rincent et se nettoient en douceur, selon la méthode indiquée par le praticien. L’eau très chaude est à éviter : elle peut déformer le plastique.",
         },
         {
           title: "Le boîtier, toujours",
-          body: "La règle qui évite le plus d’ennuis : dans la bouche ou dans le boîtier, jamais dans une serviette en papier ni au bord d’un plateau. C’est ainsi que la plupart des gouttières disparaissent.",
+          body: "La règle qui évite le plus d’ennuis : dans la bouche ou dans le boîtier, jamais dans une serviette en papier ni au bord d’un plateau. C’est ainsi que la plupart des gouttières disparaissent.",
         },
         {
           title: "Si une gouttière est perdue ou cassée",
-          body: "On ne saute pas d’étape et on n’improvise pas. On appelle le cabinet : le praticien dit s’il faut remettre la précédente, passer à la suivante ou refaire la pièce.",
+          body: "On ne saute pas d’étape et on n’improvise pas. On appelle le cabinet : le praticien dit s’il faut remettre la précédente, passer à la suivante ou refaire la pièce.",
         },
       ],
     },
     parent: {
-      eyebrow: "VOTRE RÔLE",
       title: "Ce qui vous revient, à vous.",
       body: "Vous n’êtes pas là pour surveiller une gouttière. Vous êtes là pour tenir le cadre autour du traitement, et c’est ce cadre qui fait la différence.",
       items: [
         {
           title: "Les rendez-vous",
-          body: "Ils donnent son rythme au traitement. Le praticien vérifie que les dents suivent le plan prévu et ajuste si ce n’est pas le cas. Un rendez-vous décalé se rattrape ; une série de rendez-vous manqués finit par se voir sur le résultat.",
+          body: "Ils donnent son rythme au traitement. Le praticien vérifie que les dents suivent le plan prévu et ajuste si ce n’est pas le cas. Un rendez-vous décalé se rattrape ; une série de rendez-vous manqués finit par se voir sur le résultat.",
         },
         {
           title: "Le suivi entre les visites",
-          body: "Une question, un doute, une gêne inhabituelle : le cabinet est le bon interlocuteur. Mieux vaut un appel de trop qu’un problème laissé de côté.",
+          body: "Une question, un doute, une gêne inhabituelle : le cabinet est le bon interlocuteur. Mieux vaut un appel de trop qu’un problème laissé de côté.",
         },
         {
           title: "La contention, à la fin",
@@ -148,26 +142,23 @@ const adosCopy: Record<Lang, AdosCopy> = {
         },
         {
           title: "Le bon moment",
-          body: "Faut-il commencer maintenant ou attendre ? La question n’a pas de réponse générale : elle dépend de la denture de votre adolescent et de la correction envisagée. C’est exactement la conversation à avoir lors d’un bilan, et la raison pour laquelle un avis précoce est utile même quand rien ne presse.",
+          body: "Faut-il commencer maintenant ou attendre ? La question n’a pas de réponse générale : elle dépend de la denture de votre adolescent et de la correction envisagée. C’est exactement la conversation à avoir lors d’un bilan, et la raison pour laquelle un avis précoce est utile même quand rien ne presse.",
         },
       ],
     },
     cta: {
-      eyebrow: "PROCHAINE ÉTAPE",
-      title: "La seule façon de savoir : un bilan.",
+      title: "La seule façon de savoir : un bilan.",
       body: "Un praticien certifié ORALIGN examine votre adolescent, vous dit si les aligneurs conviennent à son cas et vous explique franchement ce que le traitement demandera à l’un comme à l’autre. Vous décidez ensuite, en connaissance de cause.",
       action: "Trouver un praticien",
     },
   },
   en: {
     hero: {
-      eyebrow: "ORALIGN · TEENAGERS",
       title: "Clear aligners for your teenager: what to know before you decide.",
       lede: "Your teenager is asking for clear aligners rather than a metal appliance. It is a fair request, and often a good sign: they care about their smile. What remains is whether their case suits aligners, and whether they are ready to commit. This page gives you what you need to talk it through with them — and then with a practitioner, who alone can decide.",
       cta: "Find a practitioner",
     },
     why: {
-      eyebrow: "WHAT THEY WANT",
       title: "Why your teenager is asking for aligners.",
       intro:
         "The reasons they give are rarely medical. That does not make them less real: at this age, how you look to others matters, and an appliance you can take out changes the whole relationship with treatment.",
@@ -191,7 +182,6 @@ const adosCopy: Record<Lang, AdosCopy> = {
       ],
     },
     check: {
-      eyebrow: "THE ASSESSMENT",
       title: "What the practitioner checks before saying yes.",
       body: "A teenager is not a smaller adult. Their mouth is still changing, and that change is part of the clinical reasoning. Which is why the answer never comes from a web page: it comes from an examination.",
       items: [
@@ -219,7 +209,6 @@ const adosCopy: Record<Lang, AdosCopy> = {
       note: "At the end of that assessment the answer may be no — or not now, or not with aligners. Another appliance is sometimes better suited to the case, and saying so is part of the practitioner's job. An opinion that rules a solution out is still a useful opinion.",
     },
     wear: {
-      eyebrow: "THE CONDITION",
       title: "An aligner does nothing while it sits in its case.",
       body: "This is the point to be blunt about, because it weighs on the outcome more than anything else. Aligners move teeth only while they are being worn. The practitioner sets the wear expected and when to move to the next tray; everything after that is decided at home, at school and at the weekend.",
       helps: {
@@ -232,7 +221,6 @@ const adosCopy: Record<Lang, AdosCopy> = {
       },
     },
     daily: {
-      eyebrow: "EVERYDAY LIFE",
       title: "What an ordinary day with aligners looks like.",
       intro: "Nothing complicated, but a few habits to settle in during the first days.",
       items: [
@@ -259,7 +247,6 @@ const adosCopy: Record<Lang, AdosCopy> = {
       ],
     },
     parent: {
-      eyebrow: "YOUR PART",
       title: "What falls to you.",
       body: "You are not there to police a tray. You are there to hold the frame around the treatment, and it is that frame that makes the difference.",
       items: [
@@ -282,7 +269,6 @@ const adosCopy: Record<Lang, AdosCopy> = {
       ],
     },
     cta: {
-      eyebrow: "NEXT STEP",
       title: "The only way to know: an assessment.",
       body: "A certified ORALIGN practitioner examines your teenager, tells you whether aligners suit the case, and explains frankly what the treatment will ask of you both. You decide after that, with the facts in hand.",
       action: "Find a practitioner",
@@ -290,13 +276,11 @@ const adosCopy: Record<Lang, AdosCopy> = {
   },
   ar: {
     hero: {
-      eyebrow: "ORALIGN · المراهقون",
       title: "أجهزة التقويم الشفافة للمراهقين: ما ينبغي معرفته قبل اتخاذ القرار.",
       lede: "يطلب ابنك أو ابنتك أجهزة تقويم شفافة بدل التقويم المعدني. طلب مشروع، وغالباً ما يكون علامة جيدة: فهو اهتمام حقيقي بالابتسامة. يبقى أن نعرف هل تناسب الحالة هذا النوع من العلاج، وهل المراهق مستعد للالتزام به. تمنحك هذه الصفحة ما تحتاجه للحديث معه أولاً، ثم مع الطبيب الذي يعود إليه القرار وحده.",
       cta: "ابحث عن طبيب",
     },
     why: {
-      eyebrow: "ما يتوقّعونه",
       title: "لماذا يطلب المراهقون الأجهزة الشفافة.",
       intro:
         "الأسباب التي يذكرونها نادراً ما تكون طبية، لكنها حقيقية: في هذه السن تهمّ الصورة التي يظهر بها المرء أمام الآخرين، وجهاز يمكن نزعه يغيّر علاقتهم بالعلاج كلها.",
@@ -320,7 +304,6 @@ const adosCopy: Record<Lang, AdosCopy> = {
       ],
     },
     check: {
-      eyebrow: "التقييم",
       title: "ما يتحقّق منه الطبيب قبل أن يوافق.",
       body: "المراهق ليس بالغاً بحجم أصغر؛ فمه ما زال يتغيّر، وهذا التغيّر جزء من التفكير السريري. لذلك لا تأتي الإجابة من صفحة على الإنترنت، بل من فحص.",
       items: [
@@ -348,7 +331,6 @@ const adosCopy: Record<Lang, AdosCopy> = {
       note: "قد تكون النتيجة بعد هذا الفحص: لا — أو ليس الآن، أو ليس بالأجهزة الشفافة. فقد يكون جهاز آخر أنسب للحالة، وقول ذلك جزء من عمل الطبيب. والرأي الذي يستبعد حلاً يبقى رأياً مفيداً.",
     },
     wear: {
-      eyebrow: "الشرط الأساسي",
       title: "الجهاز لا يفعل شيئاً وهو في علبته.",
       body: "هذه هي النقطة التي ينبغي قولها بصراحة، لأنها تؤثر في النتيجة أكثر من أي شيء آخر. فالأجهزة لا تحرّك الأسنان إلا أثناء ارتدائها. يحدّد الطبيب مدة الارتداء المطلوبة وموعد الانتقال إلى الجهاز التالي؛ أما ما عدا ذلك فيُحسم في البيت وفي المدرسة وفي عطلة نهاية الأسبوع.",
       helps: {
@@ -361,7 +343,6 @@ const adosCopy: Record<Lang, AdosCopy> = {
       },
     },
     daily: {
-      eyebrow: "الحياة اليومية",
       title: "كيف يبدو يوم عادي مع الأجهزة الشفافة.",
       intro: "لا شيء معقّد، لكن هناك عادات قليلة ينبغي ترسيخها منذ الأيام الأولى.",
       items: [
@@ -388,7 +369,6 @@ const adosCopy: Record<Lang, AdosCopy> = {
       ],
     },
     parent: {
-      eyebrow: "دورك أنت",
       title: "ما الذي يعود إليك.",
       body: "دورك ليس مراقبة جهاز، بل الحفاظ على الإطار الذي يحيط بالعلاج، وهذا الإطار هو ما يصنع الفرق.",
       items: [
@@ -411,25 +391,12 @@ const adosCopy: Record<Lang, AdosCopy> = {
       ],
     },
     cta: {
-      eyebrow: "الخطوة التالية",
       title: "الطريقة الوحيدة للمعرفة: فحص.",
       body: "يفحص طبيب معتمد من ORALIGN ابنك أو ابنتك، ويخبرك هل تناسب الأجهزة الشفافة هذه الحالة، ويشرح بصراحة ما سيتطلّبه العلاج منكما معاً. ثم تقرّرون عن بيّنة.",
       action: "ابحث عن طبيب",
     },
   },
 };
-
-const ctaClass =
-  "mt-8 inline-flex min-h-12 items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-3 text-center text-[0.8125rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]";
-
-function Eyebrow({ label }: { label: string }) {
-  return (
-    <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
-      <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-      <span>{label}</span>
-    </div>
-  );
-}
 
 function Card({ item }: { item: Item }) {
   return (
@@ -440,7 +407,8 @@ function Card({ item }: { item: Item }) {
   );
 }
 
-export function AdosPage() {
+/** `questions`: the page's FAQ, rendered by the server, before the last call. */
+export function AdosPage({ questions }: { questions?: ReactNode }) {
   const { lang } = useShowcaseLang();
   const copy = adosCopy[lang];
 
@@ -456,7 +424,6 @@ export function AdosPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[860px]">
-              <Eyebrow label={copy.hero.eyebrow} />
               <h1
                 id="ados-hero-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -466,10 +433,9 @@ export function AdosPage() {
               <p className="mt-5 max-w-[680px] text-[0.98rem] leading-8 text-[var(--sc-text-mid)]">
                 {copy.hero.lede}
               </p>
-              <Link href={pathFor("finder", lang)} className={ctaClass}>
+              <ScButton href={pathFor("finder", lang)} className="mt-8">
                 {copy.hero.cta}
-                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              </ScButton>
             </div>
           </Reveal>
         </div>
@@ -487,7 +453,6 @@ export function AdosPage() {
         <div className="mx-auto grid w-full max-w-[1240px] gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
           <Reveal>
             <div className="max-w-[520px]">
-              <Eyebrow label={copy.why.eyebrow} />
               <h2
                 id="ados-pourquoi-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -520,7 +485,6 @@ export function AdosPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[720px]">
-              <Eyebrow label={copy.check.eyebrow} />
               <h2
                 id="ados-evaluation-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -562,7 +526,6 @@ export function AdosPage() {
         <div className="mx-auto grid w-full max-w-[1240px] gap-12 lg:grid-cols-2 lg:gap-16">
           <Reveal>
             <div className="max-w-[540px]">
-              <Eyebrow label={copy.wear.eyebrow} />
               <h2
                 id="ados-port-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -601,7 +564,6 @@ export function AdosPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[720px]">
-              <Eyebrow label={copy.daily.eyebrow} />
               <h2
                 id="ados-quotidien-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -634,7 +596,6 @@ export function AdosPage() {
         <div className="mx-auto grid w-full max-w-[1240px] gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-16">
           <Reveal>
             <div className="max-w-[520px]">
-              <Eyebrow label={copy.parent.eyebrow} />
               <h2
                 id="ados-parent-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -657,6 +618,8 @@ export function AdosPage() {
         </div>
       </section>
 
+      {questions}
+
       {/* Closing CTA */}
       <section
         id="ados-cta"
@@ -669,7 +632,6 @@ export function AdosPage() {
           <Reveal>
             <div className="border border-[var(--sc-grey)] p-8 sm:p-12 lg:p-16">
               <div className="max-w-[720px]">
-                <Eyebrow label={copy.cta.eyebrow} />
                 <h2
                   id="ados-cta-title"
                   className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -679,10 +641,9 @@ export function AdosPage() {
                 <p className="mt-5 text-[0.98rem] leading-8 text-[var(--sc-text-mid)]">
                   {copy.cta.body}
                 </p>
-                <Link href={pathFor("finder", lang)} className={ctaClass}>
+                <ScButton href={pathFor("finder", lang)} className="mt-8">
                   {copy.cta.action}
-                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+                </ScButton>
               </div>
             </div>
           </Reveal>

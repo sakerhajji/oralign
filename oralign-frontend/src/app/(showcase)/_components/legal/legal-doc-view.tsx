@@ -1,15 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import {
   buildLegalDoc,
   type LegalCompany,
   type LegalDocKey,
   type LegalRow,
 } from "@/lib/legal/legal-content";
-import { useShowcaseLang } from "../../_lib/i18n/lang-context";
+import { useLocalizedHref, useShowcaseLang } from "../../_lib/i18n/lang-context";
 import { dict } from "../../_lib/i18n/dict";
 import { Reveal } from "../shared/reveal";
+import { ScButton } from "../shared/sc-button";
 
 /**
  * Renders one legal / compliance document (about, refunds, legal, terms)
@@ -26,6 +26,7 @@ export function LegalDocView({
   company: LegalCompany;
 }) {
   const { lang } = useShowcaseLang();
+  const l = useLocalizedHref();
   const doc = buildLegalDoc(docKey, lang, company);
 
   return (
@@ -98,12 +99,9 @@ export function LegalDocView({
         {/* Back-home CTA — matches the scaffold pages' affordance. */}
         <Reveal delay>
           <div className="mt-14 border-t border-[rgba(25,25,25,0.1)] pt-8">
-            <Link
-              href="/"
-              className="sc-serif inline-flex min-h-11 items-center justify-center gap-2 bg-[var(--sc-black)] px-6 py-3 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-white)] no-underline transition-colors hover:bg-[rgba(25,25,25,0.85)]"
-            >
+            <ScButton href={l("/")} tone="line">
               {dict.pages.backHome[lang]}
-            </Link>
+            </ScButton>
           </div>
         </Reveal>
       </div>

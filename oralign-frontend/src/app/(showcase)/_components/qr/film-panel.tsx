@@ -2,11 +2,12 @@
 
 import type { ComponentProps } from "react";
 import dynamic from "next/dynamic";
-import { RotateCcw, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import type { WearGuide as WearGuidePlayer } from "../patient/decouvrir/wear-guide";
 import { wearGuideCopy } from "../patient/decouvrir/wear-guide-copy";
 import { QR_COPY } from "./qr-copy";
+import { ScButton } from "../shared/sc-button";
 
 /**
  * When the player cannot be fetched (a dropped connection, or a deploy
@@ -21,14 +22,9 @@ function FilmUnavailable(props: ComponentProps<typeof WearGuidePlayer>) {
   return (
     <div role="alert" className="flex flex-col items-start gap-5 py-12">
       <p className="max-w-[40ch] text-[1rem] leading-[1.65] text-[var(--sc-text-mid-on-dark)]">{c.unavailable}</p>
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-[rgba(242,245,239,0.24)] px-5 text-[0.8125rem] font-semibold tracking-[0.16em] text-[var(--sc-white)] uppercase transition-colors hover:border-[var(--sc-sun)] rtl:tracking-normal"
-      >
-        <RotateCcw className="size-4" strokeWidth={1.75} aria-hidden="true" />
+      <ScButton onClick={() => window.location.reload()} tone="line">
         {c.retry}
-      </button>
+      </ScButton>
     </div>
   );
 }

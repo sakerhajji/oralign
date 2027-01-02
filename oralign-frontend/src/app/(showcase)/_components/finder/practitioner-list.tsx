@@ -9,6 +9,7 @@ import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import { isUploadUrl, mediaUrl, type PublicPractitioner } from "../../_lib/finder";
 import { practitionerPath } from "../../_lib/practitioner-url";
 import { formatDistanceLabel } from "./distance";
+import { ScButton } from "../shared/sc-button";
 
 interface ListProps {
   practitioners: PublicPractitioner[];
@@ -51,13 +52,9 @@ export function PractitionerList({
     return (
       <div className="border border-[rgba(25,25,25,0.12)] bg-[rgba(25,25,25,0.02)] p-6 text-center">
         <p className="text-[0.92rem] text-[var(--sc-text-mid)]">{f.loadError[lang]}</p>
-        <button
-          type="button"
-          onClick={onRetry}
-          className="sc-serif mt-4 inline-flex min-h-11 items-center justify-center border border-[var(--sc-black)] px-5 py-2 text-[0.75rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] transition-colors hover:bg-[var(--sc-black)] hover:text-[var(--sc-white)]"
-        >
+        <ScButton onClick={onRetry} tone="line" className="mt-4">
           {f.retry[lang]}
-        </button>
+        </ScButton>
       </div>
     );
   }

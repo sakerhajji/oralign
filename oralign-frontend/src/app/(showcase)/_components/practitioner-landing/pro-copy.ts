@@ -46,7 +46,7 @@ export const proHero = {
     "Orthodontic specialists plan your cases on OnyxCeph, we manufacture in Tunisia with laser cutting and three-layer film, and we deliver to you in 10 days.",
     "يخطّط أخصائيون في تقويم الأسنان حالاتك على OnyxCeph، ونصنّع في تونس بالقصّ بالليزر وبفيلم ثلاثي الطبقات، ونسلّمك في 10 أيام.",
   ),
-  ctaJoin: t("Créer mon compte praticien", "Create my practitioner account", "أنشئ حسابي كطبيب"),
+  ctaJoin: t("Créer mon compte praticien", "Create my account", "أنشئ حسابي كطبيب"),
   ctaLogin: t("Accéder à mon espace", "Sign in to my workspace", "الدخول إلى حسابي"),
   ctaLoginHint: t("Vos patients et vos plans 3D", "Your patients and 3D plans", "مرضاك وخططك ثلاثية الأبعاد"),
   gift: t("1er cas : étude et CBCT offerts", "First case: study and CBCT free", "أول حالة: الدراسة وCBCT مجاناً"),

@@ -17,7 +17,7 @@
 
 | Écran | URL | Rôle | Ce qu'on y fait |
 |---|---|---|---|
-| Accueil | `/`, `/en`, `/ar` | PUBLIC | Film plein écran, définition d'un aligneur (`#aligneur`), cinq cas en détail (`#avant-apres`), aligneurs ou bagues (`#aligneurs-ou-bagues`), série et simulation 3D (`#principe`), étapes (`#how-it-works`), trois repères et film guide (`#porter`), six autres cas (`#autres-cas`), témoignages acceptés (`#temoignages`), quatre questions, villes du réseau (chiffres lus dans l'annuaire). `/cas`, l'ancienne page avant/après, y renvoie en 308 |
+| Accueil | `/`, `/en`, `/ar` | PUBLIC | Film plein écran, définition d'un aligneur (`#aligneur`), cinq cas en détail (`#avant-apres`), aligneurs ou bagues : la photo et le tableau (`#aligneurs-ou-bagues`), puis ce que les bagues imposent (`#avec-des-bagues`), puis ce qui change avec ORALIGN (`#avec-oralign`), série et simulation 3D (`#principe`), étapes (`#how-it-works`), trois repères et film guide (`#porter`), six autres cas (`#autres-cas`), témoignages acceptés (`#temoignages`), quatre questions, villes du réseau (chiffres lus dans l'annuaire). `/cas`, l'ancienne page avant/après, y renvoie en 308 |
 | Trouver un praticien | `/trouver-un-praticien` (`/en/find-a-practitioner`, `/ar/find-a-practitioner`) | PUBLIC | Liste ou carte des cabinets, fiche, demande de rendez-vous |
 | Fiche d'un cabinet | `/trouver-un-praticien/<cabinet>-<ville>-<uuid>` (+ `/en`, `/ar`) | PUBLIC | Adresse, horaires, rendez-vous |
 | Page d'une ville | `/trouver-un-praticien/ville/<ville>` (+ `/en`, `/ar`) | PUBLIC | Cabinets d'une ville |
@@ -47,7 +47,7 @@
 
 <img src="../images/p-avant-apres-phone.jpg" alt="La section « Avant / après » de l'accueil sur téléphone." width="300">
 
-*La section « Avant / après » de l'accueil sur téléphone : toucher un nom change la photo, le curseur compare les deux.*
+*La section « Avant / après » de l'accueil sur téléphone : la photo reste à l'écran et le défilement passe de « avant » à « après », puis à la vue suivante, puis au patient suivant.*
 
 ## Où est le code
 
@@ -89,7 +89,9 @@ Chemins depuis la racine du dépôt.
 | `src/app/sitemap.ts`, `src/app/robots.ts`, `src/app/llms.txt/route.ts`, `src/app/og.png/route.tsx` | Fichiers pour les robots et carte de partage |
 | `src/app/(showcase)/_lib/i18n/` (`dict.ts`, `lang-context.tsx`, `use-lang.ts`) | Traductions FR/EN/AR **propres au site vitrine** |
 | `src/app/(showcase)/_components/showcase-chrome.tsx` | Coquille commune : polices, en-tête, pied de page, `lang`/`dir`, JSON-LD de l'entreprise |
-| `src/app/(showcase)/_lib/nav.ts`, `_components/header.tsx`, `footer.tsx` | Menu et pied de page |
+| `src/app/(showcase)/_lib/nav.ts`, `_components/header.tsx`, `mobile-nav.tsx`, `lang-menu.tsx`, `footer.tsx` | Menu (4 entrées : Découvrir, Résultats, Prix, Guide), langues dans l'en-tête, pied de page. Les deux vont d'un bord à l'autre de l'écran. Une nouvelle page se range sous une des 4 entrées |
+| `src/app/(showcase)/_components/shared/sc-button.tsx` | **Le seul bouton de la vitrine** : 48 px de haut, texte 16 px, deux styles (`sun` = action principale, `line` = seconde action). On ne change jamais sa taille là où on l'utilise |
+| `src/app/(showcase)/_lib/page-faq.ts`, `_components/shared/page-questions.tsx` | Questions visibles de `/prix`, du comparatif et de la page ados (le même texte sert au JSON-LD `FAQPage`), et « À lire aussi » (3 pages + 3 derniers articles patients) |
 | `src/app/(showcase)/_components/patient/**` | Sections des pages (nom historique : c'est un dossier de composants, pas une URL) |
 | `src/app/(showcase)/showcase.css` | Couleurs `--sc-*`, animations, taille du texte arabe |
 | `src/app/(showcase)/_components/shared/reveal.tsx` (+ `reveal-observer.ts`, `split-words.tsx`) | Animations au défilement |
@@ -198,6 +200,7 @@ flowchart TD
 
 - **Titre et description** : `marketingMetadata()` met `title: { absolute: … }`. Les titres du registre contiennent déjà la marque (« … | ORALIGN® »).
 - **Canonical** : chaque page pointe vers sa propre adresse. **hreflang** : le même groupe `fr-TN`, `fr`, `en`, `ar-TN`, `ar`, `x-default` (= la page française) est déclaré sur chaque version, et aussi dans le sitemap. Le domaine vient toujours de `SITE_URL` (variable `NEXT_PUBLIC_APP_URL`) ; en local il vaut `http://localhost:3001`, c'est normal.
+- **`Content-Language`** : `next.config.ts` l'envoie sur `/en/…` et `/ar/…`, car `<html lang>` est fixé à `fr` dans le HTML du serveur (une seule racine pour l'application et la vitrine). Google lit le texte et `hreflang`, pas cet en-tête ; Bing le lit.
 - **`sitemap.ts`** : pages du registre dans leurs langues (priorité `PAGE_RANK`), pages légales, blog (avec `publishedAt` et l'image de couverture), fiches de cabinets, pages de villes indexables. Pas de date de modification inventée.
 - **`robots.ts`** : tout est permis sauf `/api/`, `/dashboard/`, `/account/`, `/onboarding/`, `/payment/`, `/created_for_you/`. Les robots d'IA sont autorisés exprès. `/_next/` n'est **pas** bloqué (sinon Google voit les pages sans CSS ni images).
 - **`/llms.txt`** : résumé texte pour les moteurs de réponse IA, construit depuis les mêmes registres (rafraîchi toutes les heures).
@@ -236,6 +239,8 @@ stateDiagram-v2
 4. Seul `published` sans `deletedAt` est visible en public. `publishedAt` est fixé une seule fois.
 5. Corbeille : « Supprimer » remplit `deletedAt` (quel que soit le statut). « Restaurer » le vide. « Supprimer définitivement » n'est possible que depuis la corbeille et garde les images (elles peuvent servir ailleurs).
 6. Côté public : `/blog` et `/blog/<slug>` sont des composants serveur rafraîchis toutes les **60 s**. La liste charge tous les articles, puis les onglets Tous / Patients / Praticiens filtrent dans le navigateur. Les métadonnées et le JSON-LD sont en français (l'anglais sert si le français est vide). Un visiteur arabe lit la version française.
+7. Références : dans un paragraphe, `[1]` est un renvoi et un paragraphe fait seulement de lignes `[1] Auteurs. Titre. Revue. https://…` est la liste des sources (`blog/_lib/references.ts`). Le renvoi devient un lien vers la source, le DOI un lien cliquable.
+8. Articles de départ : `prisma/seeds/blog-articles.ts` (texte et sources) et `prisma/seeds/blog.seed.ts` (création). Six articles patients, FR + EN, créés en **brouillon** : Dr Amine relit, puis l'admin publie. Le seed ne modifie jamais un article qui existe déjà. Sur un serveur, lancer seulement `node dist/prisma/seeds/blog.seed.js` (`run-seeds` touche aussi les packs).
 
 <img src="../images/p-blog-desktop.jpg" alt="La liste des articles du blog." width="820">
 
@@ -278,7 +283,7 @@ sequenceDiagram
 ### 7. La page `/qr`
 
 - Les QR codes imprimés sur les kits pointent vers `/qr` (et `/qr2` pour un second tirage). `/qr2` redirige vers `/qr` dans `next.config.ts` ; `/QR` et `/Qr` sont ramenés vers `/qr` dans `src/proxy.ts`. Toutes ces redirections sont **307** (temporaires), car un code imprimé vit plus longtemps qu'une page.
-- Groupe `src/app/(qr)/` avec `<ShowcaseChrome bare>` : polices, langue, pied de page, mais pas d'en-tête ni de rail de langue.
+- Groupe `src/app/(qr)/` avec `<ShowcaseChrome bare>` : polices, langue, pied de page, mais pas d'en-tête.
 - Quatre actions : le film guide (`#guide`, plein écran), le contact (`#contact`, feuille du bas avec le fichier `/qr/contact.vcf`), l'annuaire, l'espace praticien. Les panneaux vivent dans le `#` de l'URL : le bouton Retour les ferme.
 - La page est rendue à chaque visite (`await connection()`), jamais au build : le build sur le VPS n'atteint pas l'API et figerait une carte sans téléphone. Elle est `noindex` mais **pas** bloquée dans `robots.txt` (Google doit pouvoir lire le `noindex`). Aucune balise marketing.
 
@@ -300,10 +305,20 @@ sequenceDiagram
 - **Polices** : Jost, DM Sans, Playfair Display, fichiers dans `src/fonts/` chargés par `next/font/local`. Jamais `next/font/google` : un build de production a cassé à cause de lui. Elles couvrent le latin seulement ; l'arabe utilise la police du système.
 - **Animations** : pas de bibliothèque. `<Reveal>` (`shared/reveal.tsx`) pose `data-reveal="pending"` puis `"visible"` quand le bloc entre à l'écran ; le CSS de `showcase.css` (blocs MOTION, DRIFT, LIFT) fait le mouvement. Classes utiles à l'intérieur d'un `<Reveal>` : `sc-rise`, `sc-fade`, `sc-stagger`, `sc-word`, `sc-media`, `sc-line`, `sc-drift`, `sc-lift`. Rien ne bouge si le visiteur a demandé « réduire les animations ».
 - **Animations liées au défilement** (accueil et page praticiens), idée « tout s'aligne » : les blocs arrivent décalés et le défilement les met en ligne. Tout est en CSS (`animation-timeline: view()`, bloc ALIGN de `showcase.css`) ; un navigateur sans cette fonction affiche la page finie, sans mouvement.
-  - `sc-row` + `sc-align` : les photos d'une rangée viennent du côté (`data-from="start"` ou `"end"`) ; `sc-side` : une photo seule ; `sc-zig` : une étape sur deux de chaque côté ; `sc-pan` : la photo glisse un peu dans son cadre.
+  - `sc-row` + `sc-align` : les photos d'une rangée viennent du côté (`data-from="start"` ou `"end"`) ; `sc-side` : une photo seule ; `sc-pan` : la photo glisse un peu dans son cadre.
   - `sc-open` : une section sombre s'ouvre jusqu'aux bords ; `sc-under` : le contenu part moins vite que la page ; `sc-seam` : un fil jaune se trace entre deux sections claires ; `sc-progress` : le fil sous l'en-tête.
   - `sc-wipe` : le trait avant/après suit le défilement jusqu'à ce que le visiteur le prenne en main.
   - `shared/product-scene.tsx` : l'étui s'ouvre avec le défilement (48 images du film, dossiers `public/showcase/scene/`, chargées seulement à l'approche).
+  - `patient/decouvrir/detailed-cases-section.tsx` (« Avant / après ») : la photo reste fixe et le défilement passe les 5 cas et leurs 21 vues. Trois mouvements, un sens chacun : la photo arrive de côté = autre vue du même patient ; le trait passe = d'avant à après ; la photo monte par-dessus = patient suivant.
+    - Le défilement **choisit** la photo, le temps la **bouge** : `use-case-scroll.ts` ne fait que changer l'étape (`data-state`, `data-pace`), les transitions sont dans le bloc CASES de `showcase.css`. Un défilement rapide joue les photos l'une après l'autre (640 ms au moins chacune) ; au-delà de 3 de retard, celles du milieu sont sautées.
+    - Pour ajouter un cas ou une vue : seulement `_lib/patient-cases.ts`. L'ordre est calculé par `_lib/case-timeline.ts` et la hauteur de la section suit toute seule (`--units`, `33svh` par vue).
+    - Sans mouvement (réglage « réduire les animations », téléphone tenu à l'horizontale, JavaScript coupé), la même section redevient une liste où l'on choisit le cas et la vue. La condition est écrite dans `showcase.css` (blocs CASES et RAILS) et dans `_lib/scene-condition.ts` : les garder identiques.
+    - « Passer les cas » mène à la section suivante (`NEXT_SECTION`) ; en remontant, il ramène au titre de la section.
+  - `shared/photo-carousel.tsx` (« Ce qui change avec ORALIGN », gencives, bagues) et `patient/decouvrir/steps-journey.tsx` (les 5 étapes) : une rangée de photos portée par le défilement, une photo au milieu, les autres en demi-lumière de chaque côté.
+    - `moves="right"` ou `"left"` : le sens où partent les photos ; deux rangées qui se suivent vont en sens contraire. En arabe, tout est en miroir.
+    - Le moteur est `shared/use-rail-scroll.ts` : il écrit `--p` (distance au milieu) sur chaque photo et `--x` sur la rangée, et le bloc RAILS de `showcase.css` fait le reste. Un défilement amène une photo ; à l'arrêt, une photo est toujours au milieu. Hauteur : `46svh` par photo, écrite dans le CSS et dans `STEP` : changer les deux ensemble.
+    - Les étapes suivent une courbe (`data-path="smile"`) ; la ligne jaune se dessine d'une étape à l'autre et forme un sourire à la dernière.
+    - Un doigt qui glisse de côté, ou un toucher sur une photo de côté, l'amène au milieu. Sans mouvement, c'est la rangée simple d'avant.
   - Piège : sur ces pages, un parent doit utiliser `overflow-clip`, jamais `overflow-hidden`, sinon l'animation reste figée.
 - **Tailles de texte** : rien sous 12 px sur la vitrine ; 14 px pour une aide, 16 px pour un bouton ou une légende, 17 à 18 px pour lire.
 
@@ -542,6 +557,7 @@ Plus de conseils : [Travailler avec une IA](../08-travailler-avec-une-ia.md).
 - **Nouveau dossier dans `(showcase)/`** sans entrée dans `SHOWCASE_SEGMENTS` : `consent.test.mjs` échoue, et la page n'aurait ni balise ni bannière.
 - **Redirections de Next insensibles à la casse** : une règle pour `/QR` dans `next.config.ts` attraperait aussi `/qr` et bouclerait. C'est pour cela que `/QR` est traité dans `src/proxy.ts`.
 - **Valeurs de secours légales** : si un champ de Configuration est vide, le backend le remplit avec `DEFAULT_LEGAL_COMPANY` (valeurs écrites en dur). L'adresse e-mail de secours visait un domaine qui n'existait pas dans le DNS (constat 2026-11-06, À vérifier). Garder Configuration complète.
+- **Photo « Aligneurs ou bagues ? »** : deux images du même cadre (`smileBraces`, `smileAligner` dans `patient-home-copy.ts`), posées l'une sur l'autre. Si l'une change, changer les deux : même cadrage au pixel près et même teinte de peau, sinon une marche se voit sous le trait.
 - **Fichiers de `public/` sans hash** : beaucoup d'images de `public/showcase/` n'ont pas de hash dans leur nom (ex. `oralign-smile-freedom.webp`). Les remplacer sur place = ancienne version gardée un an chez les visiteurs. Toujours un nouveau nom.
 - **Animations** : un parent en `overflow-hidden` bloque l'effet `sc-drift` (il faut `overflow-clip`). `showcase.css` n'est pas dans une couche Tailwind : ses règles gagnent sur les utilitaires Tailwind (utiliser un style en ligne ou le modificateur `!`). Dans un titre arabe, un mot latin découpé par `RevealWords` doit être isolé dans un `<span dir>`.
 - **Polices et carte OG sans arabe** : l'arabe s'affiche avec la police du système ; `/og.png` ne peut pas contenir d'arabe.

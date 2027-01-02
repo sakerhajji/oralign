@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Lang } from "../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
 import { pathFor } from "../../_lib/seo/routes";
 import { Reveal } from "../shared/reveal";
+import { ScButton } from "../shared/sc-button";
 
 /**
- * Sections of the "Oralign ou Invisalign" comparison page
+ * Sections of the "ORALIGN ou Invisalign" comparison page
  * (/oralign-ou-invisalign). Text only — no imagery, no figures, and no
  * claim about another brand beyond what is publicly verifiable. The page
  * exists to send the visitor to a practitioner with the right questions,
@@ -20,29 +20,26 @@ type Item = { title: string; body: string };
 const comparatifCopy: Record<
   Lang,
   {
-    hero: { eyebrow: string; title: string; lede: string; note: string };
-    common: { eyebrow: string; title: string; intro: string; items: Item[] };
-    oralign: { eyebrow: string; title: string; intro: string; items: Item[] };
-    decides: { eyebrow: string; title: string; intro: string; items: Item[] };
+    hero: { title: string; lede: string; note: string };
+    common: { title: string; intro: string; items: Item[] };
+    oralign: { title: string; intro: string; items: Item[] };
+    decides: { title: string; intro: string; items: Item[] };
     questions: {
-      eyebrow: string;
       title: string;
       intro: string;
       items: string[];
       closing: string;
     };
-    cta: { eyebrow: string; title: string; body: string; action: string };
+    cta: { title: string; body: string; action: string };
   }
 > = {
   fr: {
     hero: {
-      eyebrow: "COMPARER SANS SE TROMPER",
-      title: "Oralign ou Invisalign : quelles différences ?",
-      lede: "Ce sont deux systèmes d’aligneurs transparents amovibles, prescrits et suivis par un professionnel dentaire. Cette page explique ce qu’ils ont en commun, ce qui est propre à Oralign, et surtout ce qui détermine réellement le déroulement d’un traitement. La comparaison utile pour votre cas, elle, se fait en consultation — pas sur un site web.",
-      note: "Invisalign® est une marque déposée d’Align Technology, Inc. Oralign n’est ni affilié à cette société ni partenaire de celle-ci. Nous ne décrivons ici que ce qui est publiquement connu et ne portons aucun jugement sur les produits d’un tiers.",
+      title: "ORALIGN ou Invisalign : quelles différences ?",
+      lede: "Ce sont deux systèmes d’aligneurs transparents amovibles, prescrits et suivis par un professionnel dentaire. Cette page explique ce qu’ils ont en commun, ce qui est propre à ORALIGN, et surtout ce qui détermine réellement le déroulement d’un traitement. La comparaison utile pour votre cas, elle, se fait en consultation — pas sur un site web.",
+      note: "Invisalign® est une marque déposée d’Align Technology, Inc. ORALIGN n’est ni affilié à cette société ni partenaire de celle-ci. Nous ne décrivons ici que ce qui est publiquement connu et ne portons aucun jugement sur les produits d’un tiers.",
     },
     common: {
-      eyebrow: "LE SOCLE COMMUN",
       title: "Ce que tout système d’aligneurs sérieux a en commun.",
       intro:
         "Avant de comparer des marques, il est utile de savoir ce qui ne change pas d’un système à l’autre. Ces éléments-là ne dépendent pas du nom inscrit sur la boîte, et ce sont eux qui structurent un traitement.",
@@ -53,7 +50,7 @@ const comparatifCopy: Record<
         },
         {
           title: "Un plan de traitement numérique",
-          body: "Les mouvements dentaires sont planifiés étape par étape sur un modèle en trois dimensions, puis traduits en une série de gouttières. La planification reste un outil : le praticien la valide, l’ajuste et la corrige en cours de route.",
+          body: "Les mouvements dentaires sont planifiés étape par étape sur un modèle en trois dimensions, puis traduits en une série de gouttières. La planification reste un outil : le praticien la valide, l’ajuste et la corrige en cours de route.",
         },
         {
           title: "Une discipline de port",
@@ -66,14 +63,13 @@ const comparatifCopy: Record<
       ],
     },
     oralign: {
-      eyebrow: "CE QUI NOUS EST PROPRE",
-      title: "Ce qu’Oralign peut dire de lui-même, et rien de plus.",
+      title: "Ce qu’ORALIGN peut dire de lui-même, et rien de plus.",
       intro:
-        "Nous ne commentons pas les produits des autres : nous n’avons pas accès à leurs dossiers cliniques et il serait malhonnête de faire semblant. En revanche, voici ce qui est factuellement vérifiable chez nous, et que vous pouvez confronter à ce que votre praticien vous propose.",
+        "Nous ne commentons pas les produits des autres : nous n’avons pas accès à leurs dossiers cliniques et il serait malhonnête de faire semblant. En revanche, voici ce qui est factuellement vérifiable chez nous, et que vous pouvez confronter à ce que votre praticien vous propose.",
       items: [
         {
           title: "Conçu en Allemagne, fabriqué en Tunisie",
-          body: "La conception du système est allemande ; la production des gouttières est réalisée en Tunisie. Le laboratoire se trouve donc dans le même pays que le patient et que le cabinet qui le suit.",
+          body: "La conception du système est allemande ; la production des gouttières est réalisée en Tunisie. Le laboratoire se trouve donc dans le même pays que le patient et que le cabinet qui le suit.",
         },
         {
           title: "Une chaîne courte entre le cabinet et le laboratoire",
@@ -81,7 +77,7 @@ const comparatifCopy: Record<
         },
         {
           title: "Prescrit et supervisé par un praticien",
-          body: "Oralign ne vend pas d’aligneurs directement au public. Un traitement Oralign passe obligatoirement par un dentiste ou un orthodontiste, qui établit le diagnostic, valide le plan et assure le suivi jusqu’à la contention.",
+          body: "ORALIGN ne vend pas d’aligneurs directement au public. Un traitement ORALIGN passe obligatoirement par un dentiste ou un orthodontiste, qui établit le diagnostic, valide le plan et assure le suivi jusqu’à la contention.",
         },
         {
           title: "Un accompagnement en arabe, en français et en anglais",
@@ -90,10 +86,9 @@ const comparatifCopy: Record<
       ],
     },
     decides: {
-      eyebrow: "L’ESSENTIEL",
       title: "La marque compte moins que la personne qui vous suit.",
       intro:
-        "C’est la phrase que la plupart des comparatifs en ligne évitent d’écrire, parce qu’elle ne vend rien. Elle reste pourtant la plus vraie : à système équivalent, ce sont le diagnostic, la qualité du suivi et votre régularité qui font la différence entre un traitement qui se déroule bien et un traitement qui dérive.",
+        "C’est la phrase que la plupart des comparatifs en ligne évitent d’écrire, parce qu’elle ne vend rien. Elle reste pourtant la plus vraie : à système équivalent, ce sont le diagnostic, la qualité du suivi et votre régularité qui font la différence entre un traitement qui se déroule bien et un traitement qui dérive.",
       items: [
         {
           title: "Le diagnostic",
@@ -105,42 +100,38 @@ const comparatifCopy: Record<
         },
         {
           title: "Votre part du travail",
-          body: "Porter les gouttières le temps demandé, respecter l’ordre des étapes, signaler rapidement ce qui gêne, tenir l’hygiène quotidienne : cette part-là ne s’achète avec aucune marque, et aucun système ne peut la faire à votre place.",
+          body: "Porter les gouttières le temps demandé, respecter l’ordre des étapes, signaler rapidement ce qui gêne, tenir l’hygiène quotidienne : cette part-là ne s’achète avec aucune marque, et aucun système ne peut la faire à votre place.",
         },
       ],
     },
     questions: {
-      eyebrow: "EN CONSULTATION",
       title: "Les questions qui font une vraie comparaison.",
       intro:
         "Emportez-les chez votre praticien. Elles sont plus utiles qu’un comparatif en ligne, parce que les réponses porteront sur votre bouche et non sur une moyenne.",
       items: [
-        "Mon cas relève-t-il des aligneurs transparents, et pour quelles raisons cliniques ?",
-        "Quels systèmes proposez-vous, et lequel vous paraît le plus adapté à ma situation ?",
-        "Qui établit le plan de traitement, et qui le valide avant que la fabrication ne commence ?",
-        "Que comprend exactement le devis : les gouttières, les contrôles, les éventuelles reprises, la contention ?",
-        "À quelle fréquence serai-je revu, et que se passe-t-il si une étape ne se déroule pas comme prévu ?",
-        "Quelle contention est prévue à la fin du traitement, et pendant combien de temps devrai-je la porter ?",
+        "Mon cas relève-t-il des aligneurs transparents, et pour quelles raisons cliniques ?",
+        "Quels systèmes proposez-vous, et lequel vous paraît le plus adapté à ma situation ?",
+        "Qui établit le plan de traitement, et qui le valide avant que la fabrication ne commence ?",
+        "Que comprend exactement le devis : les gouttières, les contrôles, les éventuelles reprises, la contention ?",
+        "À quelle fréquence serai-je revu, et que se passe-t-il si une étape ne se déroule pas comme prévu ?",
+        "Quelle contention est prévue à la fin du traitement, et pendant combien de temps devrai-je la porter ?",
       ],
       closing:
         "Si une réponse reste floue, demandez qu’on vous l’écrive. Un praticien qui prend le temps de vous expliquer ce qu’il ne peut pas promettre est généralement celui à qui l’on peut faire confiance.",
     },
     cta: {
-      eyebrow: "PROCHAINE ÉTAPE",
       title: "La bonne comparaison se fait en cabinet.",
-      body: "Un praticien formé regarde vos dents, écoute ce qui vous gêne, et vous dit ce qui est envisageable — avec Oralign ou autrement. C’est la seule comparaison qui tienne compte de votre bouche.",
+      body: "Un praticien formé regarde vos dents, écoute ce qui vous gêne, et vous dit ce qui est envisageable — avec ORALIGN ou autrement. C’est la seule comparaison qui tienne compte de votre bouche.",
       action: "Trouver un praticien",
     },
   },
   en: {
     hero: {
-      eyebrow: "COMPARE WITH CLEAR EYES",
-      title: "Oralign or Invisalign: what are the differences?",
-      lede: "Both are removable clear aligner systems, prescribed and supervised by a dental professional. This page sets out what they have in common, what is specific to Oralign, and above all what actually shapes how a treatment unfolds. The comparison that matters for your case is made in the practice — not on a website.",
-      note: "Invisalign® is a registered trademark of Align Technology, Inc. Oralign is neither affiliated with nor a partner of that company. We describe here only what is publicly known, and we pass no judgement on another company's products.",
+      title: "ORALIGN or Invisalign: what are the differences?",
+      lede: "Both are removable clear aligner systems, prescribed and supervised by a dental professional. This page sets out what they have in common, what is specific to ORALIGN, and above all what actually shapes how a treatment unfolds. The comparison that matters for your case is made in the practice — not on a website.",
+      note: "Invisalign® is a registered trademark of Align Technology, Inc. ORALIGN is neither affiliated with nor a partner of that company. We describe here only what is publicly known, and we pass no judgement on another company's products.",
     },
     common: {
-      eyebrow: "COMMON GROUND",
       title: "What every serious aligner system has in common.",
       intro:
         "Before comparing brands, it helps to know what does not change from one system to another. These points do not depend on the name printed on the box, and they are what actually structures a treatment.",
@@ -164,8 +155,7 @@ const comparatifCopy: Record<
       ],
     },
     oralign: {
-      eyebrow: "WHAT IS SPECIFIC TO ORALIGN",
-      title: "What Oralign can say about itself, and nothing more.",
+      title: "What ORALIGN can say about itself, and nothing more.",
       intro:
         "We do not comment on other companies' products: we have no access to their clinical records and it would be dishonest to pretend otherwise. What follows is what is factually verifiable about us, so you can weigh it against what your practitioner proposes.",
       items: [
@@ -179,7 +169,7 @@ const comparatifCopy: Record<
         },
         {
           title: "Prescribed and supervised by a practitioner",
-          body: "Oralign does not sell aligners directly to the public. An Oralign treatment always goes through a dentist or an orthodontist, who makes the diagnosis, approves the plan and follows the case through to retention.",
+          body: "ORALIGN does not sell aligners directly to the public. An ORALIGN treatment always goes through a dentist or an orthodontist, who makes the diagnosis, approves the plan and follows the case through to retention.",
         },
         {
           title: "Support in Arabic, French and English",
@@ -188,7 +178,6 @@ const comparatifCopy: Record<
       ],
     },
     decides: {
-      eyebrow: "WHAT ACTUALLY MATTERS",
       title: "The brand matters less than the person following your case.",
       intro:
         "It is the sentence most online comparisons avoid writing, because it sells nothing. It remains the truest one: with comparable systems, it is the diagnosis, the quality of the follow-up and your own consistency that separate a treatment that runs well from one that drifts.",
@@ -208,7 +197,6 @@ const comparatifCopy: Record<
       ],
     },
     questions: {
-      eyebrow: "AT YOUR APPOINTMENT",
       title: "The questions that make a real comparison.",
       intro:
         "Take them with you to your practitioner. They are more useful than any online comparison, because the answers will be about your mouth rather than about an average.",
@@ -224,21 +212,18 @@ const comparatifCopy: Record<
         "If an answer stays vague, ask for it in writing. A practitioner who takes the time to explain what they cannot promise is usually the one worth trusting.",
     },
     cta: {
-      eyebrow: "NEXT STEP",
       title: "The right comparison happens in the practice.",
-      body: "A trained practitioner looks at your teeth, listens to what bothers you, and tells you what is realistic — with Oralign or otherwise. It is the only comparison that takes your mouth into account.",
+      body: "A trained practitioner looks at your teeth, listens to what bothers you, and tells you what is realistic — with ORALIGN or otherwise. It is the only comparison that takes your mouth into account.",
       action: "Find a practitioner",
     },
   },
   ar: {
     hero: {
-      eyebrow: "مقارنة بعين واضحة",
       title: "ORALIGN أم Invisalign: ما الفرق؟",
       lede: "كلاهما نظام تقويم شفاف قابل للنزع، يصفه طبيب أسنان ويشرف عليه. توضّح هذه الصفحة ما يشترك فيه النظامان، وما يخصّ ORALIGN تحديداً، وقبل كل شيء ما يحدّد فعلياً سير العلاج. أما المقارنة المفيدة لحالتك فتتمّ في العيادة، لا على موقع إلكتروني.",
       note: "Invisalign® علامة تجارية مسجّلة لشركة Align Technology, Inc. وORALIGN ليست تابعة لهذه الشركة ولا شريكة لها. لا نذكر هنا سوى ما هو معروف علناً، ولا نصدر أي حكم على منتجات طرف آخر.",
     },
     common: {
-      eyebrow: "الأساس المشترك",
       title: "ما تشترك فيه جميع أنظمة التقويم الشفاف الجادّة.",
       intro:
         "قبل مقارنة العلامات التجارية، من المفيد معرفة ما لا يتغيّر من نظام إلى آخر. هذه العناصر لا تتعلّق بالاسم المكتوب على العلبة، وهي التي تُبنى عليها خطة العلاج.",
@@ -262,7 +247,6 @@ const comparatifCopy: Record<
       ],
     },
     oralign: {
-      eyebrow: "ما يخصّ ORALIGN",
       title: "ما يمكن لـ ORALIGN أن يقوله عن نفسه، لا أكثر.",
       intro:
         "نحن لا نعلّق على منتجات الآخرين: لا نملك اطّلاعاً على ملفاتهم السريرية، ومن غير النزيه أن ندّعي ذلك. أما ما يلي فهو ما يمكن التحقق منه بشأننا، ويمكنك مقارنته بما يعرضه عليك طبيبك.",
@@ -286,7 +270,6 @@ const comparatifCopy: Record<
       ],
     },
     decides: {
-      eyebrow: "الأهمّ",
       title: "العلامة التجارية أقل أهمية من الشخص الذي يتابعك.",
       intro:
         "هذه هي الجملة التي تتجنّب معظم المقارنات على الإنترنت كتابتها، لأنها لا تبيع شيئاً. ومع ذلك تبقى الأصدق: بين أنظمة متكافئة، التشخيص وجودة المتابعة وانتظامك أنت هي ما يفرّق بين علاج يسير كما ينبغي وعلاج ينحرف عن مساره.",
@@ -306,7 +289,6 @@ const comparatifCopy: Record<
       ],
     },
     questions: {
-      eyebrow: "في العيادة",
       title: "الأسئلة التي تصنع مقارنة حقيقية.",
       intro:
         "خذها معك إلى طبيبك. إنها أنفع من أي مقارنة على الإنترنت، لأنّ الإجابات ستتعلّق بفمك أنت لا بمعدّل عام.",
@@ -322,7 +304,6 @@ const comparatifCopy: Record<
         "إذا بقيت إجابة غامضة، اطلب أن تُكتب لك. الطبيب الذي يأخذ وقته ليشرح ما لا يستطيع أن يعد به هو عادةً من يستحق الثقة.",
     },
     cta: {
-      eyebrow: "الخطوة التالية",
       title: "المقارنة الصحيحة تتمّ في العيادة.",
       body: "الطبيب المؤهَّل يفحص أسنانك، ويستمع إلى ما يزعجك، ويخبرك بما هو ممكن — مع ORALIGN أو بغيره. إنها المقارنة الوحيدة التي تأخذ فمك بعين الاعتبار.",
       action: "ابحث عن طبيب",
@@ -330,7 +311,8 @@ const comparatifCopy: Record<
   },
 };
 
-export function ComparatifPage() {
+/** `questions`: the page's FAQ, rendered by the server, before the last call. */
+export function ComparatifPage({ questions }: { questions?: ReactNode }) {
   const { lang } = useShowcaseLang();
   const copy = comparatifCopy[lang];
 
@@ -346,10 +328,6 @@ export function ComparatifPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[820px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.hero.eyebrow}</span>
-              </div>
               <h1
                 id="comparatif-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -380,10 +358,6 @@ export function ComparatifPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[680px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.common.eyebrow}</span>
-              </div>
               <h2
                 id="socle-commun-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -416,7 +390,7 @@ export function ComparatifPage() {
         </div>
       </section>
 
-      {/* ── What is specific to Oralign ──────────────────────────────── */}
+      {/* ── What is specific to ORALIGN ──────────────────────────────── */}
       <section
         id="propre-a-oralign"
         data-section-tone="light"
@@ -426,10 +400,6 @@ export function ComparatifPage() {
         <div className="mx-auto grid w-full max-w-[1240px] gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
           <Reveal>
             <div className="max-w-[520px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.oralign.eyebrow}</span>
-              </div>
               <h2
                 id="propre-a-oralign-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -472,10 +442,6 @@ export function ComparatifPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[720px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.decides.eyebrow}</span>
-              </div>
               <h2
                 id="ce-qui-compte-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -518,10 +484,6 @@ export function ComparatifPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[680px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.questions.eyebrow}</span>
-              </div>
               <h2
                 id="questions-praticien-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -559,6 +521,8 @@ export function ComparatifPage() {
         </div>
       </section>
 
+      {questions}
+
       {/* ── Closing CTA ──────────────────────────────────────────────── */}
       <section
         id="comparer-en-cabinet"
@@ -570,10 +534,6 @@ export function ComparatifPage() {
         <div className="mx-auto w-full max-w-[1240px]">
           <Reveal>
             <div className="max-w-[640px]">
-              <div className="mb-5 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
-                <span className="h-px w-8 bg-[var(--sc-sun-deep)]" aria-hidden="true" />
-                <span>{copy.cta.eyebrow}</span>
-              </div>
               <h2
                 id="comparer-en-cabinet-title"
                 className="sc-serif text-[clamp(1.9rem,3.8vw,3.3rem)] font-normal leading-[1.07]"
@@ -583,13 +543,9 @@ export function ComparatifPage() {
               <p className="mt-5 text-[0.98rem] leading-8 text-[var(--sc-text-mid)]">
                 {copy.cta.body}
               </p>
-              <Link
-                href={pathFor("finder", lang)}
-                className="mt-8 inline-flex min-h-12 items-center justify-center gap-3 bg-[var(--sc-sun)] px-6 py-3 text-center text-[0.8125rem] font-bold uppercase tracking-[0.16em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-black)]"
-              >
+              <ScButton href={pathFor("finder", lang)} className="mt-8">
                 {copy.cta.action}
-                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+              </ScButton>
             </div>
           </Reveal>
         </div>

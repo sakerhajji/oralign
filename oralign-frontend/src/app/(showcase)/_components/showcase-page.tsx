@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useShowcaseLang } from "../_lib/i18n/lang-context";
 import { dict } from "../_lib/i18n/dict";
 import { ImagePlaceholder } from "./shared/image-placeholder";
 import { Reveal } from "./shared/reveal";
+import { ScButton } from "./shared/sc-button";
 
 /**
  * Branded scaffold for the empty per-page SEO pages.
@@ -38,12 +38,7 @@ export function ShowcasePageScaffold({ titleKey }: { titleKey: string }) {
               {dict.pages.placeholder[lang]}
             </p>
             <div className="mt-9">
-              <Link
-                href="/"
-                className="sc-serif inline-flex min-h-12 items-center justify-center gap-2 bg-[var(--sc-black)] px-6 py-3 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-white)] no-underline transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
-              >
-                {dict.pages.backHome[lang]}
-              </Link>
+              <ScButton href="/">{dict.pages.backHome[lang]}</ScButton>
             </div>
           </div>
         </Reveal>

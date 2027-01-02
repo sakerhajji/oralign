@@ -1,12 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import type { Lang } from "../../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../../_lib/i18n/lang-context";
 import { pathFor } from "../../../_lib/seo/routes";
 import { Reveal } from "../../shared/reveal";
 import { RevealWords } from "../../shared/split-words";
+import { ScButton } from "../../shared/sc-button";
 
 const ctaCopy: Record<
   Lang,
@@ -73,12 +73,9 @@ export function SmileConsultationCtaSection() {
               text={copy.title}
             />
 
-            <Link
-              href={pathFor("finder", lang)}
-              className="sc-lift mt-8 inline-flex min-h-14 w-full items-center justify-center bg-[var(--sc-sun)] px-7 py-3.5 text-[1rem] font-medium text-[var(--sc-black)] no-underline hover:bg-[var(--sc-sun-2)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--sc-white)] sm:w-auto"
-            >
+            <ScButton href={pathFor("finder", lang)} className="mt-8">
               {copy.cta}
-            </Link>
+            </ScButton>
           </div>
         </Reveal>
       </div>

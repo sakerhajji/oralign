@@ -193,9 +193,9 @@ export function practitionerMetadata(p: PractitionerDetail, lang: Lang): Metadat
 }
 
 const CITY_TITLE: Record<Lang, (city: string) => string> = {
-  fr: (city) => `Dentistes et orthodontistes partenaires ${frInCity(city)} - aligneurs transparents | ORALIGN®`,
-  en: (city) => `Partner dentists and orthodontists in ${city} - clear aligners | ORALIGN®`,
-  ar: (city) => `أطباء أسنان وأخصائيو تقويم شركاء ORALIGN في ${city} - تقويم شفاف | ORALIGN®`,
+  fr: (city) => `Aligneurs transparents ${frInCity(city)} : dentistes partenaires | ORALIGN®`,
+  en: (city) => `Clear aligners in ${city}: partner dentists | ORALIGN®`,
+  ar: (city) => `تقويم الأسنان الشفاف في ${city}: أطباء شركاء | ORALIGN®`,
 };
 
 const CITY_DESCRIPTION: Record<Lang, (city: string) => string> = {

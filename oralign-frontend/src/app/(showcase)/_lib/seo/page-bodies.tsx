@@ -5,6 +5,7 @@ import {
   breadcrumbLd,
   dentistServiceLd,
   faqLd,
+  pageFaqLd,
   patientFaqLd,
   practitionerListLd,
   procedureLd,
@@ -18,6 +19,7 @@ import { DetailedCasesSection } from "../../_components/patient/decouvrir/detail
 import { OralignHeroSection } from "../../_components/patient/decouvrir/hero-section";
 import { SmileConsultationCtaSection } from "../../_components/patient/decouvrir/smile-consultation-cta-section";
 import { StoriesSection } from "../../_components/patient/decouvrir/stories-section";
+import { PageQuestions, ReadNext } from "../../_components/shared/page-questions";
 import { PatientStickyCta } from "../../_components/shared/page-sticky-cta";
 import {
   AlignerSection,
@@ -29,6 +31,7 @@ import {
 } from "../../_components/patient/decouvrir/patient-home-sections";
 import { dialablePhone } from "../contact-card";
 import { summarizeNetwork } from "../network";
+import { PAGE_FAQ } from "../page-faq";
 import { getStories } from "../stories";
 import {
   CommunauteCta,
@@ -53,7 +56,7 @@ import { LegalDocView } from "../../_components/legal/legal-doc-view";
  * Page-scoped JSON-LD ships from here too (inline, server-rendered):
  * a BreadcrumbList everywhere, MedicalProcedure on the home page, the B2B
  * Service schema on the practitioners landing, and a FAQPage wherever a
- * FAQ is visible (home, guide).
+ * FAQ is visible (home, guide, price, comparison, teenagers).
  */
 export async function MarketingPageBody({
   page,
@@ -70,6 +73,7 @@ export async function MarketingPageBody({
       {/* FAQPage lives on the guide pages: that's where the FaqSection the
           markup describes is actually visible (Google requirement). */}
       {page === "guide" && <JsonLd data={faqLd(lang)} />}
+      {PAGE_FAQ[page] && <JsonLd data={pageFaqLd(PAGE_FAQ[page], lang)} />}
       {page === "practitioners" && <JsonLd data={dentistServiceLd(lang)} />}
       {await pageSections(page, lang)}
     </>
@@ -118,7 +122,12 @@ async function pageSections(page: MarketingPageKey, lang: Lang) {
       );
     }
     case "guide":
-      return <GuidePage />;
+      return (
+        <>
+          <GuidePage />
+          <ReadNext page="guide" lang={lang} />
+        </>
+      );
     case "community":
       return (
         <>
@@ -137,21 +146,24 @@ async function pageSections(page: MarketingPageKey, lang: Lang) {
     case "pricing":
       return (
         <>
-          <PrixPage />
+          <PrixPage questions={<PageQuestions page="pricing" lang={lang} />} />
+          <ReadNext page="pricing" lang={lang} />
           <PatientStickyCta network={await readNetwork()} />
         </>
       );
     case "comparison":
       return (
         <>
-          <ComparatifPage />
+          <ComparatifPage questions={<PageQuestions page="comparison" lang={lang} />} />
+          <ReadNext page="comparison" lang={lang} />
           <PatientStickyCta network={await readNetwork()} />
         </>
       );
     case "teens":
       return (
         <>
-          <AdosPage />
+          <AdosPage questions={<PageQuestions page="teens" lang={lang} />} />
+          <ReadNext page="teens" lang={lang} />
           <PatientStickyCta network={await readNetwork()} />
         </>
       );

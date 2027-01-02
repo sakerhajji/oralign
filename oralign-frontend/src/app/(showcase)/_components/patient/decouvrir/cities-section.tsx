@@ -9,6 +9,7 @@ import { cityLabel, cityPath } from "../../../_lib/practitioner-url";
 import { Reveal, revealDelay } from "../../shared/reveal";
 import { RevealWords } from "../../shared/split-words";
 import { useNetwork } from "../../shared/use-network";
+import { ScButton } from "../../shared/sc-button";
 
 type T = Record<Lang, string>;
 
@@ -92,12 +93,7 @@ export function CitiesSection({ network: initial }: { network: Network | null })
               ))}
             </ul>
             <div data-cta-rest className="sc-fade mt-9" style={revealDelay(420)}>
-              <Link
-                href={l("/trouver-un-praticien")}
-                className="sc-lift inline-flex min-h-14 w-full items-center justify-center bg-[var(--sc-sun)] px-7 py-3.5 text-[1rem] font-medium text-[var(--sc-black)] no-underline hover:bg-[var(--sc-sun-2)] sm:w-auto"
-              >
-                {copy.cta[lang]}
-              </Link>
+              <ScButton href={l("/trouver-un-praticien")}>{copy.cta[lang]}</ScButton>
             </div>
           </Reveal>
         </div>

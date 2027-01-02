@@ -14,19 +14,30 @@ import {
 } from "@/components/ui/sheet";
 import type { NavItem } from "../_lib/nav";
 import { dict, LANGS, type Lang } from "../_lib/i18n/dict";
-import {
-  useLocalizedHref,
-  useLocalizedSibling,
-  useShowcaseLang,
-} from "../_lib/i18n/lang-context";
+import { useLocalizedHref, useShowcaseLang } from "../_lib/i18n/lang-context";
+import { LANG_NAMES, LangOption } from "./lang-menu";
+import { ScButton } from "./shared/sc-button";
 
 const FINDER_HREF = "/trouver-un-praticien";
 const PRACTITIONER_SPACE_HREF = "/praticiens";
 
+const WORDS: Record<Lang, { open: string; close: string; menu: string; home: string }> = {
+  fr: { open: "Ouvrir le menu", close: "Fermer le menu", menu: "Menu", home: "ORALIGN, accueil" },
+  en: { open: "Open the menu", close: "Close the menu", menu: "Menu", home: "ORALIGN, home" },
+  ar: { open: "افتح القائمة", close: "أغلق القائمة", menu: "القائمة", home: "ORALIGN، الصفحة الرئيسية" },
+};
+
+/** One line of the phone menu, a page or a group that unfolds. */
+const ENTRY =
+  "sc-serif flex min-h-16 w-full cursor-pointer items-center justify-between gap-4 text-start text-[1.375rem] leading-tight text-[var(--sc-black)] no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)]";
+
+/**
+ * The menu on phones and tablets: a full page, the four entries in large
+ * type, the language, then the two actions at the thumb.
+ */
 export function MobileNav({ isPro, navItems }: { isPro: boolean; navItems: readonly NavItem[] }) {
-  const { lang, setLang } = useShowcaseLang();
+  const { lang } = useShowcaseLang();
   const l = useLocalizedHref();
-  const siblingFor = useLocalizedSibling();
   const [open, setOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const navLabel = (key: string): string =>
@@ -37,9 +48,9 @@ export function MobileNav({ isPro, navItems }: { isPro: boolean; navItems: reado
       <SheetTrigger asChild>
         <button
           type="button"
-          aria-label={open ? "Close menu" : "Open menu"}
+          aria-label={open ? WORDS[lang].close : WORDS[lang].open}
           aria-expanded={open}
-          className="inline-flex h-11 w-11 items-center justify-center text-[var(--sc-black)] lg:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+          className="-me-3 inline-flex size-11 cursor-pointer items-center justify-center text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)] lg:hidden"
         >
           <span aria-hidden="true" className="relative block h-3 w-5">
             <span
@@ -70,50 +81,42 @@ export function MobileNav({ isPro, navItems }: { isPro: boolean; navItems: reado
         side="right"
         showCloseButton={false}
         data-theme="showcase"
-        className="inset-0 z-[60] h-[100dvh] w-[100dvw] max-w-[100dvw] gap-0 overflow-x-hidden overflow-y-auto border-l-0 bg-[var(--sc-white)] p-0 text-[var(--sc-black)] sm:max-w-none"
+        dir={lang === "ar" ? "rtl" : "ltr"}
+        aria-describedby={undefined}
+        className="inset-0 z-[400] h-[100dvh] w-[100dvw] max-w-[100dvw] gap-0 overflow-x-hidden overflow-y-auto overscroll-contain border-0 bg-[var(--sc-white)] p-0 text-[var(--sc-black)] sm:max-w-none"
       >
-        <SheetHeader className="grid grid-cols-[44px_1fr_44px] items-center gap-3 border-b border-[var(--sc-grey)] px-5 py-4">
-          <span aria-hidden="true" />
-          <SheetTitle className="sr-only">ORALIGN menu</SheetTitle>
-          <Link href={l("/")} aria-label="Oralign home" className="col-start-2 mx-auto flex items-center justify-center no-underline">
-            <Image
-              src="/mainlogo.svg"
-              alt="Oralign"
-              width={1240}
-              height={880}
-              className="h-11 w-auto"
-            />
-          </Link>
+        {/* The same bar as the page under it, so the logo does not move. */}
+        <SheetHeader className="relative flex h-16 shrink-0 flex-row items-center justify-end border-b border-[var(--sc-grey)] p-0 px-4 sm:h-[72px] sm:px-8">
+          <SheetTitle className="sr-only">{WORDS[lang].menu}</SheetTitle>
+          <SheetClose asChild>
+            <Link
+              href={l("/")}
+              aria-label={WORDS[lang].home}
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 no-underline"
+            >
+              <Image src="/mainlogo.svg" alt="ORALIGN" width={1240} height={880} className="h-12 w-auto" />
+            </Link>
+          </SheetClose>
           <SheetClose
-            aria-label="Close menu"
-            className="col-start-3 inline-flex h-11 w-11 items-center justify-center justify-self-end text-[var(--sc-black)] transition-colors hover:text-[var(--sc-sun-deep)]"
+            aria-label={WORDS[lang].close}
+            className="-me-3 inline-flex size-11 cursor-pointer items-center justify-center text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)]"
           >
-            <X size={26} strokeWidth={1.45} aria-hidden="true" />
+            <X size={26} strokeWidth={1.3} aria-hidden="true" />
           </SheetClose>
         </SheetHeader>
 
-        <nav aria-label="Mobile" className="flex min-h-[calc(100dvh-76px)] flex-col px-5 pb-8 pt-6">
-          <ul className="flex list-none flex-col border-t border-[var(--sc-grey)]">
+        <nav
+          aria-label={WORDS[lang].menu}
+          className="flex grow flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 sm:px-10"
+        >
+          <ul className="list-none">
             {navItems.map((item) => {
-              const hasChildren = !!item.children?.length;
-
-              if (!hasChildren) {
+              if (!item.children?.length) {
                 return (
-                  <li key={item.id}>
+                  <li key={item.id} className="border-b border-[rgba(25,25,25,0.14)]">
                     <SheetClose asChild>
-                      <Link
-                        href={l(item.href)}
-                        className="group flex min-h-16 items-center justify-between gap-4 border-b border-[var(--sc-grey)] py-4 no-underline text-[var(--sc-text-dark)]/70 transition-colors hover:text-[var(--sc-black)]"
-                      >
-                        <span className="text-[0.98rem] font-medium leading-snug">
-                          {navLabel(item.labelKey)}
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className="text-[var(--sc-sun-deep)] opacity-70 transition-all group-hover:translate-x-1 group-hover:opacity-100"
-                        >
-                          →
-                        </span>
+                      <Link href={l(item.href)} className={ENTRY}>
+                        {navLabel(item.labelKey)}
                       </Link>
                     </SheetClose>
                   </li>
@@ -122,38 +125,30 @@ export function MobileNav({ isPro, navItems }: { isPro: boolean; navItems: reado
 
               const isOpen = openId === item.id;
               return (
-                <li key={item.id} className="border-b border-[var(--sc-grey)]">
+                <li key={item.id} className="border-b border-[rgba(25,25,25,0.14)]">
                   <button
                     type="button"
                     onClick={() => setOpenId(isOpen ? null : item.id)}
                     aria-expanded={isOpen}
-                    className="flex min-h-16 w-full items-center justify-between gap-4 py-4 text-left text-[var(--sc-text-dark)]/70 transition-colors hover:text-[var(--sc-black)]"
+                    className={ENTRY}
                   >
-                    <span className="text-[0.98rem] font-medium leading-snug">
-                      {navLabel(item.labelKey)}
-                    </span>
+                    {navLabel(item.labelKey)}
                     <ChevronDown
                       aria-hidden="true"
-                      className={[
-                        "h-4 w-4 shrink-0 text-[var(--sc-sun-deep)] transition-transform duration-200",
-                        isOpen ? "rotate-180" : "",
-                      ].join(" ")}
+                      strokeWidth={1.4}
+                      className={`size-5 shrink-0 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
                     />
                   </button>
                   {isOpen ? (
-                    <ul className="list-none pb-2">
-                      {(item.children ?? []).map((child) => (
+                    <ul className="list-none pb-4">
+                      {item.children.map((child) => (
                         <li key={child.id}>
                           <SheetClose asChild>
                             <Link
                               href={l(child.href)}
-                              className="flex min-h-12 items-center gap-3 py-2.5 ps-3 text-[0.9rem] leading-snug text-[var(--sc-text-mid)] no-underline transition-colors hover:text-[var(--sc-black)]"
+                              className="flex min-h-11 items-center text-[1.0625rem] leading-snug text-[rgba(25,25,25,0.78)] no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)]"
                             >
-                              <span
-                                aria-hidden="true"
-                                className="h-px w-4 shrink-0 bg-[var(--sc-sun-deep)]"
-                              />
-                              <span>{navLabel(child.labelKey)}</span>
+                              {navLabel(child.labelKey)}
                             </Link>
                           </SheetClose>
                         </li>
@@ -165,62 +160,36 @@ export function MobileNav({ isPro, navItems }: { isPro: boolean; navItems: reado
             })}
           </ul>
 
-          {/* Links to the page's sibling URL when it has one, so the three
-              language trees are joined by crawlable links; a button only
-              where there is no sibling (blog, legal). */}
-          <div className="mt-7 grid grid-cols-3 border border-[var(--sc-grey)]">
-            {LANGS.map((code: Lang) => {
-              const active = code === lang;
-              const sibling = siblingFor(code);
-              const cls = [
-                "flex h-12 items-center justify-center border-r border-[var(--sc-grey)] text-[0.8125rem] uppercase tracking-[0.12em] no-underline transition-colors last:border-r-0",
-                active
-                  ? "bg-[var(--sc-black)] text-[var(--sc-sun)]"
-                  : "bg-transparent text-[var(--sc-text-mid)] hover:text-[var(--sc-black)]",
-              ].join(" ");
-              return sibling ? (
-                <Link
-                  key={code}
-                  href={sibling}
-                  hrefLang={code}
-                  lang={code}
-                  onClick={() => setLang(code)}
-                  aria-current={active ? "true" : undefined}
-                  className={cls}
+          <ul className="mt-5 flex list-none gap-7">
+            {LANGS.map((code) => (
+              <li key={code}>
+                <LangOption
+                  code={code}
+                  className={[
+                    "inline-flex min-h-11 cursor-pointer items-center text-[1rem] no-underline underline-offset-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-black)]",
+                    code === lang
+                      ? "text-[var(--sc-black)] underline! decoration-[var(--sc-sun)] decoration-2"
+                      : "text-[rgba(25,25,25,0.72)]",
+                  ].join(" ")}
                 >
-                  {code}
-                </Link>
-              ) : (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setLang(code)}
-                  aria-pressed={active}
-                  className={cls}
-                >
-                  {code}
-                </button>
-              );
-            })}
-          </div>
+                  {LANG_NAMES[code]}
+                </LangOption>
+              </li>
+            ))}
+          </ul>
 
           <div className="mt-auto flex flex-col gap-3 pt-8">
-            <SheetClose asChild>
-              <Link
-                href={isPro ? "/signup" : l(FINDER_HREF)}
-                className="block w-full bg-[var(--sc-sun)] px-5 py-4 text-center text-[0.875rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-sun-2)]"
-              >
-                {isPro ? dict.nav.proSignup[lang] : dict.nav.findPractitionerCta[lang]}
-              </Link>
-            </SheetClose>
-            <SheetClose asChild>
-              <Link
-                href={isPro ? "/login" : l(PRACTITIONER_SPACE_HREF)}
-                className="block w-full border border-[var(--sc-black)] px-5 py-4 text-center text-[0.875rem] font-medium uppercase tracking-[0.14em] text-[var(--sc-black)] no-underline transition-colors hover:bg-[var(--sc-black)] hover:text-[var(--sc-white)]"
-              >
-                {isPro ? dict.nav.proLogin[lang] : dict.nav.practitionerSpace[lang]}
-              </Link>
-            </SheetClose>
+            <ScButton href={isPro ? "/signup" : l(FINDER_HREF)} width="full" onClick={() => setOpen(false)}>
+              {isPro ? dict.nav.proSignup[lang] : dict.nav.findPractitionerCta[lang]}
+            </ScButton>
+            <ScButton
+              href={isPro ? "/login" : l(PRACTITIONER_SPACE_HREF)}
+              tone="line"
+              width="full"
+              onClick={() => setOpen(false)}
+            >
+              {isPro ? dict.nav.proLogin[lang] : dict.nav.practitionerSpace[lang]}
+            </ScButton>
           </div>
         </nav>
       </SheetContent>

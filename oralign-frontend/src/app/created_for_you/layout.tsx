@@ -13,7 +13,6 @@ import localFont from 'next/font/local';
 import { LangProvider } from '../(showcase)/_lib/i18n/lang-context';
 import { Header } from '../(showcase)/_components/header';
 import { Footer } from '../(showcase)/_components/footer';
-import { FloatingLang } from '../(showcase)/_components/floating-lang';
 // Pull in the showcase CSS variables + behavioural rules. Next.js
 // hoists global CSS imports so they apply to this subtree.
 import '../(showcase)/showcase.css';
@@ -126,10 +125,6 @@ export default function CreatedForYouLayout({
       `}</style>
       <LangProvider>
         <Header />
-        {/* Desktop-only, exactly as on the showcase: below `lg` the
-            switcher lives in the burger menu (MobileNav), which this
-            layout already renders via Header. */}
-        <FloatingLang />
         <main id="main" className="flex-1">
           {children}
         </main>

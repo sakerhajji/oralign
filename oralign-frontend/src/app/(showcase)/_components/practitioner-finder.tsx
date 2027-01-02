@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ChevronDown, ChevronRight, LocateFixed, Search } from "lucide-react";
+import { ChevronDown, LocateFixed, Search } from "lucide-react";
 import { dict } from "../_lib/i18n/dict";
 import { useShowcaseLang } from "../_lib/i18n/lang-context";
 import { fetchPractitioners, type ListResponse, type PublicPractitioner } from "../_lib/finder";
@@ -10,6 +10,7 @@ import { Reveal } from "./shared/reveal";
 import { Avatar, PractitionerList } from "./finder/practitioner-list";
 import { PractitionerDetailPanel } from "./finder/practitioner-detail";
 import { formatDistanceLabel } from "./finder/distance";
+import { ScButton } from "./shared/sc-button";
 
 type LatLng = [number, number];
 type GeoStatus =
@@ -67,7 +68,7 @@ function useIsDesktop(): boolean | null {
 }
 
 const CHIP =
-  "inline-flex h-10 shrink-0 items-center gap-2 border px-3.5 text-[0.84rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]";
+  "inline-flex h-11 shrink-0 items-center gap-2 border px-3.5 text-[1rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]";
 
 /**
  * `initial` is the directory as the server read it. Seeding the state with it
@@ -405,7 +406,7 @@ export function PractitionerFinder({ initial }: { initial?: ListResponse } = {})
                 onClick={() => setView(v)}
                 aria-pressed={view === v}
                 className={[
-                  "min-h-11 px-4 text-[0.875rem] lg:min-h-9 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--sc-sun)]",
+                  "min-h-11 px-4 text-[1rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--sc-sun)]",
                   view === v ? "bg-[var(--sc-black)] text-[var(--sc-white)]" : "text-[var(--sc-black)]",
                 ].join(" ")}
               >
@@ -478,14 +479,9 @@ export function PractitionerFinder({ initial }: { initial?: ListResponse } = {})
                           {selectedDistance && <span className="text-[var(--sc-sun-deep)]"> · {selectedDistance}</span>}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSelect(selected)}
-                        className="sc-serif inline-flex min-h-10 shrink-0 items-center gap-1 bg-[var(--sc-black)] ps-3.5 pe-2.5 text-[0.75rem] font-bold uppercase tracking-[0.14em] text-[var(--sc-white)] transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
-                      >
+                      <ScButton onClick={() => handleSelect(selected)} width="fit" className="shrink-0">
                         {f.viewDetails[lang]}
-                        <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 rtl:rotate-180" />
-                      </button>
+                      </ScButton>
                     </div>
                   )}
                 </>

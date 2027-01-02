@@ -36,13 +36,9 @@ export function GuideHero({ hero }: GuideHeroProps) {
       </div>
 
       <div className="mx-auto max-w-[920px]">
-        <div className="inline-flex items-center gap-3 rounded-full border border-[rgba(254,202,22,0.28)] bg-[var(--sc-sun-3)] px-5 py-2 text-[0.75rem] uppercase tracking-[0.12em]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--sc-sun)]" />
-          <span>{hero.badge}</span>
-        </div>
-
-        <h1 className="sc-serif mt-7 text-balance text-[clamp(2.65rem,6vw,5.25rem)] leading-[1.05]">
-          {hero.title}
+        <h1 className="sc-serif text-balance text-[clamp(2.65rem,6vw,5.25rem)] leading-[1.05]">
+          {/* The space keeps the two words apart for search engines and screen readers. */}
+          {hero.title}{" "}
           <br />
           <em className="font-normal not-italic">{hero.emphasis}</em>
         </h1>
@@ -53,13 +49,13 @@ export function GuideHero({ hero }: GuideHeroProps) {
 
         <nav
           aria-label="Guide sections"
-          className="mx-auto mt-9 flex max-w-[760px] flex-wrap justify-center gap-2"
+          className="mx-auto mt-9 flex max-w-[760px] flex-wrap justify-center gap-x-4 gap-y-1"
         >
           {hero.nav.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="inline-flex min-h-10 items-center justify-center border border-[var(--sc-grey)] px-4 py-2 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-text-mid)] no-underline transition hover:border-[var(--sc-sun)] hover:bg-[var(--sc-sun-3)] hover:text-[var(--sc-black)]"
+              className="inline-flex min-h-11 items-center px-2 text-[1rem] text-[var(--sc-text-mid)] underline decoration-[rgba(25,25,25,0.25)] underline-offset-[7px] transition-colors hover:text-[var(--sc-black)] hover:decoration-[var(--sc-black)]"
             >
               {item.label}
             </Link>

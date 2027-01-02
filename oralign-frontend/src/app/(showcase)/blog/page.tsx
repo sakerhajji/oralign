@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
-import { dict, DEFAULT_LANG } from "../_lib/i18n/dict";
-import { OG_IMAGE } from "../_lib/seo/meta";
-import { Reveal } from "../_components/shared/reveal";
+import { DEFAULT_LANG } from "../_lib/i18n/dict";
+import { JsonLd } from "../_lib/seo/jsonld";
+import { OG_IMAGE, SITE_NAME, absoluteUrl } from "../_lib/seo/meta";
+import { COLUMN } from "../_components/shared/editorial";
 import { getPublishedPosts } from "./_lib/fetch";
+import { breadcrumbLd } from "./_lib/breadcrumb";
+import { pick } from "./_lib/copy";
 import { BlogIndex } from "./_components/blog-index";
+import { BlogIntro } from "./_components/blog-intro";
 
 // Single public blog: the feed is fetched WITHOUT an audience filter so both
 // patient- and practitioner-authored articles surface here, then the client
@@ -12,7 +16,7 @@ import { BlogIndex } from "./_components/blog-index";
 export const metadata: Metadata = {
   title: "Blog — Conseils, guides & actualités | ORALIGN®",
   description:
-    "Des conseils pour les patients et des ressources cliniques pour les praticiens sur les aligneurs invisibles et le sourire, par ORALIGN®.",
+    "Des conseils pour les patients et des ressources cliniques pour les praticiens sur les aligneurs transparents et le sourire, par ORALIGN®.",
   alternates: { canonical: "/blog" },
   openGraph: {
     type: "website",
@@ -36,49 +40,31 @@ export const revalidate = 60;
 export default async function PublicBlogPage() {
   const { posts } = await getPublishedPosts({ page: 1, limit: 24 });
 
-  // The H1 + intro are server-rendered for SEO. They use the default
-  // language (FR); the interactive client list reacts to the live
-  // language selection. One H1 per page lives here.
-  const lang = DEFAULT_LANG;
+  const ld = {
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    name: `Blog ${SITE_NAME}`,
+    url: absoluteUrl("/blog"),
+    inLanguage: DEFAULT_LANG,
+    blogPost: posts.map((post) => ({
+      "@type": "BlogPosting",
+      headline: pick(post.title, DEFAULT_LANG),
+      url: absoluteUrl(`/blog/${post.slug}`),
+      datePublished: post.publishedAt ?? undefined,
+    })),
+  };
 
   return (
     <section
       data-section-tone="light"
       aria-labelledby="blog-index-h1"
-      className="bg-[var(--sc-white)] text-[var(--sc-black)]"
-      style={{ padding: "96px 24px" }}
+      className="bg-[var(--sc-white)] py-12 text-[var(--sc-black)] sm:py-20"
     >
-      <div className="mx-auto max-w-[1400px] lg:px-12">
-        <Reveal>
-          <header className="max-w-3xl">
-            <div
-              className="flex items-center gap-3 text-[var(--sc-sun-deep)]"
-              style={{
-                fontSize: "0.75rem",
-                letterSpacing: "0.12em",
-                textTransform: "uppercase",
-              }}
-            >
-              <span
-                className="sc-eyebrow-line h-px w-[18px] bg-[var(--sc-sun-deep)]"
-                aria-hidden="true"
-              />
-              <span>{dict.blog.eyebrow[lang]}</span>
-            </div>
-            <h1
-              id="blog-index-h1"
-              className="sc-serif mt-3.5 leading-[1.08]"
-              style={{ fontSize: "clamp(2rem, 3.5vw, 3.6rem)", fontWeight: 300 }}
-            >
-              {dict.blog.indexTitle[lang]}
-            </h1>
-            <p className="mt-5 max-w-2xl text-[1.05rem] leading-8 text-[var(--sc-text-mid)]">
-              {dict.blog.indexSubtitle[lang]}
-            </p>
-          </header>
-        </Reveal>
-
-        <div className="mt-12">
+      <JsonLd data={ld} />
+      <JsonLd data={breadcrumbLd()} />
+      <div className={COLUMN}>
+        <BlogIntro id="blog-index-h1" />
+        <div className="mt-10 sm:mt-14">
           <BlogIndex initialPosts={posts} />
         </div>
       </div>

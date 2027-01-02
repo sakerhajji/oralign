@@ -1,6 +1,11 @@
 import Image from "next/image";
 import { resolveBlogMediaUrl } from "@/lib/api/blog.service";
 import type { BlogBlock } from "@/lib/types";
+import type { Lang } from "../../_lib/i18n/dict";
+import { NOTE } from "../../_components/shared/editorial";
+import { ScButton } from "../../_components/shared/sc-button";
+import { parseReferences } from "../_lib/references";
+import { ReferenceList, RichText, safeHref } from "./rich-text";
 
 /**
  * Pure, SAFE renderer for a post's structured `BlogBlock[]`.
@@ -18,27 +23,77 @@ import type { BlogBlock } from "@/lib/types";
  * The switch is exhaustive over `BlogBlock['type']`; the `default` branch's
  * `never` assignment makes a missing case a compile error if the union grows.
  */
-export function BlockRenderer({ blocks }: { blocks: BlogBlock[] }) {
+export function BlockRenderer({ blocks, lang }: { blocks: BlogBlock[]; lang: Lang }) {
   if (!Array.isArray(blocks) || blocks.length === 0) return null;
+  const lists = blocks.map((block) =>
+    block.type === "paragraph" ? parseReferences(block.content) : null,
+  );
+  const lastList = lists.findLastIndex(Boolean);
+  const references = new Set(lists.flatMap((list) => list ?? []).map((item) => item.n));
   return (
-    <div className="sc-blog-body flex flex-col gap-7">
-      {blocks.map((block) => (
-        <BlockView key={block.id} block={block} />
-      ))}
+    <div className="sc-blog-body flex flex-col gap-6">
+      {blocks.map((block, i) => {
+        const list = lists[i];
+        return list ? (
+          <ReferenceList key={block.id} items={list} lang={lang} />
+        ) : (
+          <BlockView
+            key={block.id}
+            block={block}
+            references={references}
+            lang={lang}
+            // The title over the sources and the note under them are
+            // small print, not a chapter.
+            quiet={
+              block.type === "heading"
+                ? Boolean(lists[i + 1])
+                : lastList >= 0 && i > lastList
+            }
+          />
+        );
+      })}
     </div>
   );
 }
 
-function BlockView({ block }: { block: BlogBlock }) {
+const TEXT =
+  "text-pretty text-[1.0625rem] leading-[1.75] text-[rgba(25,25,25,0.8)] sm:text-[1.125rem]";
+
+/** Lines that start with « - » make a list, the others a paragraph. */
+function textGroups(text: string): { list: boolean; lines: string[] }[] {
+  const groups: { list: boolean; lines: string[] }[] = [];
+  for (const raw of text.split("\n")) {
+    const list = /^\s*- \S/.test(raw);
+    const line = list ? raw.replace(/^\s*- /, "") : raw;
+    const current = groups.at(-1);
+    if (current && current.list === list) current.lines.push(line);
+    else groups.push({ list, lines: [line] });
+  }
+  return groups.filter((group) => group.lines.some((line) => line.trim()));
+}
+
+function BlockView({
+  block,
+  references,
+  lang,
+  quiet,
+}: {
+  block: BlogBlock;
+  references: ReadonlySet<number>;
+  lang: Lang;
+  quiet: boolean;
+}) {
   switch (block.type) {
     case "heading": {
       const text = block.content?.trim();
       if (!text) return null;
       const className =
-        "sc-serif text-[var(--sc-black)] " +
-        (block.level === 3
-          ? "text-[1.35rem] sm:text-[1.55rem] leading-[1.25] mt-4"
-          : "text-[1.7rem] sm:text-[2rem] leading-[1.2] mt-6");
+        "sc-serif text-balance text-[var(--sc-black)] " +
+        (quiet
+          ? "mt-10 border-t border-[rgba(25,25,25,0.14)] pt-10 text-[1.35rem] leading-[1.25]"
+          : block.level === 3
+            ? "mt-3 text-[1.35rem] leading-[1.3] sm:text-[1.5rem]"
+            : "mt-8 text-[1.75rem] leading-[1.2] sm:mt-10 sm:text-[2.1rem]");
       return block.level === 3 ? (
         <h3 className={className}>{text}</h3>
       ) : (
@@ -49,11 +104,24 @@ function BlockView({ block }: { block: BlogBlock }) {
     case "paragraph": {
       const text = block.content?.trim();
       if (!text) return null;
-      // `whitespace-pre-line` preserves author line breaks without any HTML.
-      return (
-        <p className="whitespace-pre-line text-[1.05rem] leading-[1.85] text-[var(--sc-text-mid)]">
-          {text}
-        </p>
+      return textGroups(text).map((group, i) =>
+        group.list ? (
+          <ul key={i} className={`list-none space-y-3 ${TEXT}`}>
+            {group.lines.map((line, j) => (
+              <li
+                key={j}
+                className="relative ps-6 before:absolute before:start-0 before:top-[0.85em] before:h-px before:w-3 before:bg-[var(--sc-sun-deep)]"
+              >
+                <RichText text={line} references={references} lang={lang} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          // `whitespace-pre-line` preserves author line breaks without any HTML.
+          <p key={i} className={`whitespace-pre-line ${quiet ? NOTE : TEXT}`}>
+            <RichText text={group.lines.join("\n").trim()} references={references} lang={lang} />
+          </p>
+        ),
       );
     }
 
@@ -63,7 +131,7 @@ function BlockView({ block }: { block: BlogBlock }) {
       const hasDims = !!block.width && !!block.height;
       return (
         <figure className="my-2">
-          <span className="block overflow-hidden rounded-lg bg-[var(--sc-grey)]">
+          <span className="block overflow-hidden bg-[var(--sc-grey)]">
             {hasDims ? (
               <Image
                 src={src}
@@ -92,7 +160,7 @@ function BlockView({ block }: { block: BlogBlock }) {
             )}
           </span>
           {block.caption ? (
-            <figcaption className="mt-2 text-center text-[0.82rem] italic text-[var(--sc-mid-grey)]">
+            <figcaption className="mt-3 text-[0.875rem] leading-[1.6] text-[rgba(25,25,25,0.7)]">
               {block.caption}
             </figcaption>
           ) : null}
@@ -113,7 +181,7 @@ function BlockView({ block }: { block: BlogBlock }) {
           {images.map((img) => (
             <span
               key={img.key}
-              className="relative block aspect-square overflow-hidden rounded-lg bg-[var(--sc-grey)]"
+              className="relative block aspect-square overflow-hidden bg-[var(--sc-grey)]"
             >
               <Image
                 src={img.src}
@@ -134,7 +202,7 @@ function BlockView({ block }: { block: BlogBlock }) {
       const embed = toVideoEmbedUrl(block.url);
       if (!embed) return null; // not youtube/vimeo → drop entirely
       return (
-        <div className="relative my-2 aspect-video w-full overflow-hidden rounded-lg bg-[var(--sc-black)]">
+        <div className="relative my-2 aspect-video w-full overflow-hidden bg-[var(--sc-black)]">
           <iframe
             src={embed}
             title="Embedded video"
@@ -152,12 +220,12 @@ function BlockView({ block }: { block: BlogBlock }) {
       const text = block.content?.trim();
       if (!text) return null;
       return (
-        <blockquote className="my-2 border-l-2 border-[var(--sc-sun)] pl-5 sm:pl-6">
+        <blockquote className="my-2 border-s border-[var(--sc-sun-deep)] ps-5 sm:ps-6">
           <p className="sc-serif text-[1.25rem] leading-[1.5] text-[var(--sc-black)]">
             {text}
           </p>
           {block.cite ? (
-            <cite className="mt-2 block text-[0.82rem] not-italic uppercase tracking-[0.16em] text-[var(--sc-mid-grey)]">
+            <cite className="mt-3 block text-[0.9375rem] not-italic text-[rgba(25,25,25,0.7)]">
               {block.cite}
             </cite>
           ) : null}
@@ -169,18 +237,11 @@ function BlockView({ block }: { block: BlogBlock }) {
       const href = safeHref(block.url);
       const label = block.label?.trim();
       if (!href || !label) return null;
-      const external = href.startsWith("https://");
       return (
-        <div className="my-2">
-          <a
-            href={href}
-            {...(external
-              ? { target: "_blank", rel: "noopener noreferrer" }
-              : {})}
-            className="sc-serif inline-flex min-h-12 items-center justify-center gap-2 bg-[var(--sc-black)] px-6 py-3 text-[0.75rem] font-bold uppercase tracking-[0.12em] text-[var(--sc-white)] no-underline transition-colors hover:bg-[rgba(25,25,25,0.85)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
-          >
+        <div className="pt-4">
+          <ScButton href={href} newTab={href.startsWith("https://")}>
             {label}
-          </a>
+          </ScButton>
         </div>
       );
     }
@@ -245,18 +306,5 @@ function toVideoEmbedUrl(raw: string | undefined): string | null {
     return null;
   }
 
-  return null;
-}
-
-/**
- * Allow only same-origin (`/...`) or explicit `https://` links. Everything
- * else (`javascript:`, `data:`, `http://`, protocol-relative `//evil`) is
- * rejected.
- */
-function safeHref(raw: string | undefined): string | null {
-  if (!raw) return null;
-  const value = raw.trim();
-  if (value.startsWith("//")) return null;
-  if (value.startsWith("/") || value.startsWith("https://")) return value;
   return null;
 }

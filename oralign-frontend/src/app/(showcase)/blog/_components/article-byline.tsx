@@ -1,12 +1,12 @@
 "use client";
 
-import { dict, type Lang } from "../../_lib/i18n/dict";
+import { dict } from "../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
+import { formatDate } from "../_lib/copy";
 
 /**
- * Article meta line: author · published date · reading time. Client
- * component so the date format + "min read" label track the live
- * language; the values themselves come from the server-fetched post.
+ * Article meta line: author · published date · reading time. The author
+ * is there only when the article has one; nobody is made up.
  */
 export function ArticleByline({
   authorName,
@@ -19,46 +19,15 @@ export function ArticleByline({
 }) {
   const { lang } = useShowcaseLang();
   const date = formatDate(publishedAt, lang);
-  const reading = dict.blog.minRead[lang].replace("{n}", String(readingTime));
-
-  const parts: string[] = [];
-  if (authorName) parts.push(authorName);
-  if (date) parts.push(date);
-  parts.push(reading);
-
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.82rem] text-[var(--sc-text-mid)]">
-      {parts.map((part, i) => (
-        <span key={i} className="flex items-center gap-3">
-          {i > 0 ? (
-            <span aria-hidden="true" className="text-[var(--sc-mid-grey)]">
-              ·
-            </span>
-          ) : null}
-          <span>{part}</span>
-        </span>
-      ))}
-    </div>
+    <p className="text-[0.9375rem] text-[rgba(25,25,25,0.7)]">
+      {[
+        authorName,
+        date,
+        dict.blog.readingTime[lang].replace("{n}", String(readingTime)),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </p>
   );
-}
-
-const LOCALE: Record<Lang, string> = {
-  fr: "fr-FR",
-  en: "en-US",
-  ar: "ar-TN",
-};
-
-function formatDate(iso: string | null, lang: Lang): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  try {
-    return new Intl.DateTimeFormat(LOCALE[lang], {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }).format(d);
-  } catch {
-    return d.toISOString().slice(0, 10);
-  }
 }

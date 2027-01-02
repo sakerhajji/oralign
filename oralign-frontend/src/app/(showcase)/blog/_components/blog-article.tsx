@@ -3,51 +3,40 @@
 import { useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { resolveBlogMediaUrl } from "@/lib/api/blog.service";
-import type { BlogBlock, BlogDetail, Localized } from "@/lib/types";
-import { dict, type Lang } from "../../_lib/i18n/dict";
+import type { BlogBlock, BlogDetail } from "@/lib/types";
+import type { Lang } from "../../_lib/i18n/dict";
 import { useShowcaseLang } from "../../_lib/i18n/lang-context";
+import { pathFor } from "../../_lib/seo/routes";
+import { COLUMN } from "../../_components/shared/editorial";
 import { Reveal } from "../../_components/shared/reveal";
 import { BlockRenderer } from "./block-renderer";
 import { ArticleByline } from "./article-byline";
 import { ShareButtons } from "./share-buttons";
 import { RelatedPosts } from "./related-posts";
+import { blogCopy, contentLang, pick } from "../_lib/copy";
 import { recordView } from "../_lib/fetch";
 
-/** Resolve a Localized<T> bag for the active showcase lang (ar → fr). */
-function pick<T>(
-  value: Localized<T> | Partial<Localized<T>> | T | null | undefined,
-  lang: Lang,
-): T {
-  if (value == null) return "" as unknown as T;
-  if (typeof value !== "object" || Array.isArray(value)) return value as T;
-  const bag = value as Partial<Localized<T>>;
-  const key = lang === "en" ? "en" : "fr";
-  return (bag[key] ?? bag.fr ?? bag.en ?? ("" as unknown as T)) as T;
-}
-
-/**
- * Pick the active language's content blocks: the chosen language, falling
- * back to FR (showcase default) then EN. AR has no blog copy so it resolves
- * through the FR branch.
- */
+/** The reader's language when the article has it, else the other one. */
 function pickBlocks(
   content: { en: BlogBlock[]; fr: BlogBlock[] } | undefined,
   lang: Lang,
 ): BlogBlock[] {
   if (!content) return [];
-  const key = lang === "en" ? "en" : "fr";
-  return content[key] ?? content.fr ?? content.en ?? [];
+  const own = content[contentLang(lang)];
+  if (own?.length) return own;
+  return content.fr?.length ? content.fr : (content.en ?? []);
 }
+
+const CRUMB =
+  "inline-flex min-h-11 items-center underline decoration-transparent decoration-1 underline-offset-4 transition-colors hover:text-[var(--sc-black)] hover:decoration-[rgba(25,25,25,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]";
 
 /**
  * Client article body that REACTS to the showcase language toggle. The
- * server page renders one H1 (FR default) for SEO + JSON-LD; this
- * component renders the visible, language-aware article: localized title,
- * byline, cover, the block renderer for the active language, share row +
- * related rail. It also fires a single best-effort view-count increment on
- * mount (guarded against React 18 StrictMode double-invoke + slug changes).
+ * server renders it in French, with the only H1 of the page; after
+ * hydration it follows the reader's language. It also fires a single
+ * best-effort view-count increment on mount (guarded against StrictMode
+ * double-invoke + slug changes).
  *
  * `canonicalUrl` is the absolute URL passed down from the server page
  * (used for the share targets); the language toggle never changes the URL.
@@ -71,10 +60,11 @@ export function BlogArticle({
   }, [post.slug]);
 
   const title = pick(post.title, lang);
+  const excerpt = pick(post.excerpt, lang);
   const coverAlt = pick(post.coverImageAlt, lang) || title;
   const blocks = pickBlocks(post.content, lang);
+  const note = blogCopy.notInArabic[lang];
 
-  const backHref = "/blog";
   const cover =
     resolveBlogMediaUrl(
       post.cover?.lgUrl ?? post.cover?.mdUrl ?? post.cover?.url ?? null,
@@ -82,93 +72,80 @@ export function BlogArticle({
 
   return (
     <>
-      {/* ── Header ── */}
-      <div style={{ padding: "72px 24px 0" }}>
-        <div className="mx-auto max-w-[760px]">
-          <Reveal>
-            <Link
-              href={backHref}
-              className="inline-flex items-center gap-2 text-[0.75rem] font-medium uppercase tracking-[0.12em] text-[var(--sc-text-mid)] no-underline transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
-            >
-              <ArrowLeft size={14} aria-hidden="true" />
-              {dict.blog.backToBlog[lang]}
-            </Link>
+      <header className={`${COLUMN} pt-4 sm:pt-8`}>
+        <div className="mx-auto max-w-[720px]">
+          <nav aria-label={blogCopy.breadcrumb[lang]}>
+            <ol className="flex list-none items-center gap-2.5 text-[0.9375rem] text-[rgba(25,25,25,0.7)]">
+              <li>
+                <Link href={pathFor("home", lang)} className={CRUMB}>
+                  {blogCopy.home[lang]}
+                </Link>
+              </li>
+              <li aria-hidden="true">/</li>
+              <li>
+                <Link href="/blog" className={CRUMB}>
+                  {blogCopy.blog[lang]}
+                </Link>
+              </li>
+            </ol>
+          </nav>
 
-            {post.category ? (
-              <div className="mt-7 flex items-center gap-3 text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-sun-ink)]">
-                <span
-                  className="sc-eyebrow-line h-px w-[18px] bg-[var(--sc-sun-deep)]"
-                  aria-hidden="true"
-                />
-                <span>{post.category}</span>
-              </div>
-            ) : null}
-
-            <h1
-              className="sc-serif mt-4 leading-[1.1]"
-              style={{
-                fontSize: "clamp(2rem, 4.2vw, 3.2rem)",
-                fontWeight: 300,
-              }}
-            >
+          {/* Articles exist in French and English: in the Arabic site they
+              keep their own language and direction. */}
+          <div lang={contentLang(lang)} dir="ltr">
+            <h1 className="sc-serif mt-5 text-balance text-[clamp(2.1rem,5vw,3.5rem)] leading-[1.12] sm:mt-8">
               {title}
             </h1>
+            {excerpt ? (
+              <p className="mt-5 text-pretty text-[1.1875rem] leading-[1.6] text-[rgba(25,25,25,0.78)] sm:text-[1.3rem]">
+                {excerpt}
+              </p>
+            ) : null}
+          </div>
 
-            <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <ArticleByline
-                authorName={post.authorName}
-                publishedAt={post.publishedAt}
-                readingTime={pick(post.readingTime, lang)}
-              />
-              <ShareButtons url={canonicalUrl} title={title} />
-            </div>
-          </Reveal>
+          <div className="mt-6">
+            <ArticleByline
+              authorName={post.authorName}
+              publishedAt={post.publishedAt}
+              readingTime={pick(post.readingTime, lang)}
+            />
+            {note ? (
+              <p className="mt-2 text-[0.9375rem] text-[rgba(25,25,25,0.7)]">{note}</p>
+            ) : null}
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* ── Cover hero ── */}
       {cover ? (
-        <div style={{ padding: "40px 24px 0" }}>
-          <div className="mx-auto max-w-[1000px]">
-            <Reveal delay>
-              <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-[var(--sc-grey)]">
-                <Image
-                  src={cover}
-                  alt={coverAlt}
-                  fill
-                  priority
-                  unoptimized
-                  sizes="(min-width: 1024px) 1000px, 100vw"
-                  className="object-cover"
-                />
-              </div>
-            </Reveal>
+        <div className="mx-auto mt-9 w-full max-w-[1100px] sm:mt-12 sm:px-10 lg:px-12">
+          <div className="relative aspect-[4/3] w-full overflow-hidden bg-[var(--sc-grey)] sm:aspect-[16/9]">
+            <Image
+              src={cover}
+              alt={coverAlt}
+              fill
+              priority
+              unoptimized
+              sizes="(min-width: 1100px) 1004px, 100vw"
+              className="object-cover"
+            />
           </div>
         </div>
       ) : null}
 
-      {/* ── Reading column ── */}
-      <div style={{ padding: "48px 24px 24px" }}>
-        <div className="mx-auto max-w-[760px]">
-          <Reveal>
-            <BlockRenderer blocks={blocks} />
-          </Reveal>
-
-          <div className="mt-12 flex flex-col gap-5 border-t border-[var(--sc-grey)] pt-8 sm:flex-row sm:items-center sm:justify-between">
-            <Link
-              href={backHref}
-              className="inline-flex items-center gap-2 text-[0.75rem] font-medium uppercase tracking-[0.12em] text-[var(--sc-text-mid)] no-underline transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
-            >
-              <ArrowLeft size={14} aria-hidden="true" />
-              {dict.blog.backToBlog[lang]}
-            </Link>
+      <div className={`${COLUMN} pb-16 pt-6 sm:pb-24 sm:pt-10`}>
+        <div className="mx-auto max-w-[720px]">
+          <div lang={contentLang(lang)} dir="ltr">
+            <BlockRenderer blocks={blocks} lang={lang} />
+          </div>
+          <div className="mt-10">
             <ShareButtons url={canonicalUrl} title={title} />
           </div>
         </div>
       </div>
 
-      {/* ── Related ── */}
-      <RelatedPosts posts={post.related ?? []} />
+      <Reveal>
+        <RelatedPosts posts={post.related ?? []} />
+      </Reveal>
     </>
   );
 }

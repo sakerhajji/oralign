@@ -12,14 +12,16 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { seedPacks } from './packs.seed';
 import { seedLoyalty } from './loyalty.seed';
+import { seedBlog } from './blog.seed';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 4 });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
 seedPacks(prisma)
   .then(() => seedLoyalty(prisma))
+  .then(() => seedBlog(prisma))
   .then(() => {
-    console.log('Seeds completed (packs + loyalty).');
+    console.log('Seeds completed (packs + loyalty + blog drafts).');
     return prisma.$disconnect().then(() => pool.end());
   })
   .catch((err) => {

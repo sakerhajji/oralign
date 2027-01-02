@@ -61,11 +61,11 @@ export function ShareButtons({ url, title }: { url: string; title: string }) {
   };
 
   return (
-    <div className="flex items-center gap-3">
-      <span className="text-[0.75rem] uppercase tracking-[0.12em] text-[var(--sc-mid-grey)]">
+    <div className="flex flex-wrap items-center gap-x-3">
+      <span className="text-[1rem] text-[rgba(25,25,25,0.7)]">
         {dict.blog.shareLabel[lang]}
       </span>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center">
         {targets.map((t) => (
           <a
             key={t.key}
@@ -73,7 +73,7 @@ export function ShareButtons({ url, title }: { url: string; title: string }) {
             target="_blank"
             rel="noopener noreferrer"
             aria-label={t.label}
-            className="grid size-9 place-items-center rounded-full border border-[var(--sc-grey)] text-[var(--sc-text-mid)] transition-colors hover:border-[var(--sc-black)] hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+            className="grid size-11 cursor-pointer place-items-center text-[rgba(25,25,25,0.7)] transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
           >
             {t.icon}
           </a>
@@ -82,7 +82,7 @@ export function ShareButtons({ url, title }: { url: string; title: string }) {
           type="button"
           onClick={copy}
           aria-label={copied ? dict.blog.shareCopied[lang] : dict.blog.shareLabel[lang]}
-          className="grid size-9 place-items-center rounded-full border border-[var(--sc-grey)] text-[var(--sc-text-mid)] transition-colors hover:border-[var(--sc-black)] hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
+          className="grid size-11 cursor-pointer place-items-center text-[rgba(25,25,25,0.7)] transition-colors hover:text-[var(--sc-black)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sc-sun)]"
         >
           {copied ? (
             <Check size={16} aria-hidden="true" className="text-[var(--sc-sun-deep)]" />

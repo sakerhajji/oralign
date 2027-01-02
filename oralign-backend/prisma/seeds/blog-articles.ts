@@ -68,7 +68,7 @@ export const REFERENCES: Record<string, Both> = {
     en: 'Align Technology, Inc. About the company (official page, read in January 2027). https://www.aligntech.com/about',
   },
   invisalign: {
-    fr: "Invisalign. What to expect in your first two weeks with Invisalign clear aligners (page officielle, en anglais, consultée en janvier 2027). https://www.invisalign.com/resources/living-with-invisalign/invisalign-week-1-vs-week-2",
+    fr: 'Invisalign. What to expect in your first two weeks with Invisalign clear aligners (page officielle, en anglais, consultée en janvier 2027). https://www.invisalign.com/resources/living-with-invisalign/invisalign-week-1-vs-week-2',
     en: 'Invisalign. What to expect in your first two weeks with Invisalign clear aligners (official page, read in January 2027). https://www.invisalign.com/resources/living-with-invisalign/invisalign-week-1-vs-week-2',
   },
   bos: {
@@ -141,7 +141,7 @@ export const BLOG_ARTICLES: SeedArticle[] = [
       en: 'What are clear aligners really for?',
     },
     excerpt: {
-      fr: "Aligner les dents, mieux les brosser, sourire sans y penser : ce que les aligneurs transparents changent au quotidien, et ce que les études ne prouvent pas encore.",
+      fr: 'Aligner les dents, mieux les brosser, sourire sans y penser : ce que les aligneurs transparents changent au quotidien, et ce que les études ne prouvent pas encore.',
       en: 'Straighter teeth, easier brushing, a smile you stop thinking about: what clear aligners change day to day, and what studies have not proved yet.',
     },
     seoTitle: {
@@ -153,7 +153,12 @@ export const BLOG_ARTICLES: SeedArticle[] = [
       en: 'Straighter teeth and simpler brushing: what clear aligners really do, with the studies behind it and their limits.',
     },
     seoKeywords: {
-      fr: ['gouttière dentaire', 'aligneurs transparents', 'alignement des dents', 'utilité des aligneurs'],
+      fr: [
+        'gouttière dentaire',
+        'aligneurs transparents',
+        'alignement des dents',
+        'utilité des aligneurs',
+      ],
       en: ['clear aligners', 'what are aligners for', 'straighten teeth'],
     },
     cover: {
@@ -280,7 +285,7 @@ The answer is not in an article. A practitioner needs to examine your teeth, you
       en: 'ORALIGN and Invisalign: what is the same, what differs',
     },
     excerpt: {
-      fr: "Même principe, même discipline de port. Ce qui change : qui fabrique, où, et par qui vous passez. Des faits vérifiables, et ce que personne ne peut affirmer.",
+      fr: 'Même principe, même discipline de port. Ce qui change : qui fabrique, où, et par qui vous passez. Des faits vérifiables, et ce que personne ne peut affirmer.',
       en: 'Same principle, same wearing discipline. What differs is who makes them, where, and who you go through. Facts you can check, and what nobody can claim.',
     },
     seoTitle: {
@@ -292,8 +297,18 @@ The answer is not in an article. A practitioner needs to examine your teeth, you
       en: 'Principle, manufacturing, practitioner, wear time: the real differences between ORALIGN and Invisalign, with no winner declared in advance.',
     },
     seoKeywords: {
-      fr: ['oralign', 'invisalign tunisie', 'différence aligneurs', 'aligneurs transparents'],
-      en: ['oralign', 'invisalign', 'aligner differences', 'clear aligners tunisia'],
+      fr: [
+        'oralign',
+        'invisalign tunisie',
+        'différence aligneurs',
+        'aligneurs transparents',
+      ],
+      en: [
+        'oralign',
+        'invisalign',
+        'aligner differences',
+        'clear aligners tunisia',
+      ],
     },
     cover: {
       file: 'gouttiere-boite-oralign.webp',
@@ -431,7 +446,7 @@ Do not start from the brand. Start from your mouth. A practitioner has to examin
       en: 'Why so many patients prefer aligners to braces',
     },
     excerpt: {
-      fr: "Discrétion, repas, premiers jours plus doux : ce qui attire vers les aligneurs transparents. Et les cas où les bagues restent le meilleur choix.",
+      fr: 'Discrétion, repas, premiers jours plus doux : ce qui attire vers les aligneurs transparents. Et les cas où les bagues restent le meilleur choix.',
       en: 'Discretion, meals, gentler first days: what draws people to clear aligners. And the cases where braces remain the better choice.',
     },
     seoTitle: {
@@ -439,11 +454,16 @@ Do not start from the brand. Start from your mouth. A practitioner has to examin
       en: 'Aligners or braces: why people choose | ORALIGN®',
     },
     seoDescription: {
-      fr: "Ce que disent les enquêtes et les études sur le choix entre gouttières et bagues, et quand les bagues font mieux.",
+      fr: 'Ce que disent les enquêtes et les études sur le choix entre gouttières et bagues, et quand les bagues font mieux.',
       en: 'What surveys and studies say about choosing between aligners and braces, and when braces do better.',
     },
     seoKeywords: {
-      fr: ['gouttière ou bague', 'aligneurs ou bagues', 'appareil dentaire adulte', 'aligneurs transparents'],
+      fr: [
+        'gouttière ou bague',
+        'aligneurs ou bagues',
+        'appareil dentaire adulte',
+        'aligneurs transparents',
+      ],
       en: ['aligners or braces', 'adult orthodontics', 'clear aligners'],
     },
     cover: {
@@ -578,7 +598,7 @@ Ask them plainly: "If it were your mouth, which would you choose, and why?" The 
       en: 'Dental trays in Tunisia: four types, four uses',
     },
     excerpt: {
-      fr: "Aligner, retenir, protéger la nuit, blanchir : le même mot désigne des objets différents. Voici comment les reconnaître avant de prendre rendez-vous.",
+      fr: 'Aligner, retenir, protéger la nuit, blanchir : le même mot désigne des objets différents. Voici comment les reconnaître avant de prendre rendez-vous.',
       en: 'Aligning, retaining, protecting at night, whitening: one word covers very different objects. Here is how to tell them apart before booking.',
     },
     seoTitle: {
@@ -590,8 +610,18 @@ Ask them plainly: "If it were your mouth, which would you choose, and why?" The 
       en: 'Aligners, retainers, bruxism splints and whitening trays: what each is for, with the studies and their limits.',
     },
     seoKeywords: {
-      fr: ['gouttière dentaire tunisie', 'gouttière bruxisme', 'gouttière de contention', 'gouttière blanchiment'],
-      en: ['dental tray tunisia', 'bruxism splint', 'retainer', 'whitening tray'],
+      fr: [
+        'gouttière dentaire tunisie',
+        'gouttière bruxisme',
+        'gouttière de contention',
+        'gouttière blanchiment',
+      ],
+      en: [
+        'dental tray tunisia',
+        'bruxism splint',
+        'retainer',
+        'whitening tray',
+      ],
     },
     cover: {
       file: 'gouttiere-en-main.webp',
@@ -723,7 +753,7 @@ Whatever the type, a practitioner needs to examine your mouth before suggesting 
       en: 'How long does aligner treatment take?',
     },
     excerpt: {
-      fr: "Généralement entre 6 et 18 mois, selon votre plan. Ce que mesurent les études, ce qui allonge un traitement, et ce qui dépend de vous.",
+      fr: 'Généralement entre 6 et 18 mois, selon votre plan. Ce que mesurent les études, ce qui allonge un traitement, et ce qui dépend de vous.',
       en: 'Generally between 6 and 18 months, depending on your plan. What studies measure, what makes treatment longer, and what depends on you.',
     },
     seoTitle: {
@@ -731,19 +761,27 @@ Whatever the type, a practitioner needs to examine your mouth before suggesting 
       en: 'How long does aligner treatment take? | ORALIGN®',
     },
     seoDescription: {
-      fr: "6 à 18 mois en général, selon le plan. Heures de port, rythme des gouttières, ajustements : ce qui fait vraiment la durée.",
+      fr: '6 à 18 mois en général, selon le plan. Heures de port, rythme des gouttières, ajustements : ce qui fait vraiment la durée.',
       en: 'Generally 6 to 18 months, depending on the plan. Wear time, aligner changes, adjustments: what really sets the duration.',
     },
     seoKeywords: {
-      fr: ['durée traitement aligneurs', 'combien de temps gouttière dentaire', 'porter gouttière 22 heures'],
-      en: ['aligner treatment time', 'how long do aligners take', 'aligner wear hours'],
+      fr: [
+        'durée traitement aligneurs',
+        'combien de temps gouttière dentaire',
+        'porter gouttière 22 heures',
+      ],
+      en: [
+        'aligner treatment time',
+        'how long do aligners take',
+        'aligner wear hours',
+      ],
     },
     cover: {
       file: 'gouttiere-lumiere.webp',
       width: 1600,
       height: 1600,
       alt: {
-        fr: "Une main tient une gouttière transparente dans la lumière du jour",
+        fr: 'Une main tient une gouttière transparente dans la lumière du jour',
         en: 'A hand holding a clear aligner in daylight',
       },
     },
@@ -882,7 +920,7 @@ No article can work it out. A practitioner has to examine your teeth, prepare yo
       en: 'Aligners and gums: what the studies really say',
     },
     excerpt: {
-      fr: "Un brossage plus simple, un léger avantage sur la plaque, et beaucoup de prudence : six publications expliquées, avec leurs limites.",
+      fr: 'Un brossage plus simple, un léger avantage sur la plaque, et beaucoup de prudence : six publications expliquées, avec leurs limites.',
       en: 'Simpler brushing, a slight edge on plaque, and a good deal of caution: six publications, with their limits.',
     },
     seoTitle: {
@@ -890,11 +928,16 @@ No article can work it out. A practitioner has to examine your teeth, prepare yo
       en: 'Aligners and gums: what studies say | ORALIGN®',
     },
     seoDescription: {
-      fr: "Les aligneurs protègent-ils les gencives ? Six publications scientifiques expliquées simplement, avec leurs limites.",
+      fr: 'Les aligneurs protègent-ils les gencives ? Six publications scientifiques expliquées simplement, avec leurs limites.',
       en: 'Do aligners protect your gums? Six scientific publications explained simply, with their limits.',
     },
     seoKeywords: {
-      fr: ['aligneurs gencives', 'gouttière gingivite', 'plaque dentaire aligneurs', 'hygiène aligneurs'],
+      fr: [
+        'aligneurs gencives',
+        'gouttière gingivite',
+        'plaque dentaire aligneurs',
+        'hygiène aligneurs',
+      ],
       en: ['aligners and gums', 'aligners gingivitis', 'aligner hygiene'],
     },
     cover: {

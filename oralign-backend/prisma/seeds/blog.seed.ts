@@ -17,7 +17,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, statSync } from 'fs';
 import { join } from 'path';
-import { PrismaClient, type Prisma } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import {
@@ -39,9 +39,7 @@ const WORDS_PER_MINUTE = 200; // the same rule as blog.service.ts
 
 /** Curly quotes, and the spaces French never lets a line break at. */
 function typeset(text: string, lang: ArticleLang): string {
-  const curly = text
-    .replace(/'/g, '’')
-    .replace(/"([^"\n]*)"/g, '“$1”');
+  const curly = text.replace(/'/g, '’').replace(/"([^"\n]*)"/g, '“$1”');
   if (lang === 'en') return curly;
   return curly
     .replace(/ ([?!:;»])/g, '\u00a0$1')
@@ -82,7 +80,11 @@ export function toBlocks(article: SeedArticle, lang: ArticleLang): Block[] {
     } else if (cta) {
       blocks.push({ id: id(), type: 'cta', label: cta[1], url: cta[2] });
     } else {
-      blocks.push({ id: id(), type: 'paragraph', content: typeset(chunk, lang) });
+      blocks.push({
+        id: id(),
+        type: 'paragraph',
+        content: typeset(chunk, lang),
+      });
     }
   }
 
@@ -95,7 +97,9 @@ export function toBlocks(article: SeedArticle, lang: ArticleLang): Block[] {
   blocks.push({
     id: id(),
     type: 'paragraph',
-    content: cited.map((key, i) => `[${i + 1}] ${REFERENCES[key][lang]}`).join('\n'),
+    content: cited
+      .map((key, i) => `[${i + 1}] ${REFERENCES[key][lang]}`)
+      .join('\n'),
   });
   blocks.push({
     id: id(),
@@ -162,7 +166,10 @@ export async function seedBlog(prisma: PrismaClient): Promise<void> {
     });
     if (existing) continue;
 
-    const content = { fr: toBlocks(article, 'fr'), en: toBlocks(article, 'en') };
+    const content = {
+      fr: toBlocks(article, 'fr'),
+      en: toBlocks(article, 'en'),
+    };
     await prisma.blog.create({
       data: {
         slug: article.slug,
@@ -171,7 +178,7 @@ export async function seedBlog(prisma: PrismaClient): Promise<void> {
         category: article.category,
         title: both(article.title),
         excerpt: both(article.excerpt),
-        content: content as unknown as Prisma.InputJsonValue,
+        content: content,
         coverImageId: await coverId(prisma, article.cover),
         coverImageAlt: both(article.cover.alt),
         seoTitle: both(article.seoTitle),

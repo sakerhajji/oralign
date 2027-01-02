@@ -49,6 +49,7 @@ import {
 } from '@/lib/orders/ipr-steps';
 import type { TreatmentPlanIpr } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { IPR_NO_STEP_SIGN, IPR_STEP_SIGN } from './ipr-signs';
 
 type Translate = ReturnType<typeof useT>['t'];
 
@@ -417,19 +418,24 @@ function EditorBody({
                 key={entry.row.id}
                 className={cn(
                   'flex flex-col gap-1 px-3 py-1.5',
-                  isEdited && 'bg-purple-50/70 dark:bg-purple-950/30',
+                  isEdited && 'bg-[#feca16]/15',
                 )}
               >
                 <div className="flex items-center gap-2">
                   {legacy ? (
-                    <span className="inline-flex h-6 shrink-0 items-center rounded-md border border-dashed border-violet-500/70 px-1.5 text-xs font-semibold text-violet-700 dark:text-violet-300">
+                    <span
+                      className={cn(
+                        'inline-flex h-6 shrink-0 items-center rounded-md px-1.5 text-xs font-semibold',
+                        IPR_NO_STEP_SIGN,
+                      )}
+                    >
                       {t('treatmentReview.iprSteps.noStep')}
                     </span>
                   ) : (
                     <span
                       className={cn(
-                        'inline-flex h-6 shrink-0 items-center rounded-md px-1.5 text-xs font-semibold tabular-nums text-white',
-                        beyondTotal ? 'bg-amber-600' : 'bg-violet-600',
+                        'inline-flex h-6 shrink-0 items-center rounded-md px-1.5 text-xs font-semibold tabular-nums',
+                        beyondTotal ? 'bg-amber-600 text-white' : IPR_STEP_SIGN,
                       )}
                     >
                       {t('treatmentReview.iprSteps.stepBadge', { step: entry.step ?? '' })}

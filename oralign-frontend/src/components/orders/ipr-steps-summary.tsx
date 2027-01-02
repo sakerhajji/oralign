@@ -29,6 +29,7 @@ import {
   type IprRowLike,
 } from '@/lib/orders/ipr-steps';
 import { cn } from '@/lib/utils';
+import { IPR_NO_STEP_SIGN, IPR_STEP_SIGN } from './ipr-signs';
 
 export function IprStepsSummary<R extends IprRowLike & { id: string }>({
   rows,
@@ -129,8 +130,11 @@ export function IprStepsSummary<R extends IprRowLike & { id: string }>({
                     className={cn(
                       'inline-flex h-7 items-center rounded-md px-2 text-sm font-semibold tabular-nums max-sm:self-start',
                       group.step === null
-                        ? 'border border-dashed border-violet-500/70 text-violet-700 dark:text-violet-300'
-                        : 'bg-violet-600 text-white max-sm:w-full max-sm:justify-center max-sm:px-1',
+                        ? IPR_NO_STEP_SIGN
+                        : cn(
+                            IPR_STEP_SIGN,
+                            'max-sm:w-full max-sm:justify-center max-sm:px-1',
+                          ),
                     )}
                   >
                     {group.step === null

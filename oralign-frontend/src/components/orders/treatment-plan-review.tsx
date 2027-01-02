@@ -989,7 +989,7 @@ function ViewerModeOption({
 // The OdontogramSelector handles color-coded per-tooth instructions
 // (NO_ATTACHMENTS, DO_NOT_MOVE, NO_IPR, EXTRACT). On top of that the
 // planner picks ONE of two ways to record interproximal reduction (IPR):
-//   • "Per-tooth" — purple bars rendered BETWEEN adjacent teeth in the
+//   • "Per-tooth" — black bars rendered BETWEEN adjacent teeth in the
 //     odontogram, with mm values inline. Click a slot to set/edit.
 //   • "Reference image" — upload an annotated CAD-software export.
 // Both are persisted: the toggle is purely a UI choice that selects which
@@ -1402,15 +1402,15 @@ function MovementTableSection({
         {/* Editor instructions — only relevant when the planner is in
             per-tooth mode and can actually click slots. */}
         {iprEditable && (
-          <div className="grid gap-3 rounded-xl border bg-purple-50/40 p-3 text-xs text-purple-900 sm:grid-cols-[auto_1fr]">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-purple-100 text-purple-700">
+          <div className="grid gap-3 rounded-xl border border-[#e6e0d2] bg-[#f7f5ef] p-3 text-xs text-[#141414] sm:grid-cols-[auto_1fr] dark:border-[#3b382f] dark:bg-[#26241f] dark:text-[#f3efe4]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#feca16] text-[#141414]">
               <Stethoscope className="h-4 w-4" />
             </div>
             <div>
               <p className="font-semibold">
                 {t('treatmentReview.odontogram.perToothTitle')}
               </p>
-              <p className="text-purple-900/80">
+              <p className="text-[#6f6a5f] dark:text-[#b8b1a1]">
                 {t('treatmentReview.odontogram.perToothDesc')}
               </p>
             </div>
@@ -1804,7 +1804,7 @@ function ClinicalImageCard({
 }
 
 /**
- * Segmented control for choosing between the per-tooth IPR editor (purple
+ * Segmented control for choosing between the per-tooth IPR editor (black
  * bars in the odontogram) and the image-upload editor. Visually styled to
  * match the rest of the dashboard — pill background with a sliding active
  * indicator.

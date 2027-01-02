@@ -2993,7 +2993,7 @@ function ReviewStep({
     selectedDentist?.fullName ?? fallbackDentistName ?? null;
 
   // Build the IPR map for the read-only odontogram — same logic as the
-  // detail page, so the purple bars show where the planner placed IPR.
+  // detail page, so the black bars show where the planner placed IPR.
   const iprValues = useMemo(() => {
     const map = new Map<number, string>();
     for (const i of toothInstructions) {

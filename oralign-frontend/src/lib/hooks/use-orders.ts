@@ -920,7 +920,7 @@ export function useUpdateToothInstructions(): UseMutationResult<
       queryClient.invalidateQueries({ queryKey: orderKeys.history(id) });
       // The treatment plan review payload also includes the tooth
       // instructions (grouped odontogram + IPR map). Without this
-      // invalidation, the IPR purple bars in the plan editor stay
+      // invalidation, the IPR black bars in the plan editor stay
       // stale until the user manually refreshes.
       queryClient.invalidateQueries({ queryKey: ['treatment-plans'] });
       toast.success(t('toasts.orders.odontogramSaved'));

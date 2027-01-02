@@ -890,7 +890,7 @@ export default function OrderDetailPage() {
         <div className="space-y-8">
           {/* Odontogram FIRST — same as in the wizard's step 5. We pass
               the planner-added IPR map so the read-only view also shows
-              purple bars between teeth where IPR is planned. The setter is
+              black bars between teeth where IPR is planned. The setter is
               omitted intentionally — the order page is view-only here;
               IPR editing lives in the treatment-plan review screen. */}
           <OdontogramSelector

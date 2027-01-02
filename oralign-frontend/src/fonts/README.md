@@ -37,6 +37,7 @@ The loaders that use these files:
 - `src/app/(showcase)/_components/showcase-chrome.tsx`
 - `src/app/created_for_you/layout.tsx`
 - `src/components/welcome-gift/fonts.ts`
+- `src/components/orders/chart-font.ts` (weights 600 and 700)
 
 Each loader declares the same discrete weights its `next/font/google` call used, all pointing at the one variable file.
 That keeps the rendering identical: the brand allows only those weights, and other weights snap to the nearest declared one.
